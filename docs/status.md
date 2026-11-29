@@ -36,7 +36,18 @@ Limits found:
 
 ## Milestone M4 (notifications): in progress
 
-Branch `m4-notifications`. Being built: the bead and pill for real notifications (arrive, the amber countdown, fold and dock on the Timepiece's recall button, the hide delay from settings), then the notification pie and recall, the history pie, and the kinds.
+Branch `m4-notifications`. **Work in progress (stopped 2026-11-29 at a usage limit).**
+
+Done:
+- Core (`src/core`, standard C++): `lifecycle.h` (arrive, countdown with holds, fold to docked, recall without a timer, snooze, mute, Do not disturb, groups sharing a bead, calls and persistent ones with no countdown, download progress), `listgeometry.h` (rule 6.6 on every edge; arrivals use the recall column, a GUESS), `menus.h` (the notification pie and the history pie as menu documents, format version 1). Tests: `core.lifecycle`, `core.listgeometry` and `core.menus`. listgeometry and menus pass in the lab; lifecycle had one wrong test, fixed and not yet re-run.
+- Renderer, **written but not yet built or registered in `src/renderer/CMakeLists.txt`**: `keyedlistmodel.*`, `notificationcenter.*` and `BeadPill.qml`.
+
+Next:
+1. `NotificationLayer.qml` (bead and recall repeaters, the pies through the engine's `PieController`/`summonFanJson`, recall's Clear all and Do not disturb, `hitRects()` and `regionChanged()` for the input region). Then register everything in CMake and build it.
+2. Host program `tick-tock-notifications`: `Server::self().init()` and `JobsModel` mapped to `NotificationCenter` (see the check above), settings from KConfig `tick-tock-notificationsrc` (`HideDelay` in seconds, per-app overrides, Mute) with KConfigWatcher. A layer-shell top surface whose input region is the beads and pills, or the full screen while a pie or recall is open. D-Bus `org.ticktock.Notifications` `/Notifications`: `Waiting`, `RecallOpen`, `ToggleRecall()`, `OpenHistory()`, `Snapshot()` and the `WaitingChanged` signal. It reads the Timepiece's `Placement`, `Footprint` and `ClockRect`, and falls back to `fallbackAnchor`. Copy the Timepiece's test-only state commit.
+3. PR to tick-tock-timepiece: the recall button shows the count and the amber ring from `org.ticktock.Notifications`, a click calls `ToggleRecall`, a right-click calls `OpenHistory`, and a `RecallRect` property plus a change signal go on `/Timepiece`.
+4. e2e test (`notify-send`; the lab images lack libnotify, so use `gdbus` as a fallback and add `libnotify` to tick-tock-shell's install-deps): arrives, runs down, docks, recall brings it back.
+5. Open points to record: arrival position, fold and dock timings, Tonight and Tomorrow times, Open with no default action, where Clear all and Do not disturb go, reminder detection and event time, plate 3 (progress "in a second color") against rule 6.8 (amber countdown, glass fill), and recall listing showing ones too.
 
 ## Open points
 

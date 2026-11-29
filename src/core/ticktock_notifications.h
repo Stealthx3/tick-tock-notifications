@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Core layer of tick-tock-notifications: C++ standard library only (KDE foundations p. 10).
-// Milestone M0 placeholder: the component's model arrives with its milestone.
+// The model: lifecycle.h (arrive, run down, fold, dock, recall), listgeometry.h
+// (where beads and pills stand) and menus.h (the notification and history pies).
 
 #pragma once
 

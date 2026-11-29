@@ -1,0 +1,211 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The renderer's view of the core: notifications in (from the host, which
+// reads libnotificationmanager, or from tests), beads and pills out, and what
+// people chose sent back to the host as signals. NotificationLayer.qml draws
+// it. No Plasma here: the host does the D-Bus side.
+//
+// A notification is a map: id, app (the key: desktop entry or name), appName,
+// title, text (plain, one line), body (rich text, for the expanded pill),
+// kind ("plain", "reminder", "download", "call"), persistent, actions
+// ([{key, label}]), hasReply, replyLabel, replyPlaceholder, replySubmit,
+// hasDefault, configurable, expired, image (a URL), created (ms since the
+// epoch), eventTime (ms since the epoch, reminders).
+
+#pragma once
+
+#include <QElapsedTimer>
+#include <QHash>
+#include <QObject>
+#include <QPointF>
+#include <QRectF>
+#include <QTimer>
+#include <QVariantMap>
+#include <qqmlregistration.h>
+
+#include "keyedlistmodel.h"
+#include <lifecycle.h>
+#include <listgeometry.h>
+
+class NotificationCenter : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+    // ---- Settings -----------------------------------------------------------
+    /// The hide delay in ms for every app, or -1 for Until dismissed (shell
+    /// settings list). The host reads it from settings.
+    Q_PROPERTY(int hideDelay READ hideDelay WRITE setHideDelay NOTIFY settingsChanged)
+    /// Per-app overrides: {app: ms or -1}.
+    Q_PROPERTY(QVariantMap appHideDelays READ appHideDelays WRITE setAppHideDelays NOTIFY settingsChanged)
+    Q_PROPERTY(QStringList mutedApps READ mutedApps WRITE setMutedApps NOTIFY settingsChanged)
+    Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY settingsChanged)
+    /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
+    Q_PROPERTY(qreal motionScale READ motionScale WRITE setMotionScale NOTIFY settingsChanged)
+
+    // ---- Where The Timepiece is (the host reads its D-Bus object) -----------
+    Q_PROPERTY(QString edge READ edge WRITE setEdge NOTIFY anchorChanged)
+    Q_PROPERTY(QRectF footprint READ footprint WRITE setFootprint NOTIFY anchorChanged)
+    Q_PROPERTY(QRectF clockRect READ clockRect WRITE setClockRect NOTIFY anchorChanged)
+    Q_PROPERTY(QRectF recallRect READ recallRect WRITE setRecallRect NOTIFY anchorChanged)
+    Q_PROPERTY(QPointF dockPoint READ dockPoint NOTIFY anchorChanged)
+    /// -1: pills open to the left of their beads; +1: to the right.
+    Q_PROPERTY(int pillSide READ pillSide NOTIFY anchorChanged)
+    /// The first angle of a fan opening off The Timepiece's edge (the history pie).
+    Q_PROPERTY(qreal fanStart READ fanStart NOTIFY anchorChanged)
+
+    // ---- What to draw -------------------------------------------------------
+    /// One row per bead showing, and per bead docking: key, ids, count, id
+    /// (the pill shown), app, appName, letter, color, title, text, body, time,
+    /// kind, progress, running, docking, cx, cy (the bead's center), expired,
+    /// actions, hasReply, replyLabel, replyPlaceholder, replySubmit,
+    /// hasDefault, image.
+    Q_PROPERTY(KeyedListModel *beads READ beads CONSTANT)
+    /// The recall list, newest first: the same rows, one per notification.
+    Q_PROPERTY(KeyedListModel *recall READ recall CONSTANT)
+    Q_PROPERTY(bool recallOpen READ recallOpen WRITE setRecallOpen NOTIFY changed)
+    /// How many are waiting on the recall button (rule 6.3).
+    Q_PROPERTY(int waitingCount READ waitingCount NOTIFY changed)
+    /// Steady milliseconds; ticks while an arc runs, for the arcs to redraw.
+    Q_PROPERTY(qint64 clock READ clock NOTIFY clockChanged)
+    /// The last thing chosen, for tests: "dismiss:3", "action:3:yes", ...
+    Q_PROPERTY(QString lastAction READ lastAction NOTIFY lastActionChanged)
+
+    // PLACEHOLDER sizes (core ListMetrics): no document sets them.
+    Q_PROPERTY(qreal beadSize READ beadSize CONSTANT)
+    Q_PROPERTY(qreal pillLength READ pillLength CONSTANT)
+    Q_PROPERTY(qreal pillThickness READ pillThickness CONSTANT)
+
+public:
+    explicit NotificationCenter(QObject *parent = nullptr);
+
+    int hideDelay() const;
+    void setHideDelay(int ms);
+    QVariantMap appHideDelays() const { return m_appDelays; }
+    void setAppHideDelays(const QVariantMap &delays);
+    QStringList mutedApps() const { return m_muted; }
+    void setMutedApps(const QStringList &apps);
+    bool doNotDisturb() const;
+    void setDoNotDisturb(bool on);
+    qreal motionScale() const { return m_motionScale; }
+    void setMotionScale(qreal s);
+
+    QString edge() const;
+    void setEdge(const QString &edge);
+    QRectF footprint() const;
+    void setFootprint(const QRectF &r);
+    QRectF clockRect() const;
+    void setClockRect(const QRectF &r);
+    QRectF recallRect() const;
+    void setRecallRect(const QRectF &r);
+    QPointF dockPoint() const;
+    int pillSide() const;
+    qreal fanStart() const;
+    /// Uses the fallback anchor (bottom center) for a screen of this size.
+    Q_INVOKABLE void useFallbackAnchor(qreal screenWidth, qreal screenHeight);
+
+    KeyedListModel *beads() { return &m_beads; }
+    KeyedListModel *recall() { return &m_recall; }
+    bool recallOpen() const;
+    void setRecallOpen(bool open);
+    int waitingCount() const;
+    qint64 clock() const;
+    QString lastAction() const { return m_lastAction; }
+    qreal beadSize() const { return m_metrics.bead; }
+    qreal pillLength() const { return m_metrics.pillLength; }
+    qreal pillThickness() const { return m_metrics.pillThickness; }
+
+    // ---- From the source (host or test) ------------------------------------
+    Q_INVOKABLE void add(const QVariantMap &notification);
+    /// Replaced by the app (same id): it arrives again.
+    Q_INVOKABLE void update(const QVariantMap &notification);
+    Q_INVOKABLE void remove(uint id);
+    /// Download progress, 0 to 1.
+    Q_INVOKABLE void setProgress(uint id, qreal progress, bool running);
+    /// Changes what a notification says without making it arrive again.
+    Q_INVOKABLE void setFields(uint id, const QVariantMap &fields);
+
+    // ---- From people (QML) --------------------------------------------------
+    Q_INVOKABLE void hold(uint id, bool held);
+    Q_INVOKABLE qreal fraction(uint id, qint64 clock) const;
+    Q_INVOKABLE QVariantMap notification(uint id) const;
+    Q_INVOKABLE QString phase(uint id) const;
+    Q_INVOKABLE void toggleRecall();
+    Q_INVOKABLE QString notificationMenu(uint id) const;
+    Q_INVOKABLE QString historyMenu() const;
+    /// A pie's choice: its action type and args (menus.h).
+    Q_INVOKABLE void choose(const QString &actionType, const QVariantMap &args);
+    Q_INVOKABLE void open(uint id);
+    Q_INVOKABLE void invoke(uint id, const QString &key);
+    Q_INVOKABLE void reply(uint id, const QString &text);
+    Q_INVOKABLE void dismiss(uint id);
+    Q_INVOKABLE void snooze(uint id, const QString &choice);
+    Q_INVOKABLE void muteApp(uint id);
+    Q_INVOKABLE void clearAll();
+    /// Up to three quick replies (rule 6.4): Reply first when the app has
+    /// it, then the app's actions in its order. [{key, label}], key "reply"
+    /// for Reply.
+    Q_INVOKABLE QVariantList quickReplies(uint id) const;
+
+    /// Tests: a manual clock. From the first call, time moves only here.
+    Q_INVOKABLE void advance(int ms);
+    /// Describes the state for tests: "id:app:phase" per notification,
+    /// newest first, joined by "|".
+    Q_INVOKABLE QString describe() const;
+
+Q_SIGNALS:
+    void settingsChanged();
+    void anchorChanged();
+    void changed();
+    void clockChanged();
+    void lastActionChanged();
+    // To the host.
+    void closeRequested(uint id);
+    void actionRequested(uint id, const QString &key);
+    void replyRequested(uint id, const QString &text);
+    void configureRequested(uint id);
+    void copyRequested(const QString &text);
+    void muteChanged(const QString &app, bool muted);
+    void doNotDisturbChanged(bool on);
+    // To QML.
+    void replyFieldRequested(uint id);
+    void folded(uint id);
+
+private:
+    using Ms = ticktock::notifications::Ms;
+    Ms now() const;
+    void step();
+    void rebuild();
+    void schedule();
+    QVariantMap row(uint id, int slot, bool docking, const QPointF &at) const;
+    ticktock::notifications::Incoming incoming(const QVariantMap &n) const;
+    void note(const QString &action);
+    ticktock::notifications::ListGeometry geometry() const;
+
+    ticktock::notifications::Lifecycle m_life;
+    ticktock::notifications::Anchor m_anchor = ticktock::notifications::fallbackAnchor(1280, 800);
+    ticktock::notifications::ListMetrics m_metrics;
+    QHash<uint, QVariantMap> m_data;
+    struct Docking {
+        uint id;
+        QList<uint> ids;
+        QString key;
+        QPointF from;
+        Ms until;
+    };
+    QList<Docking> m_docking;
+    QHash<QString, QString> m_beadKeys; // app -> key of its bead showing now
+    int m_keySerial = 0;
+    QVariantMap m_appDelays;
+    QStringList m_muted;
+    qreal m_motionScale = 1;
+    KeyedListModel m_beads;
+    KeyedListModel m_recall;
+    QElapsedTimer m_elapsed;
+    bool m_manualClock = false;
+    Ms m_manual = 0;
+    QTimer m_ticker; // redraws the arcs while one runs
+    QTimer m_minute; // refreshes "now" and the times
+    QString m_lastAction;
+};
