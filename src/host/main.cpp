@@ -1,0 +1,509 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// tick-tock-notifications: the notification server and its beads and pills
+// on a layer-shell surface (milestone M4).
+//
+// - The server is libnotificationmanager's (NotificationSource): apps send
+//   notifications unchanged, over org.freedesktop.Notifications and
+//   org.kde.JobViewServer.
+// - The surface covers the screen on the top layer with no exclusive zone,
+//   and takes the pointer only on the beads and pills; the whole screen while
+//   a pie or recall is open (minus The Timepiece, so its recall button still
+//   closes recall). With nothing to show it is unmapped.
+// - Settings come from tick-tock-notificationsrc (KConfig) and are reread
+//   when it changes: the hide delay (shell settings list), per-app rules,
+//   Do not disturb.
+// - Where The Timepiece is comes from its D-Bus object, org.ticktock.Timepiece.
+// - A D-Bus object, org.ticktock.Notifications at /Notifications, is what The
+//   Timepiece's recall button reads (Waiting, WaitingChanged) and calls
+//   (ToggleRecall, OpenHistory), and what the end-to-end tests read.
+//
+// PLACEHOLDERS: the primary screen only; the settings file and its keys are
+// this project's until the settings storage is chosen (plan section 10).
+
+#include "notificationsource.h"
+
+#include <QClipboard>
+#include <QCommandLineParser>
+#include <QDBusConnection>
+#include <QDBusError>
+#include <QDBusInterface>
+#include <QDBusReply>
+#include <QFile>
+#include <QFileSystemWatcher>
+#include <QGuiApplication>
+#include <QLoggingCategory>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QRegion>
+#include <QScreen>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include <KConfigGroup>
+#include <KConfigWatcher>
+#include <KSharedConfig>
+#include <LayerShellQt/Window>
+
+#ifdef TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE
+#include <qpa/qplatformnativeinterface.h>
+#include <wayland-client-protocol.h>
+#endif
+
+using namespace Qt::StringLiterals;
+
+Q_LOGGING_CATEGORY(lcHost, "org.ticktock.notifications.host", QtInfoMsg)
+
+namespace
+{
+QString rectString(const QRectF &r)
+{
+    return u"%1,%2,%3,%4"_s.arg(qRound(r.x())).arg(qRound(r.y())).arg(qRound(r.width())).arg(qRound(r.height()));
+}
+QRectF parseRect(const QString &s)
+{
+    const QStringList p = s.split(u',');
+    if (p.size() != 4) {
+        return {};
+    }
+    return {p[0].toDouble(), p[1].toDouble(), p[2].toDouble(), p[3].toDouble()};
+}
+// "5", "5s", "until-dismissed": seconds, or -1 for Until dismissed.
+int delayMs(const QString &v, int fallback)
+{
+    const QString s = v.trimmed().toLower();
+    if (s.isEmpty()) {
+        return fallback;
+    }
+    if (s == u"until-dismissed"_s || s == u"never"_s) {
+        return -1;
+    }
+    bool ok = false;
+    const double sec = QString(s).remove(u's').toDouble(&ok);
+    return ok && sec > 0 ? int(sec * 1000) : fallback;
+}
+} // namespace
+
+class NotificationsHost : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.Notifications")
+    Q_PROPERTY(int Waiting READ waiting)
+    Q_PROPERTY(bool RecallOpen READ recallOpen)
+    Q_PROPERTY(bool DoNotDisturb READ doNotDisturb)
+    Q_PROPERTY(int HideDelay READ hideDelay)
+    Q_PROPERTY(QString State READ state)
+    Q_PROPERTY(QString Beads READ beadsText)
+    Q_PROPERTY(QString RecallList READ recallText)
+    Q_PROPERTY(QString LastAction READ lastAction)
+    Q_PROPERTY(bool PieOpen READ pieOpen)
+    Q_PROPERTY(QString OpenPie READ openPie)
+    Q_PROPERTY(QString Slices READ slices)
+    Q_PROPERTY(QString InputRegion READ inputRegion)
+    Q_PROPERTY(bool Mapped READ mapped)
+    Q_PROPERTY(QString Anchor READ anchorText)
+
+public:
+    NotificationsHost(QQuickWindow *window)
+        : m_window(window)
+        , m_center(window->property("center").value<QObject *>())
+        , m_layer(window->property("layer").value<QQuickItem *>())
+        , m_pie(m_layer->property("pie").value<QObject *>())
+    {
+        connect(m_layer, SIGNAL(regionChanged()), this, SLOT(scheduleRegion()));
+        connect(m_layer, SIGNAL(wantsKeyboardChanged()), this, SLOT(applyKeyboard()));
+        connect(m_center, SIGNAL(changed()), this, SLOT(onChanged()));
+        connect(m_center, SIGNAL(copyRequested(QString)), this, SLOT(onCopy(QString)));
+        connect(m_center, SIGNAL(muteChanged(QString, bool)), this, SLOT(onMute(QString, bool)));
+        connect(m_center, SIGNAL(doNotDisturbChanged(bool)), this, SLOT(onDoNotDisturb(bool)));
+        m_regionTimer.setSingleShot(true);
+        m_regionTimer.setInterval(0);
+        connect(&m_regionTimer, &QTimer::timeout, this, &NotificationsHost::applyRegion);
+
+        // Settings, reread when the file changes.
+        m_config = KSharedConfig::openConfig(u"tick-tock-notificationsrc"_s);
+        m_watcher = KConfigWatcher::create(m_config);
+        connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &NotificationsHost::ReloadSettings);
+        const QString file = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/tick-tock-notificationsrc"_s;
+        m_files.addPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+        if (QFile::exists(file)) {
+            m_files.addPath(file);
+        }
+        connect(&m_files, &QFileSystemWatcher::fileChanged, this, &NotificationsHost::ReloadSettings);
+        connect(&m_files, &QFileSystemWatcher::directoryChanged, this, [this, file] {
+            if (QFile::exists(file) && !m_files.files().contains(file)) {
+                m_files.addPath(file);
+                ReloadSettings();
+            }
+        });
+        ReloadSettings();
+
+        // Where The Timepiece is.
+        m_timepiecePoll.setInterval(500);
+        connect(&m_timepiecePoll, &QTimer::timeout, this, &NotificationsHost::readTimepiece);
+        m_timepiecePoll.start();
+        readTimepiece();
+        onChanged();
+    }
+
+    int waiting() const { return m_center->property("waitingCount").toInt(); }
+    bool recallOpen() const { return m_center->property("recallOpen").toBool(); }
+    bool doNotDisturb() const { return m_center->property("doNotDisturb").toBool(); }
+    int hideDelay() const { return m_center->property("hideDelay").toInt(); }
+    QString state() const
+    {
+        QString s;
+        QMetaObject::invokeMethod(m_center, "describe", Q_RETURN_ARG(QString, s));
+        return s;
+    }
+    QString lastAction() const { return m_center->property("lastAction").toString(); }
+    bool pieOpen() const { return m_pie->property("open").toBool(); }
+    QString openPie() const { return m_layer->property("openPie").toString(); }
+    QString slices() const
+    {
+        const QVariantList levels = m_pie->property("levels").toList();
+        QStringList labels;
+        if (!levels.isEmpty()) {
+            for (const QVariant &s : levels.last().toMap().value(u"slices"_s).toList()) {
+                const QVariantMap m = s.toMap();
+                labels << m.value(u"label"_s).toString() + (m.value(u"enabled"_s, true).toBool() ? QString() : u"(dim)"_s);
+            }
+        }
+        return labels.join(u'|');
+    }
+    QString inputRegion() const { return m_regionText; }
+    bool mapped() const { return m_window->isVisible(); }
+    QString anchorText() const
+    {
+        return u"%1 recall=%2 clock=%3 footprint=%4 dock=%5,%6"_s.arg(m_center->property("edge").toString(),
+                                                                      rectString(m_center->property("recallRect").toRectF()),
+                                                                      rectString(m_center->property("clockRect").toRectF()),
+                                                                      rectString(m_center->property("footprint").toRectF()))
+            .arg(qRound(m_center->property("dockPoint").toPointF().x()))
+            .arg(qRound(m_center->property("dockPoint").toPointF().y()));
+    }
+    /// "key:ids:cx,cy:docking:count" per bead row; ids joined by "+".
+    QString beadsText() const { return rowsText("beads"); }
+    QString recallText() const { return rowsText("recall"); }
+
+public Q_SLOTS:
+    /// The recall button's click (rule 6.6).
+    void ToggleRecall()
+    {
+        QMetaObject::invokeMethod(m_center, "toggleRecall");
+    }
+    /// The recall button's right-click: the history pie (rule 6.7).
+    bool OpenHistory()
+    {
+        if (!m_window->isVisible()) {
+            show();
+        }
+        QVariant ok;
+        QMetaObject::invokeMethod(m_layer, "openHistory", Q_RETURN_ARG(QVariant, ok));
+        return ok.toBool();
+    }
+    void ClearAll()
+    {
+        QMetaObject::invokeMethod(m_center, "clearAll");
+    }
+    void SetDoNotDisturb(bool on)
+    {
+        m_center->setProperty("doNotDisturb", on);
+    }
+    /// Saves what the surface draws to a PNG file (tests, plate comparison).
+    bool Snapshot(const QString &path)
+    {
+        return m_window->isVisible() && m_window->grabWindow().save(path);
+    }
+    /// Tests: the center of the first visible item with this objectName
+    /// ("x,y" on the screen), or "" when there is none.
+    QString ItemCenter(const QString &objectName)
+    {
+        const QQuickItem *item = findVisible(m_window->contentItem(), objectName);
+        if (!item) {
+            return {};
+        }
+        const QPointF c = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        return u"%1,%2"_s.arg(qRound(c.x())).arg(qRound(c.y()));
+    }
+    void ReloadSettings()
+    {
+        m_config->reparseConfiguration();
+        const KConfigGroup general = m_config->group(u"General"_s);
+        // GUESS 5 s by default (shell settings list).
+        m_center->setProperty("hideDelay", delayMs(general.readEntry("HideDelay", QString()), 5000));
+        m_center->setProperty("doNotDisturb", general.readEntry("DoNotDisturb", false));
+        QVariantMap appDelays;
+        QStringList muted;
+        const KConfigGroup apps = m_config->group(u"Applications"_s);
+        for (const QString &app : apps.groupList()) {
+            const KConfigGroup g = apps.group(app);
+            if (g.hasKey("HideDelay")) {
+                appDelays[app] = delayMs(g.readEntry("HideDelay", QString()), 5000);
+            }
+            if (g.readEntry("Mute", false)) {
+                muted << app;
+            }
+        }
+        m_center->setProperty("appHideDelays", appDelays);
+        m_center->setProperty("mutedApps", muted);
+        qCInfo(lcHost) << "settings: hide delay" << hideDelay() << "ms, per app" << appDelays << "muted" << muted << "dnd" << doNotDisturb();
+    }
+
+Q_SIGNALS:
+    /// The recall button's count changed (rule 6.3).
+    void WaitingChanged(int count);
+
+private Q_SLOTS:
+    void onChanged()
+    {
+        const int w = waiting();
+        if (w != m_lastWaiting) {
+            m_lastWaiting = w;
+            Q_EMIT WaitingChanged(w);
+        }
+        const bool want = m_center->property("beads").value<QObject *>()->property("count").toInt() > 0 || recallOpen() || pieOpen();
+        if (want && !m_window->isVisible()) {
+            show();
+        } else if (!want && m_window->isVisible()) {
+            m_window->hide();
+            m_regionText.clear();
+        }
+        scheduleRegion();
+    }
+    void scheduleRegion()
+    {
+        m_regionTimer.start();
+    }
+    void applyRegion()
+    {
+        if (!m_window->isVisible()) {
+            return;
+        }
+        QRegion region;
+        const QRect full(QPoint(), m_window->size());
+        if (m_layer->property("fullInput").toBool()) {
+            region = QRegion(full);
+            if (recallOpen() && !pieOpen()) {
+                region -= m_center->property("footprint").toRectF().toAlignedRect();
+            }
+        } else {
+            QVariant rects;
+            QMetaObject::invokeMethod(m_layer, "hitRects", Q_RETURN_ARG(QVariant, rects));
+            for (const QVariant &v : rects.toList()) {
+                region += v.toRectF().toAlignedRect();
+            }
+            if (region.isEmpty()) {
+                region = QRegion(0, 0, 1, 1); // an empty mask would mean "everywhere"
+            }
+        }
+        QStringList parts;
+        for (const QRect &r : region) {
+            parts << rectString(r);
+        }
+        if (parts.join(u';') == m_regionText) {
+            return;
+        }
+        m_regionText = parts.join(u';');
+        m_window->setMask(region == QRegion(full) ? QRegion() : region);
+        qCDebug(lcHost) << "input region" << region;
+        commitStateForTests();
+    }
+    void applyKeyboard()
+    {
+        auto *layer = LayerShellQt::Window::get(m_window);
+        if (pieOpen()) {
+            layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
+        } else if (m_layer->property("wantsKeyboard").toBool()) {
+            layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+        } else {
+            layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+        }
+        if (m_layer->property("wantsKeyboard").toBool()) {
+            m_window->requestActivate();
+            m_layer->forceActiveFocus();
+        }
+        onChanged(); // a pie may need the surface mapped
+        applyRegion();
+    }
+    void onCopy(const QString &text)
+    {
+        // PLACEHOLDER: on Wayland the clipboard takes this only while the
+        // surface has keyboard focus (a pie open); otherwise it is lost.
+        QGuiApplication::clipboard()->setText(text);
+    }
+    void onMute(const QString &app, bool muted)
+    {
+        m_config->group(u"Applications"_s).group(app).writeEntry("Mute", muted, KConfig::Notify);
+        m_config->sync();
+    }
+    void onDoNotDisturb(bool on)
+    {
+        m_config->group(u"General"_s).writeEntry("DoNotDisturb", on, KConfig::Notify);
+        m_config->sync();
+    }
+    void readTimepiece()
+    {
+        QDBusInterface tp(u"org.ticktock.Timepiece"_s, u"/Timepiece"_s, u"org.freedesktop.DBus.Properties"_s);
+        QDBusReply<QVariantMap> all = tp.call(u"GetAll"_s, u"org.ticktock.Timepiece"_s);
+        if (!all.isValid()) {
+            if (!m_fallback) {
+                const QSize s = m_window->screen()->size();
+                QMetaObject::invokeMethod(m_center, "useFallbackAnchor", Q_ARG(qreal, s.width()), Q_ARG(qreal, s.height()));
+                m_fallback = true;
+            }
+            return;
+        }
+        m_fallback = false;
+        const QVariantMap p = all.value();
+        const QString placement = p.value(u"Placement"_s).toString();
+        const QString edge = placement.section(u'-', 0, 0);
+        const QRectF footprint = parseRect(p.value(u"Footprint"_s).toString());
+        const QRectF clock = parseRect(p.value(u"ClockRect"_s).toString());
+        QRectF recall = parseRect(p.value(u"RecallRect"_s).toString());
+        if (recall.isEmpty() && !clock.isEmpty()) {
+            // An older Timepiece without RecallRect: the button (32 px) sits
+            // next to the clock, toward the middle of The Timepiece
+            // (centered: before the clock).
+            const bool vertical = edge == u"left"_s || edge == u"right"_s;
+            const QPointF c = clock.center();
+            const QPointF mid = footprint.center();
+            const bool before = vertical ? mid.y() <= c.y() : mid.x() <= c.x();
+            recall = vertical ? QRectF(c.x() - 16, before ? clock.top() - 32 : clock.bottom(), 32, 32)
+                              : QRectF(before ? clock.left() - 32 : clock.right(), c.y() - 16, 32, 32);
+        }
+        m_center->setProperty("edge", edge);
+        m_center->setProperty("footprint", footprint);
+        m_center->setProperty("clockRect", clock);
+        m_center->setProperty("recallRect", recall);
+    }
+
+private:
+    static const QQuickItem *findVisible(const QQuickItem *root, const QString &name)
+    {
+        for (const QQuickItem *child : root->childItems()) {
+            if (!child->isVisible() || child->opacity() <= 0) {
+                continue;
+            }
+            if (child->objectName() == name) {
+                return child;
+            }
+            if (const QQuickItem *found = findVisible(child, name)) {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+    void show()
+    {
+        m_window->show();
+        applyKeyboard();
+    }
+    QString rowsText(const char *which) const
+    {
+        auto *model = m_center->property(which).value<QObject *>();
+        QStringList out;
+        const int n = model->property("count").toInt();
+        for (int i = 0; i < n; ++i) {
+            QVariantMap r;
+            QMetaObject::invokeMethod(model, "get", Q_RETURN_ARG(QVariantMap, r), Q_ARG(int, i));
+            QStringList ids;
+            for (const QVariant &v : r.value(u"ids"_s).toList()) {
+                ids << v.toString();
+            }
+            out << u"%1:%2:%3,%4:%5:%6:%7"_s.arg(r.value(u"key"_s).toString(), ids.join(u'+'))
+                       .arg(qRound(r.value(u"cx"_s).toDouble()))
+                       .arg(qRound(r.value(u"cy"_s).toDouble()))
+                       .arg(r.value(u"docking"_s).toBool() ? u"docking"_s : r.value(u"kind"_s).toString())
+                       .arg(r.value(u"count"_s).toInt())
+                       .arg(r.value(u"progress"_s).toDouble());
+        }
+        return out.join(u'|');
+    }
+    // TEST-ONLY WORKAROUND (TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1, set by the
+    // end-to-end tests), as in tick-tock-timepiece: in the lab's headless
+    // nested KWin nothing composites, so Qt never sends a second frame and
+    // the new input region or keyboard mode would never apply. This commits
+    // the surface's pending state without a new buffer. Never set it in a
+    // real session.
+    void commitStateForTests()
+    {
+#ifdef TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE
+        if (!m_commitState || !m_window->isVisible()) {
+            return;
+        }
+        auto *native = QGuiApplication::platformNativeInterface();
+        if (auto *surface = static_cast<wl_surface *>(native ? native->nativeResourceForWindow("surface", m_window) : nullptr)) {
+            wl_surface_commit(surface);
+            if (auto *display = static_cast<wl_display *>(native->nativeResourceForIntegration("wl_display"))) {
+                wl_display_flush(display);
+            }
+        }
+#endif
+    }
+
+    QQuickWindow *m_window;
+    QObject *m_center;
+    QQuickItem *m_layer;
+    QObject *m_pie;
+    KSharedConfig::Ptr m_config;
+    KConfigWatcher::Ptr m_watcher;
+    QFileSystemWatcher m_files;
+    QTimer m_timepiecePoll;
+    QTimer m_regionTimer;
+    QString m_regionText;
+    int m_lastWaiting = -1;
+    bool m_fallback = false;
+    const bool m_commitState = qEnvironmentVariableIntValue("TICKTOCK_NOTIFICATIONS_COMMIT_STATE") == 1;
+};
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    app.setApplicationName(u"tick-tock-notifications"_s);
+    app.setDesktopFileName(u"org.ticktock.Notifications"_s);
+    app.setQuitOnLastWindowClosed(false);
+
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    QCommandLineOption motion(u"motion"_s, u"Effects speed: 1 is the default half-speed look, 0 no animation."_s, u"scale"_s, u"1"_s);
+    parser.addOptions({motion});
+    parser.process(app);
+
+    QQmlApplicationEngine engine;
+    engine.load(QUrl(u"qrc:/qt/qml/org/ticktock/notificationshost/NotificationsSurface.qml"_s));
+    if (engine.rootObjects().isEmpty()) {
+        qCritical("tick-tock-notifications: could not load the surface (are org.ticktock.notifications and org.ticktock.pieengine installed?)");
+        return 1;
+    }
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    window->property("layer").value<QQuickItem *>()->setProperty("motionScale", parser.value(motion).toDouble());
+
+    QScreen *screen = QGuiApplication::primaryScreen();
+    window->setScreen(screen);
+    window->setGeometry(screen->geometry());
+    auto *layer = LayerShellQt::Window::get(window);
+    layer->setLayer(LayerShellQt::Window::LayerTop);
+    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft
+                                                    | LayerShellQt::Window::AnchorRight));
+    layer->setExclusiveZone(-1);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+    layer->setScope(u"tick-tock-notifications"_s);
+
+    auto *center = window->property("center").value<QObject *>();
+    NotificationsHost host(window);
+    NotificationSource source(center);
+    source.setWindow(window);
+
+    auto bus = QDBusConnection::sessionBus();
+    if (!bus.registerObject(u"/Notifications"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals)
+        || !bus.registerService(u"org.ticktock.Notifications"_s)) {
+        qWarning("tick-tock-notifications: cannot register on the session bus: %s", qPrintable(bus.lastError().message()));
+    }
+    source.start();
+    return app.exec();
+}
+
+#include "main.moc"

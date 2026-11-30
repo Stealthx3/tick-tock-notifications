@@ -1,0 +1,396 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "lifecycle.h"
+
+#include <algorithm>
+
+namespace ticktock::notifications
+{
+
+namespace
+{
+bool newerFirst(const Entry *a, const Entry *b)
+{
+    if (a->arrived != b->arrived) {
+        return a->arrived > b->arrived;
+    }
+    return a->order > b->order;
+}
+} // namespace
+
+const char *kindName(Kind kind)
+{
+    switch (kind) {
+    case Kind::Plain:
+        return "plain";
+    case Kind::Reminder:
+        return "reminder";
+    case Kind::Download:
+        return "download";
+    case Kind::Call:
+        return "call";
+    }
+    return "plain";
+}
+
+const char *phaseName(Phase phase)
+{
+    switch (phase) {
+    case Phase::Showing:
+        return "showing";
+    case Phase::Docked:
+        return "docked";
+    case Phase::Snoozed:
+        return "snoozed";
+    }
+    return "showing";
+}
+
+void Lifecycle::setHideDelay(Ms delay)
+{
+    m_hideDelay = delay < 0 ? untilDismissed : delay;
+}
+
+void Lifecycle::setAppHideDelay(const std::string &app, std::optional<Ms> delay)
+{
+    if (delay) {
+        m_appDelay[app] = *delay < 0 ? untilDismissed : *delay;
+    } else {
+        m_appDelay.erase(app);
+    }
+}
+
+Ms Lifecycle::delayFor(const std::string &app) const
+{
+    const auto it = m_appDelay.find(app);
+    return it != m_appDelay.end() ? it->second : m_hideDelay;
+}
+
+void Lifecycle::setMuted(const std::string &app, bool muted)
+{
+    if (muted) {
+        m_muted.insert(app);
+    } else {
+        m_muted.erase(app);
+    }
+}
+
+bool Lifecycle::isHeld(Id id) const
+{
+    const Entry *e = find(id);
+    if (!e) {
+        return false;
+    }
+    for (const auto &[otherId, count] : m_holds) {
+        if (count <= 0) {
+            continue;
+        }
+        const Entry *o = find(otherId);
+        if (o && (otherId == id || (o->phase == Phase::Showing && e->phase == Phase::Showing && o->app == e->app))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Lifecycle::counts(const Entry &e) const
+{
+    return e.phase == Phase::Showing && e.delay > 0 && !m_recallOpen && !isHeld(e.id);
+}
+
+Ms Lifecycle::remainingAt(const Entry &e, Ms now) const
+{
+    if (!counts(e)) {
+        return e.remaining;
+    }
+    return std::max<Ms>(0, e.remaining - (now - e.since));
+}
+
+void Lifecycle::settle(Entry &e, Ms now)
+{
+    e.remaining = remainingAt(e, now);
+    e.since = now;
+}
+
+std::vector<Entry *> Lifecycle::sameBead(const Entry &e)
+{
+    std::vector<Entry *> out;
+    for (auto &[id, o] : m_entries) {
+        if (o.phase == Phase::Showing && o.app == e.app) {
+            out.push_back(&o);
+        }
+    }
+    return out;
+}
+
+void Lifecycle::arrive(Entry &e, Ms now)
+{
+    e.phase = Phase::Showing;
+    e.arrived = now;
+    e.order = ++m_order;
+    e.delay = (e.persistent || e.kind == Kind::Call) ? untilDismissed : delayFor(e.app);
+    e.remaining = e.delay;
+    e.since = now;
+    // Several from one app share a bead (rule 6.8), and with it the newest
+    // one's arc: the older ones fold with it.
+    for (Entry *o : sameBead(e)) {
+        if (o == &e) {
+            continue;
+        }
+        if (o->delay > 0 && e.delay > 0) {
+            o->remaining = e.remaining;
+            o->delay = e.delay;
+            o->since = now;
+        }
+    }
+}
+
+Phase Lifecycle::add(const Incoming &in, Ms now)
+{
+    if (m_entries.count(in.id)) {
+        replace(in, now);
+        return m_entries[in.id].phase;
+    }
+    Entry &e = m_entries[in.id];
+    e.id = in.id;
+    e.app = in.app;
+    e.kind = in.kind;
+    e.persistent = in.persistent;
+    const bool quiet = isMuted(in.app) || (m_dnd && !in.persistent && in.kind != Kind::Call);
+    if (quiet) {
+        e.phase = Phase::Docked;
+        e.arrived = now;
+        e.order = ++m_order;
+        e.delay = delayFor(in.app);
+        e.remaining = 0;
+        e.since = now;
+    } else {
+        arrive(e, now);
+    }
+    return e.phase;
+}
+
+void Lifecycle::replace(const Incoming &in, Ms now)
+{
+    auto it = m_entries.find(in.id);
+    if (it == m_entries.end()) {
+        add(in, now);
+        return;
+    }
+    Entry &e = it->second;
+    e.app = in.app;
+    e.kind = in.kind;
+    e.persistent = in.persistent;
+    const bool quiet = isMuted(in.app) || (m_dnd && !in.persistent && in.kind != Kind::Call);
+    if (quiet && e.phase != Phase::Showing) {
+        e.arrived = now;
+        e.order = ++m_order;
+        return;
+    }
+    arrive(e, now);
+}
+
+void Lifecycle::setProgress(Id id, double progress, bool running)
+{
+    auto it = m_entries.find(id);
+    if (it == m_entries.end()) {
+        return;
+    }
+    it->second.progress = std::clamp(progress, 0.0, 1.0);
+    it->second.running = running;
+}
+
+void Lifecycle::remove(Id id)
+{
+    m_entries.erase(id);
+    m_holds.erase(id);
+}
+
+void Lifecycle::hold(Id id, bool held, Ms now)
+{
+    auto it = m_entries.find(id);
+    if (it == m_entries.end()) {
+        return;
+    }
+    for (Entry *o : sameBead(it->second)) {
+        settle(*o, now);
+    }
+    settle(it->second, now);
+    int &count = m_holds[id];
+    count = std::max(0, count + (held ? 1 : -1));
+    if (count == 0) {
+        m_holds.erase(id);
+    }
+}
+
+void Lifecycle::setRecallOpen(bool open, Ms now)
+{
+    for (auto &[id, e] : m_entries) {
+        settle(e, now);
+    }
+    m_recallOpen = open;
+}
+
+void Lifecycle::snooze(Id id, Ms until, Ms now)
+{
+    auto it = m_entries.find(id);
+    if (it == m_entries.end()) {
+        return;
+    }
+    for (Entry *o : sameBead(it->second)) {
+        settle(*o, now);
+    }
+    it->second.phase = Phase::Snoozed;
+    it->second.snoozeUntil = until;
+    m_holds.erase(id);
+}
+
+std::vector<Event> Lifecycle::tick(Ms now)
+{
+    std::vector<Event> events;
+    for (auto &[id, e] : m_entries) {
+        if (e.phase == Phase::Snoozed && e.snoozeUntil <= now) {
+            arrive(e, now);
+            events.push_back({Event::Woke, id});
+        }
+    }
+    for (auto &[id, e] : m_entries) {
+        if (counts(e) && remainingAt(e, now) <= 0) {
+            e.remaining = 0;
+            e.since = now;
+            e.phase = Phase::Docked;
+            events.push_back({Event::Folded, id});
+        }
+    }
+    return events;
+}
+
+std::optional<Ms> Lifecycle::nextDue(Ms now) const
+{
+    std::optional<Ms> next;
+    auto consider = [&next](Ms at) {
+        if (!next || at < *next) {
+            next = at;
+        }
+    };
+    for (const auto &[id, e] : m_entries) {
+        if (e.phase == Phase::Snoozed) {
+            consider(e.snoozeUntil);
+        } else if (counts(e)) {
+            consider(now + remainingAt(e, now));
+        }
+    }
+    return next;
+}
+
+const Entry *Lifecycle::find(Id id) const
+{
+    const auto it = m_entries.find(id);
+    return it == m_entries.end() ? nullptr : &it->second;
+}
+
+double Lifecycle::fraction(Id id, Ms now) const
+{
+    const Entry *e = find(id);
+    if (!e) {
+        return 0;
+    }
+    if (e->phase == Phase::Docked) {
+        return 0;
+    }
+    if (e->delay <= 0) {
+        return 1; // a call, or until dismissed: a full ring
+    }
+    return std::clamp(double(remainingAt(*e, now)) / double(e->delay), 0.0, 1.0);
+}
+
+std::vector<std::vector<Id>> Lifecycle::beads() const
+{
+    std::vector<const Entry *> showing;
+    for (const auto &[id, e] : m_entries) {
+        if (e.phase == Phase::Showing) {
+            showing.push_back(&e);
+        }
+    }
+    std::sort(showing.begin(), showing.end(), newerFirst);
+    std::vector<std::vector<Id>> out;
+    std::map<std::string, std::size_t> index;
+    for (const Entry *e : showing) {
+        const auto it = index.find(e->app);
+        if (it == index.end()) {
+            index[e->app] = out.size();
+            out.push_back({e->id});
+        } else {
+            out[it->second].push_back(e->id);
+        }
+    }
+    return out;
+}
+
+std::vector<Id> Lifecycle::waiting() const
+{
+    std::vector<const Entry *> docked;
+    for (const auto &[id, e] : m_entries) {
+        if (e.phase == Phase::Docked) {
+            docked.push_back(&e);
+        }
+    }
+    std::sort(docked.begin(), docked.end(), newerFirst);
+    std::vector<Id> out;
+    for (const Entry *e : docked) {
+        out.push_back(e->id);
+    }
+    return out;
+}
+
+std::size_t Lifecycle::waitingCount() const
+{
+    return std::count_if(m_entries.begin(), m_entries.end(), [](const auto &p) {
+        return p.second.phase == Phase::Docked;
+    });
+}
+
+std::vector<Id> Lifecycle::recallList() const
+{
+    std::vector<const Entry *> list;
+    for (const auto &[id, e] : m_entries) {
+        if (e.phase != Phase::Snoozed) {
+            list.push_back(&e);
+        }
+    }
+    std::sort(list.begin(), list.end(), newerFirst);
+    std::vector<Id> out;
+    for (const Entry *e : list) {
+        out.push_back(e->id);
+    }
+    return out;
+}
+
+std::vector<std::pair<std::string, std::vector<Id>>> Lifecycle::byApp() const
+{
+    std::vector<std::pair<std::string, std::vector<Id>>> out;
+    std::map<std::string, std::size_t> index;
+    for (Id id : recallList()) {
+        const Entry *e = find(id);
+        const auto it = index.find(e->app);
+        if (it == index.end()) {
+            index[e->app] = out.size();
+            out.push_back({e->app, {id}});
+        } else {
+            out[it->second].second.push_back(id);
+        }
+    }
+    return out;
+}
+
+std::vector<Id> Lifecycle::all() const
+{
+    std::vector<Id> out;
+    for (const auto &[id, e] : m_entries) {
+        out.push_back(id);
+    }
+    return out;
+}
+
+} // namespace ticktock::notifications

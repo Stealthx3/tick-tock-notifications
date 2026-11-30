@@ -1,0 +1,97 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The notification pie (rule 6.5) and the history pie (rule 6.7) as menu
+// documents. Qt's JSON reader checks the documents are well formed.
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTest>
+
+#include <menus.h>
+
+using namespace ticktock::notifications;
+using namespace Qt::StringLiterals;
+
+class MenusTest : public QObject
+{
+    Q_OBJECT
+
+    static QJsonObject parse(const std::string &s)
+    {
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(s), &err);
+        if (err.error != QJsonParseError::NoError) {
+            qWarning() << err.errorString() << QString::fromStdString(s);
+        }
+        return doc.object();
+    }
+    static QStringList ids(const QJsonArray &items)
+    {
+        QStringList out;
+        for (const auto &v : items) {
+            out << v.toObject().value(u"id").toString();
+        }
+        return out;
+    }
+
+private Q_SLOTS:
+    void oneLayoutForEveryApp()
+    {
+        NotificationMenuInput in;
+        in.id = 42;
+        in.sender = "Ann \"from work\"";
+        in.app = "Chat";
+        in.actions = {{"yes", "Yes"}, {"no", "No"}};
+        in.hasReply = true;
+        in.replyLabel = "Reply";
+        const QJsonObject doc = parse(notificationMenu(in));
+        QCOMPARE(doc.value(u"format").toString(), u"org.ticktock.menu"_s);
+        QCOMPARE(doc.value(u"version").toInt(), 1);
+        const QJsonObject menu = doc.value(u"menu").toObject();
+        QCOMPARE(menu.value(u"label").toString(), u"Ann \"from work\""_s); // the hub names the sender
+        const QJsonArray items = menu.value(u"items").toArray();
+        // Left to right (rule 6.5): Open and Reply on top, Dismiss at the far end.
+        QCOMPARE(ids(items), (QStringList{u"copy"_s, u"settings"_s, u"actions"_s, u"open"_s, u"reply"_s, u"snooze"_s, u"mute"_s, u"dismiss"_s}));
+        const QJsonArray acts = items[2].toObject().value(u"items").toArray();
+        QCOMPARE(acts.size(), 2);
+        QCOMPARE(acts[1].toObject().value(u"action").toObject().value(u"args").toObject().value(u"key").toString(), u"no"_s);
+        const QJsonArray snooze = items[5].toObject().value(u"items").toArray();
+        QCOMPARE(ids(snooze), (QStringList{u"10min"_s, u"1hour"_s, u"tonight"_s, u"tomorrow"_s}));
+        QVERIFY(!items[4].toObject().contains(u"enabled"));
+        QCOMPARE(items[7].toObject().value(u"action").toObject().value(u"args").toObject().value(u"id").toString(), u"42"_s);
+    }
+
+    void missingReplyAndActionsDimInPlace()
+    {
+        NotificationMenuInput in;
+        in.id = 1;
+        in.sender = "Updates";
+        const QJsonArray items = parse(notificationMenu(in)).value(u"menu").toObject().value(u"items").toArray();
+        QCOMPARE(items.size(), 8);
+        QCOMPARE(items[2].toObject().value(u"enabled").toBool(true), false); // App actions
+        QCOMPARE(items[4].toObject().value(u"enabled").toBool(true), false); // Reply
+        QVERIFY(!items[2].toObject().contains(u"items"));
+        QCOMPARE(items[7].toObject().value(u"enabled").toBool(true), true); // Dismiss always
+    }
+
+    void historyOneSlicePerApp()
+    {
+        std::vector<HistoryApp> apps{{"chat", "Chat", {{3, "Ann"}, {1, "Bob"}}}, {"mail", "Mail", {{2, "Invoice"}}}};
+        const QJsonObject menu = parse(historyMenu(apps)).value(u"menu").toObject();
+        QCOMPARE(menu.value(u"label").toString(), u"3 notifications"_s); // the hub shows the total
+        const QJsonArray items = menu.value(u"items").toArray();
+        QCOMPARE(ids(items), (QStringList{u"app:chat"_s, u"app:mail"_s}));
+        QCOMPARE(items[0].toObject().value(u"description").toString(), u"2"_s);
+        QCOMPARE(ids(items[0].toObject().value(u"items").toArray()), (QStringList{u"n3"_s, u"n1"_s}));
+    }
+
+    void escapesControlCharacters()
+    {
+        QCOMPARE(jsonString("a\nb\x01"), std::string("\"a\\nb\\u0001\""));
+    }
+};
+
+QTEST_GUILESS_MAIN(MenusTest)
+#include "menus_test.moc"

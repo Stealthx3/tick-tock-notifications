@@ -1,0 +1,121 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "listgeometry.h"
+
+#include <cstring>
+
+namespace ticktock::notifications
+{
+
+ListGeometry listGeometry(const Anchor &a, const ListMetrics &m)
+{
+    ListGeometry g;
+    g.dock = {a.recall.cx(), a.recall.cy()};
+    const double row = m.pillThickness + m.gap;
+    switch (a.edge) {
+    case Edge::Bottom:
+    case Edge::Top: {
+        const bool bottom = a.edge == Edge::Bottom;
+        // The column stands over the recall button (under it on the top edge),
+        // clear of The Timepiece's whole footprint.
+        const double from = bottom ? a.footprint.y : a.footprint.bottom();
+        const double sign = bottom ? -1 : 1;
+        g.first = {a.recall.cx(), from + sign * (m.gap + m.bead / 2)};
+        g.step = {0, sign * row};
+        // The pills run away from the clock (plate p. 136).
+        g.pillSide = {a.clock.cx() > a.recall.cx() ? -1.0 : 1.0, 0};
+        break;
+    }
+    case Edge::Right:
+    case Edge::Left: {
+        const bool right = a.edge == Edge::Right;
+        // Right beside The Timepiece, the newest level with the recall button
+        // (plate p. 137); the list grows away from the clock.
+        const double x = right ? a.footprint.x - m.gap - m.bead / 2 : a.footprint.right() + m.gap + m.bead / 2;
+        g.first = {x, a.recall.cy()};
+        g.step = {0, a.clock.cy() > a.recall.cy() ? -row : row};
+        g.pillSide = {right ? -1.0 : 1.0, 0}; // into the screen
+        break;
+    }
+    }
+    return g;
+}
+
+Point beadCenter(const ListGeometry &g, int index)
+{
+    return {g.first.x + g.step.x * index, g.first.y + g.step.y * index};
+}
+
+Rect pillRect(const ListGeometry &g, int index, const ListMetrics &m)
+{
+    const Point c = beadCenter(g, index);
+    const double y = c.y - m.pillThickness / 2;
+    if (g.pillSide.x < 0) {
+        return {c.x - m.bead / 2 - m.pillLength, y, m.pillLength, m.pillThickness};
+    }
+    return {c.x + m.bead / 2, y, m.pillLength, m.pillThickness};
+}
+
+Anchor fallbackAnchor(double w, double h)
+{
+    // tick-tock-timepiece's placeholder sizes (Timepiece.qml).
+    const double clock = 44, button = 32, margin = 6;
+    Anchor a;
+    a.edge = Edge::Bottom;
+    a.clock = {w / 2 - clock / 2, h - margin - clock, clock, clock};
+    a.recall = {a.clock.x - button, a.clock.cy() - button / 2, button, button};
+    a.footprint = {a.recall.x, a.clock.y, button * 2 + clock, clock};
+    return a;
+}
+
+const char *edgeName(Edge edge)
+{
+    switch (edge) {
+    case Edge::Top:
+        return "top";
+    case Edge::Right:
+        return "right";
+    case Edge::Bottom:
+        return "bottom";
+    case Edge::Left:
+        return "left";
+    }
+    return "bottom";
+}
+
+Edge edgeFromName(const char *name)
+{
+    if (!name) {
+        return Edge::Bottom;
+    }
+    if (std::strcmp(name, "top") == 0) {
+        return Edge::Top;
+    }
+    if (std::strcmp(name, "right") == 0) {
+        return Edge::Right;
+    }
+    if (std::strcmp(name, "left") == 0) {
+        return Edge::Left;
+    }
+    return Edge::Bottom;
+}
+
+double spanStartFor(Edge edge)
+{
+    // Angles clockwise from 12 o'clock; the half circle sweeps clockwise
+    // from here, facing away from the edge.
+    switch (edge) {
+    case Edge::Bottom:
+        return 270; // from 9 o'clock over the top to 3 o'clock
+    case Edge::Top:
+        return 90; // from 3 o'clock under to 9 o'clock
+    case Edge::Left:
+        return 0; // from 12 over the right to 6
+    case Edge::Right:
+        return 180; // from 6 over the left to 12
+    }
+    return 270;
+}
+
+} // namespace ticktock::notifications

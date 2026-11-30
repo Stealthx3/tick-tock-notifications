@@ -6,3 +6,82 @@ add_executable(notifications_core_version_test core_version_test.cpp)
 target_link_libraries(notifications_core_version_test PRIVATE TickTock::NotificationsCore)
 target_compile_definitions(notifications_core_version_test PRIVATE EXPECTED_VERSION="${PROJECT_VERSION}")
 add_test(NAME tick-tock-notifications.core.version COMMAND notifications_core_version_test)
+
+# Core tests use Qt Test as a harness only; the core itself stays standard C++.
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
+include(ECMAddTests)
+foreach(_test lifecycle listgeometry menus)
+    ecm_add_test(${_test}_test.cpp
+        TEST_NAME tick-tock-notifications.core.${_test}
+        LINK_LIBRARIES TickTock::NotificationsCore Qt6::Test)
+endforeach()
+
+# The renderer's NotificationCenter, compiled into the test (no QML engine needed).
+if(TICKTOCK_BUILD_RENDERER)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Qml Gui)
+    add_executable(notifications_center_test center_test.cpp
+        ${PROJECT_SOURCE_DIR}/src/renderer/notificationcenter.cpp
+        ${PROJECT_SOURCE_DIR}/src/renderer/keyedlistmodel.cpp)
+    set_target_properties(notifications_center_test PROPERTIES AUTOMOC ON)
+    target_include_directories(notifications_center_test PRIVATE ${PROJECT_SOURCE_DIR}/src/renderer)
+    target_link_libraries(notifications_center_test PRIVATE TickTock::NotificationsCore Qt6::Qml Qt6::Gui Qt6::Test)
+    add_test(NAME tick-tock-notifications.renderer.center COMMAND notifications_center_test)
+endif()
+
+# Milestone M4's exit check, end to end, in a nested kwin_wayland. It needs
+# the host, kwin_wayland and tick-tock-pie-engine's QML module (in the same
+# build, the tick-tock-shell integration build, or at
+# TICKTOCK_PIEENGINE_QML_DIR). With The Timepiece (in the same build, or at
+# TICKTOCK_TIMEPIECE_EXECUTABLE) recall is opened by clicking its recall button.
+set(TICKTOCK_PIEENGINE_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.pieengine QML module, for the end-to-end tests")
+set(TICKTOCK_TIMEPIECE_EXECUTABLE "" CACHE FILEPATH "tick-tock-timepiece, for the end-to-end tests (optional)")
+set(_qml_path "${CMAKE_BINARY_DIR}/bin")
+if(TICKTOCK_PIEENGINE_QML_DIR)
+    set(_qml_path "${_qml_path}:${TICKTOCK_PIEENGINE_QML_DIR}")
+endif()
+set(_have_engine_qml OFF)
+if(TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR)
+    set(_have_engine_qml ON)
+endif()
+set(_timepiece "${TICKTOCK_TIMEPIECE_EXECUTABLE}")
+if(NOT _timepiece AND TARGET tick-tock-timepiece)
+    set(_timepiece "$<TARGET_FILE:tick-tock-timepiece>")
+endif()
+
+find_program(KWIN_WAYLAND_EXECUTABLE kwin_wayland)
+if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
+    enable_language(C)
+    find_package(WaylandScanner REQUIRED)
+    find_package(PlasmaWaylandProtocols REQUIRED)
+    set(_fake_sources e2e/fakeinput.c)
+    ecm_add_wayland_client_protocol(_fake_sources
+        PROTOCOL ${PLASMA_WAYLAND_PROTOCOLS_DIR}/fake-input.xml
+        BASENAME fake-input)
+    add_executable(notifications-fake-input ${_fake_sources})
+    set_target_properties(notifications-fake-input PROPERTIES AUTOMOC OFF LINKER_LANGUAGE C)
+    target_link_libraries(notifications-fake-input PRIVATE Wayland::Client m)
+
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)
+    add_executable(notifications-job-client e2e/jobclient.cpp)
+    target_link_libraries(notifications-job-client PRIVATE Qt6::DBus)
+
+    # Every case but lifecycle changes the surface's input region or keyboard
+    # mode after its first frame, which needs the host's test-only state
+    # commit while the lab's headless nested KWin cannot composite.
+    set(_cases lifecycle)
+    if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
+        list(APPEND _cases pie quickreply kinds history)
+    else()
+        message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds and history need Qt's private Gui headers here; left out")
+    endif()
+    foreach(_case ${_cases})
+        add_test(NAME tick-tock-notifications.e2e.${_case}
+            COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/run-e2e.sh" ${_case}
+                $<TARGET_FILE:tick-tock-notifications> "${_qml_path}"
+                $<TARGET_FILE:notifications-fake-input> $<TARGET_FILE:notifications-job-client>
+                "${CMAKE_CURRENT_SOURCE_DIR}/e2e" "${_timepiece}")
+        set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180)
+    endforeach()
+else()
+    message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland and the org.ticktock.pieengine QML module; skipped")
+endif()

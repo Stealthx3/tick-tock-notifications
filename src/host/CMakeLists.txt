@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Host layer: Plasma-facing code, versioned with Plasma (KDE foundations p. 10).
-# Milestone M0 placeholder that only proves the Plasma dependency resolves.
+
+# The exported host library: still the M0 placeholder; the notifications'
+# host is the program below.
 add_library(tick_tock_notifications_host STATIC hostinfo.cpp)
 add_library(TickTock::NotificationsHost ALIAS tick_tock_notifications_host)
 set_target_properties(tick_tock_notifications_host PROPERTIES EXPORT_NAME NotificationsHost POSITION_INDEPENDENT_CODE ON)
@@ -13,3 +15,27 @@ target_include_directories(tick_tock_notifications_host PUBLIC
 target_link_libraries(tick_tock_notifications_host PUBLIC TickTock::NotificationsCore PRIVATE PW::LibNotificationManager)
 install(TARGETS tick_tock_notifications_host EXPORT TickTockNotificationsTargets ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES ticktock_notifications_host.h DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/Notifications")
+
+# tick-tock-notifications: the notification server, and its beads and pills
+# on a layer-shell surface (main.cpp). It loads the QML modules
+# org.ticktock.notifications and org.ticktock.pieengine at run time.
+add_executable(tick-tock-notifications
+    main.cpp
+    notificationsource.cpp notificationsource.h
+)
+qt6_add_resources(tick-tock-notifications notificationshost_qml
+    PREFIX "/qt/qml/org/ticktock/notificationshost"
+    FILES NotificationsSurface.qml)
+target_link_libraries(tick-tock-notifications PRIVATE
+    Qt6::Gui Qt6::Quick Qt6::Qml Qt6::DBus
+    PW::LibNotificationManager KF6::ConfigCore LayerShellQt::Interface Wayland::Client)
+if(TARGET Qt6::GuiPrivate)
+    target_link_libraries(tick-tock-notifications PRIVATE Qt6::GuiPrivate)
+    target_compile_definitions(tick-tock-notifications PRIVATE TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE=1)
+    set(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE ON PARENT_SCOPE)
+else()
+    message(STATUS "tick-tock-notifications: no Qt private Gui headers; the test-only state commit is left out")
+    set(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE OFF PARENT_SCOPE)
+endif()
+install(TARGETS tick-tock-notifications ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+install(FILES org.ticktock.Notifications.desktop DESTINATION ${KDE_INSTALL_APPDIR})

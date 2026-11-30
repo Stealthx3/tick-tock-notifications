@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The renderer's NotificationCenter with a manual clock: notifications in,
+// beads, the recall list and the requests to the host out.
+
+#include <QSignalSpy>
+#include <QTest>
+
+#include "notificationcenter.h"
+
+using namespace Qt::StringLiterals;
+
+class CenterTest : public QObject
+{
+    Q_OBJECT
+
+    static QVariantMap note(uint id, const QString &app, const QString &title, const QVariantMap &more = {})
+    {
+        QVariantMap n{{u"id"_s, id}, {u"app"_s, app}, {u"appName"_s, app}, {u"title"_s, title}, {u"text"_s, u"Body"_s}};
+        for (auto it = more.cbegin(); it != more.cend(); ++it) {
+            n[it.key()] = it.value();
+        }
+        return n;
+    }
+
+private Q_SLOTS:
+    void arrivesFoldsDocksAndRecalls()
+    {
+        NotificationCenter c;
+        c.useFallbackAnchor(1280, 800);
+        c.setMotionScale(1);
+        c.advance(0); // manual clock from here
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        QCOMPARE(c.beads()->count(), 1);
+        const QVariantMap row = c.beads()->get(0);
+        QCOMPARE(row.value(u"title"_s).toString(), u"Ann"_s);
+        QCOMPARE(row.value(u"time"_s).toString(), u"now"_s);
+        QCOMPARE(row.value(u"cx"_s).toReal(), c.recallRect().center().x()); // over the recall button
+        QVERIFY(row.value(u"cy"_s).toReal() < c.footprint().y());
+        QCOMPARE(c.waitingCount(), 0);
+
+        QSignalSpy folded(&c, &NotificationCenter::folded);
+        c.advance(4999);
+        QCOMPARE(folded.count(), 0);
+        c.advance(1);
+        QCOMPARE(folded.count(), 1);
+        QCOMPARE(c.phase(1), u"docked"_s);
+        // Docking: the bead is on its way; it counts once it lands.
+        QCOMPARE(c.beads()->count(), 1);
+        QVERIFY(c.beads()->get(0).value(u"docking"_s).toBool());
+        QCOMPARE(c.waitingCount(), 0);
+        c.advance(640);
+        QCOMPARE(c.beads()->count(), 0);
+        QCOMPARE(c.waitingCount(), 1);
+
+        // Recall brings it back, without a timer.
+        c.toggleRecall();
+        QVERIFY(c.recallOpen());
+        QCOMPARE(c.recall()->count(), 1);
+        QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 1u);
+        c.toggleRecall();
+        QCOMPARE(c.recall()->count(), 0);
+    }
+
+    void hideDelayAndHold()
+    {
+        NotificationCenter c;
+        c.setMotionScale(0);
+        c.setHideDelay(3000);
+        c.advance(0);
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        c.hold(1, true);
+        c.advance(10000);
+        QCOMPARE(c.phase(1), u"showing"_s);
+        c.hold(1, false);
+        c.advance(3000);
+        QCOMPARE(c.phase(1), u"docked"_s);
+        QCOMPARE(c.waitingCount(), 1);
+    }
+
+    void groupsShareABead()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        c.add(note(2, u"Chat"_s, u"Bob"_s));
+        QCOMPARE(c.beads()->count(), 1);
+        QCOMPARE(c.beads()->get(0).value(u"count"_s).toInt(), 2);
+        QCOMPARE(c.beads()->get(0).value(u"title"_s).toString(), u"Bob"_s);
+    }
+
+    void quickRepliesAndChoices()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        const QVariantList actions{QVariantMap{{u"key"_s, u"yes"_s}, {u"label"_s, u"Yes"_s}},
+                                   QVariantMap{{u"key"_s, u"no"_s}, {u"label"_s, u"No"_s}},
+                                   QVariantMap{{u"key"_s, u"later"_s}, {u"label"_s, u"Later"_s}}};
+        c.add(note(5, u"Chat"_s, u"Ann"_s, {{u"actions"_s, actions}, {u"hasReply"_s, true}, {u"hasDefault"_s, true}}));
+        const QVariantList quick = c.quickReplies(5);
+        QCOMPARE(quick.size(), 3); // at most three (rule 6.4), Reply first
+        QCOMPARE(quick[0].toMap().value(u"key"_s).toString(), u"reply"_s);
+        QCOMPARE(quick[2].toMap().value(u"key"_s).toString(), u"no"_s);
+
+        QSignalSpy action(&c, &NotificationCenter::actionRequested);
+        QSignalSpy close(&c, &NotificationCenter::closeRequested);
+        QSignalSpy replyField(&c, &NotificationCenter::replyFieldRequested);
+        c.choose(u"notification.action"_s, {{u"id"_s, u"5"_s}, {u"key"_s, u"later"_s}});
+        QCOMPARE(action.last().at(1).toString(), u"later"_s);
+        c.choose(u"notification.open"_s, {{u"id"_s, u"5"_s}});
+        QCOMPARE(action.last().at(1).toString(), u"default"_s);
+        c.choose(u"notification.reply"_s, {{u"id"_s, u"5"_s}});
+        QCOMPARE(replyField.count(), 1);
+        c.reply(5, u"on my way"_s);
+        QCOMPARE(c.lastAction(), u"reply:5:on my way"_s);
+        c.choose(u"notification.snooze"_s, {{u"id"_s, u"5"_s}, {u"choice"_s, u"10min"_s}});
+        QCOMPARE(c.phase(5), u"snoozed"_s);
+        c.advance(10 * 60 * 1000);
+        QCOMPARE(c.phase(5), u"showing"_s);
+        c.choose(u"notification.dismiss"_s, {{u"id"_s, u"5"_s}});
+        QCOMPARE(close.count(), 1);
+        QCOMPARE(c.phase(5), QString());
+    }
+
+    void menusFromTheCenter()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        QVERIFY(c.notificationMenu(1).contains(u"\"label\":\"Ann\""_s));
+        QVERIFY(c.historyMenu().contains(u"1 notification"_s));
+    }
+
+    void muteAndDoNotDisturb()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"Noisy"_s, u"a"_s));
+        QSignalSpy mute(&c, &NotificationCenter::muteChanged);
+        c.choose(u"notification.mute"_s, {{u"id"_s, u"1"_s}});
+        QCOMPARE(mute.count(), 1);
+        c.add(note(2, u"Noisy"_s, u"b"_s));
+        QCOMPARE(c.phase(2), u"docked"_s);
+        c.setDoNotDisturb(true);
+        c.add(note(3, u"Other"_s, u"c"_s));
+        QCOMPARE(c.phase(3), u"docked"_s);
+        c.clearAll();
+        QCOMPARE(c.describe(), QString());
+    }
+
+    void downloadsFill()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(9, u"Dolphin"_s, u"Copying"_s, {{u"kind"_s, u"download"_s}}));
+        c.setProgress(9, 0.5, true);
+        QCOMPARE(c.beads()->get(0).value(u"progress"_s).toReal(), 0.5);
+        QCOMPARE(c.beads()->get(0).value(u"kind"_s).toString(), u"download"_s);
+    }
+};
+
+QTEST_GUILESS_MAIN(CenterTest)
+#include "center_test.moc"

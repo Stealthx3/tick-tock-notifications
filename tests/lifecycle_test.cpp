@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The lifecycle's rules (artbook rules 6.2, 6.3, 6.5, 6.6, 6.8), with time
+// passed in. Qt Test is only the harness: the core is standard C++.
+
+#include <QTest>
+
+#include <lifecycle.h>
+
+using namespace ticktock::notifications;
+
+class LifecycleTest : public QObject
+{
+    Q_OBJECT
+
+    static Incoming plain(Id id, const char *app = "org.kde.kate")
+    {
+        return {id, app, Kind::Plain, false};
+    }
+
+private Q_SLOTS:
+    void arrivesRunsDownFoldsAndDocks()
+    {
+        Lifecycle l;
+        QCOMPARE(l.hideDelay(), Ms(5000)); // the default guess
+        QCOMPARE(int(l.add(plain(1), 0)), int(Phase::Showing));
+        QCOMPARE(l.fraction(1, 0), 1.0);
+        QCOMPARE(l.fraction(1, 2500), 0.5);
+        QVERIFY(l.tick(4999).empty());
+        QCOMPARE(*l.nextDue(4999), Ms(5000));
+        const auto events = l.tick(5000);
+        QCOMPARE(events.size(), std::size_t(1));
+        QCOMPARE(int(events[0].type), int(Event::Folded));
+        QCOMPARE(int(l.find(1)->phase), int(Phase::Docked));
+        QCOMPARE(l.waitingCount(), std::size_t(1));
+        QVERIFY(l.beads().empty());
+        QCOMPARE(l.fraction(1, 5000), 0.0);
+    }
+
+    void hideDelayFromSettingsAndPerApp()
+    {
+        Lifecycle l;
+        l.setHideDelay(3000);
+        l.setAppHideDelay("org.kde.konsole", 30000);
+        l.add(plain(1), 0);
+        l.add(plain(2, "org.kde.konsole"), 0);
+        l.tick(3000);
+        QCOMPARE(int(l.find(1)->phase), int(Phase::Docked));
+        QCOMPARE(int(l.find(2)->phase), int(Phase::Showing));
+        l.setAppHideDelay("org.kde.konsole", std::nullopt);
+        QCOMPARE(l.delayFor("org.kde.konsole"), Ms(3000));
+        QCOMPARE(l.tick(30000).size(), std::size_t(1)); // 2 keeps the delay it arrived with
+        // Until dismissed: no countdown, a full ring.
+        l.setHideDelay(untilDismissed);
+        l.add(plain(3, "org.kde.dolphin"), 0);
+        QVERIFY(l.tick(3600 * 1000).empty());
+        QCOMPARE(l.fraction(3, 99999), 1.0);
+    }
+
+    void hoverAimAndPiePause()
+    {
+        Lifecycle l;
+        l.add(plain(1), 0);
+        l.hold(1, true, 1000); // hover
+        l.hold(1, true, 1500); // and its pie opens
+        QCOMPARE(l.fraction(1, 9000), 0.8);
+        QVERIFY(l.tick(9000).empty());
+        QVERIFY(!l.nextDue(9000));
+        l.hold(1, false, 9000);
+        QVERIFY(l.isHeld(1)); // still held by the other
+        l.hold(1, false, 10000);
+        QVERIFY(!l.isHeld(1));
+        QCOMPARE(l.fraction(1, 10000), 0.8);
+        QVERIFY(l.tick(13999).empty());
+        QCOMPARE(l.tick(14000).size(), std::size_t(1));
+    }
+
+    void oneAppSharesABead()
+    {
+        Lifecycle l;
+        l.add(plain(1, "chat"), 0);
+        l.add(plain(2, "mail"), 1000);
+        l.add(plain(3, "chat"), 2000);
+        const auto beads = l.beads();
+        QCOMPARE(beads.size(), std::size_t(2));
+        QCOMPARE(beads[0], (std::vector<Id>{3, 1})); // newest bead first, newest pill first
+        QCOMPARE(beads[1], (std::vector<Id>{2}));
+        // The older one shares the newest's arc: both fold together.
+        l.tick(6000);
+        QCOMPARE(int(l.find(1)->phase), int(Phase::Showing));
+        QCOMPARE(int(l.find(2)->phase), int(Phase::Docked));
+        l.tick(7000);
+        QCOMPARE(int(l.find(1)->phase), int(Phase::Docked));
+        QCOMPARE(int(l.find(3)->phase), int(Phase::Docked));
+        // Holding the bead holds every pill in it.
+        l.add(plain(4, "chat"), 8000);
+        l.add(plain(5, "chat"), 8000);
+        l.hold(5, true, 8000);
+        QVERIFY(l.isHeld(4));
+        QVERIFY(l.tick(20000).empty());
+    }
+
+    void callsHaveNoCountdown()
+    {
+        Lifecycle l;
+        l.add({7, "phone", Kind::Call, false}, 0);
+        QVERIFY(l.tick(600000).empty());
+        QCOMPARE(l.fraction(7, 600000), 1.0);
+        l.remove(7); // answered, declined or ended
+        QVERIFY(!l.find(7));
+    }
+
+    void persistentStaysUntilDismissed()
+    {
+        Lifecycle l;
+        l.add({1, "a", Kind::Plain, true}, 0);
+        QVERIFY(l.tick(100000).empty());
+    }
+
+    void downloadKeepsTheCountdownAndFills()
+    {
+        Lifecycle l;
+        l.add({9, "org.kde.dolphin", Kind::Download, false}, 0);
+        l.setProgress(9, 0.4, true);
+        QCOMPARE(l.find(9)->progress, 0.4);
+        QCOMPARE(l.tick(5000).size(), std::size_t(1)); // folds like any other (rule 6.8)
+        l.setProgress(9, 1.0, false); // and keeps filling while docked
+        QCOMPARE(l.find(9)->progress, 1.0);
+        QCOMPARE(int(l.find(9)->phase), int(Phase::Docked));
+    }
+
+    void recallListNewestFirstWithoutATimer()
+    {
+        Lifecycle l;
+        l.add(plain(1, "a"), 0);
+        l.add(plain(2, "b"), 100);
+        l.tick(5200); // both docked
+        l.add(plain(3, "c"), 6000); // showing
+        QCOMPARE(l.waiting(), (std::vector<Id>{2, 1}));
+        QCOMPARE(l.recallList(), (std::vector<Id>{3, 2, 1}));
+        l.setRecallOpen(true, 7000);
+        QVERIFY(l.tick(60000).empty()); // no timer while recall is open
+        l.setRecallOpen(false, 60000);
+        QCOMPARE(l.fraction(3, 60000), 0.8);
+        QCOMPARE(l.tick(64000).size(), std::size_t(1));
+    }
+
+    void replacedArrivesAgain()
+    {
+        Lifecycle l;
+        l.add(plain(1), 0);
+        l.tick(5000);
+        QCOMPARE(l.waitingCount(), std::size_t(1));
+        l.replace(plain(1), 6000);
+        QCOMPARE(int(l.find(1)->phase), int(Phase::Showing));
+        QCOMPARE(l.fraction(1, 6000), 1.0);
+        QCOMPARE(l.waitingCount(), std::size_t(0));
+    }
+
+    void snoozeArrivesAgain()
+    {
+        Lifecycle l;
+        l.add(plain(1), 0);
+        l.snooze(1, 600000, 1000);
+        QVERIFY(l.beads().empty());
+        QVERIFY(l.recallList().empty());
+        QCOMPARE(*l.nextDue(1000), Ms(600000));
+        const auto ev = l.tick(600000);
+        QCOMPARE(ev.size(), std::size_t(1));
+        QCOMPARE(int(ev[0].type), int(Event::Woke));
+        QCOMPARE(int(l.find(1)->phase), int(Phase::Showing));
+        QCOMPARE(l.fraction(1, 600000), 1.0);
+    }
+
+    void doNotDisturbAndMute()
+    {
+        Lifecycle l;
+        l.setDoNotDisturb(true);
+        QCOMPARE(int(l.add(plain(1), 0)), int(Phase::Docked));
+        QCOMPARE(int(l.add({2, "phone", Kind::Call, false}, 0)), int(Phase::Showing));
+        QCOMPARE(int(l.add({3, "x", Kind::Plain, true}, 0)), int(Phase::Showing)); // critical
+        l.setDoNotDisturb(false);
+        l.setMuted("noisy", true);
+        QCOMPARE(int(l.add(plain(4, "noisy"), 0)), int(Phase::Docked));
+        QCOMPARE(l.waitingCount(), std::size_t(2));
+    }
+
+    void historyByApp()
+    {
+        Lifecycle l;
+        l.add(plain(1, "a"), 0);
+        l.add(plain(2, "b"), 1);
+        l.add(plain(3, "a"), 2);
+        const auto apps = l.byApp();
+        QCOMPARE(apps.size(), std::size_t(2));
+        QCOMPARE(apps[0].first, std::string("a"));
+        QCOMPARE(apps[0].second, (std::vector<Id>{3, 1}));
+        QCOMPARE(apps[1].second, (std::vector<Id>{2}));
+    }
+};
+
+QTEST_GUILESS_MAIN(LifecycleTest)
+#include "lifecycle_test.moc"

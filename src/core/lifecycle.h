@@ -1,0 +1,179 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The life of a notification (artbook rules 6.1 to 6.3, 6.6 and 6.8): it
+// arrives as a bead and pill, its amber arc runs down for the hide delay
+// (paused while it is hovered, aimed or its pie is open), then the pill folds
+// into the bead and the bead docks on the recall button, where it waits until
+// it is dismissed. Recall brings every waiting one back without a timer.
+//
+// Standard C++ only. Time is passed in (milliseconds on any steady clock), so
+// every rule is tested without waiting. The lifecycle knows ids, apps, kinds
+// and times; what a notification says lives with the renderer.
+
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace ticktock::notifications
+{
+
+using Ms = std::int64_t;
+using Id = std::uint32_t;
+
+/// Until dismissed: a hide delay with no countdown.
+inline constexpr Ms untilDismissed = -1;
+
+/// GUESS 5 s (shell settings list, "Notification hide delay": matching Plasma).
+inline constexpr Ms defaultHideDelay = 5000;
+
+/// The kinds that share the one shape (rule 6.8). A group is not a kind of
+/// its own: it is several notifications from one app sharing a bead.
+enum class Kind {
+    Plain,
+    Reminder, ///< shows the event time where "now" usually is
+    Download, ///< the usual countdown; progress fills the bead like glass
+    Call, ///< no countdown: a full pulsing ring, Answer and Decline
+};
+
+enum class Phase {
+    Showing, ///< a bead and pill on screen, its arc running down (or held)
+    Docked, ///< folded into the bead and waiting on the recall button
+    Snoozed, ///< out of sight until its snooze ends, then it arrives again
+};
+
+/// What the source says about a new notification.
+struct Incoming {
+    Id id = 0;
+    std::string app; ///< the app's key: its desktop entry, or its name
+    Kind kind = Kind::Plain;
+    /// Critical urgency, or an app asking never to expire it (timeout 0):
+    /// it stays until dismissed, whatever the hide delay (interpretation:
+    /// Plasma does the same).
+    bool persistent = false;
+};
+
+struct Entry {
+    Id id = 0;
+    std::string app;
+    Kind kind = Kind::Plain;
+    bool persistent = false;
+    Phase phase = Phase::Showing;
+    Ms arrived = 0; ///< when it last arrived (newest first sorts by this)
+    std::uint64_t order = 0; ///< arrival order, to break ties in `arrived`
+    Ms delay = defaultHideDelay; ///< the countdown's full length, or untilDismissed
+    Ms remaining = defaultHideDelay; ///< left on the arc at `since`
+    Ms since = 0; ///< when `remaining` was measured
+    Ms snoozeUntil = 0;
+    double progress = -1; ///< 0 to 1 for a download; -1 none
+    bool running = false; ///< a download still in progress
+};
+
+/// What a tick reports.
+struct Event {
+    enum Type {
+        Folded, ///< the arc ran out: fold into the bead and dock
+        Woke, ///< a snooze ended: it arrives again
+    } type;
+    Id id;
+};
+
+class Lifecycle
+{
+public:
+    // ---- Settings (shell settings list, "Notification hide delay") --------
+    /// For every app: 3 to 60 s, or untilDismissed. Applies to new arrivals.
+    void setHideDelay(Ms delay);
+    Ms hideDelay() const { return m_hideDelay; }
+    /// A per-app override; std::nullopt removes it.
+    void setAppHideDelay(const std::string &app, std::optional<Ms> delay);
+    /// The delay a new notification from `app` gets.
+    Ms delayFor(const std::string &app) const;
+    /// Mute app (rule 6.5): its notifications go straight to recall, with no
+    /// pill (interpretation).
+    void setMuted(const std::string &app, bool muted);
+    bool isMuted(const std::string &app) const { return m_muted.count(app) > 0; }
+    /// Do not disturb (rule 6.6): new notifications go straight to recall;
+    /// calls and persistent (critical) ones still show (interpretation:
+    /// Plasma lets critical ones through).
+    void setDoNotDisturb(bool on) { m_dnd = on; }
+    bool doNotDisturb() const { return m_dnd; }
+
+    // ---- What the source reports -------------------------------------------
+    /// A new notification. Returns its phase: Showing, or Docked when it went
+    /// straight to recall. Several showing from one app share a bead
+    /// (rule 6.8): they share the newest one's countdown.
+    Phase add(const Incoming &in, Ms now);
+    /// The app replaced it (same id): it arrives again, with a fresh arc
+    /// (interpretation: Plasma shows a replaced notification again).
+    void replace(const Incoming &in, Ms now);
+    /// Download progress (0 to 1) and whether it still runs. Does not arrive
+    /// again: the glass fills where the bead is (rule 6.8).
+    void setProgress(Id id, double progress, bool running);
+    /// Closed by the app, dismissed, or answered: gone.
+    void remove(Id id);
+
+    // ---- What people do ------------------------------------------------------
+    /// Hovering, aiming or an open pie holds the arc (rule 6.2). Holds count:
+    /// it runs again when every hold is released. A hold covers the whole
+    /// bead (every notification of that app showing).
+    void hold(Id id, bool held, Ms now);
+    /// Recall open: every countdown waits, and the list shows them all
+    /// without a timer (rule 6.6).
+    void setRecallOpen(bool open, Ms now);
+    bool recallOpen() const { return m_recallOpen; }
+    /// Snooze (rule 6.5): out of sight until `until`, then it arrives again.
+    void snooze(Id id, Ms until, Ms now);
+
+    /// Advances time: folds what ran out, wakes what slept enough.
+    std::vector<Event> tick(Ms now);
+    /// When the next thing happens on its own (for a timer), or nullopt.
+    std::optional<Ms> nextDue(Ms now) const;
+
+    // ---- What to draw --------------------------------------------------------
+    const Entry *find(Id id) const;
+    /// The arc: 1 when it arrives, 0 when it runs out. Calls and
+    /// until-dismissed ones stay at 1 (a full ring).
+    double fraction(Id id, Ms now) const;
+    bool isHeld(Id id) const;
+    /// One bead per app among those showing, newest bead first; each bead's
+    /// ids newest first (the first one's pill is the one shown).
+    std::vector<std::vector<Id>> beads() const;
+    /// Docked ones, newest first: the recall button's count (rule 6.3).
+    std::vector<Id> waiting() const;
+    std::size_t waitingCount() const;
+    /// The recall list (rule 6.6): everything not dismissed and not snoozed,
+    /// newest first (nearest the button).
+    std::vector<Id> recallList() const;
+    /// The history pie (rule 6.7): apps with notifications waiting, each with
+    /// its ids newest first; apps in order of their newest notification.
+    std::vector<std::pair<std::string, std::vector<Id>>> byApp() const;
+    /// Every id, any phase.
+    std::vector<Id> all() const;
+
+private:
+    bool counts(const Entry &e) const; ///< its arc runs down now
+    Ms remainingAt(const Entry &e, Ms now) const;
+    void settle(Entry &e, Ms now); ///< measures `remaining` at `now`
+    void arrive(Entry &e, Ms now);
+    std::vector<Entry *> sameBead(const Entry &e);
+
+    std::map<Id, Entry> m_entries;
+    std::map<Id, int> m_holds;
+    std::map<std::string, Ms> m_appDelay;
+    std::set<std::string> m_muted;
+    Ms m_hideDelay = defaultHideDelay;
+    bool m_dnd = false;
+    bool m_recallOpen = false;
+    std::uint64_t m_order = 0;
+};
+
+const char *kindName(Kind kind);
+const char *phaseName(Phase phase);
+
+} // namespace ticktock::notifications

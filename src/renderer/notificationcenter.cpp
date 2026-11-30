@@ -1,0 +1,765 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "notificationcenter.h"
+
+#include <QColor>
+#include <QDateTime>
+#include <QLocale>
+
+#include <menus.h>
+
+using namespace Qt::StringLiterals;
+namespace tn = ticktock::notifications;
+
+namespace
+{
+const QStringList kRoles{u"key"_s, u"nid"_s, u"id"_s,       u"ids"_s,      u"count"_s,      u"slot"_s,         u"app"_s,
+                         u"appName"_s,   u"letter"_s,   u"color"_s,    u"title"_s,      u"text"_s,         u"body"_s,
+                         u"time"_s,      u"kind"_s,     u"phase"_s,    u"progress"_s,   u"running"_s,      u"docking"_s,
+                         u"cx"_s,        u"cy"_s,        u"expired"_s,  u"actions"_s,    u"hasReply"_s,     u"replyLabel"_s,
+                         u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s};
+
+tn::Kind kindFromString(const QString &s)
+{
+    if (s == u"reminder"_s) {
+        return tn::Kind::Reminder;
+    }
+    if (s == u"download"_s) {
+        return tn::Kind::Download;
+    }
+    if (s == u"call"_s) {
+        return tn::Kind::Call;
+    }
+    return tn::Kind::Plain;
+}
+
+// GUESS: the fold and the dock together. The motion brief gives the bead's
+// fade at the recall button, 160 ms authored (320 ms shown); the fold before
+// it is not timed anywhere, so it gets the same.
+constexpr int kFoldMs = 320;
+constexpr int kDockMs = 320;
+} // namespace
+
+NotificationCenter::NotificationCenter(QObject *parent)
+    : QObject(parent)
+    , m_beads(kRoles)
+    , m_recall(kRoles)
+{
+    m_elapsed.start();
+    m_ticker.setInterval(50);
+    connect(&m_ticker, &QTimer::timeout, this, &NotificationCenter::step);
+    m_minute.setInterval(30000);
+    connect(&m_minute, &QTimer::timeout, this, &NotificationCenter::rebuild);
+    m_minute.start();
+}
+
+tn::Ms NotificationCenter::now() const
+{
+    return m_manualClock ? m_manual : m_elapsed.elapsed();
+}
+
+qint64 NotificationCenter::clock() const
+{
+    return now();
+}
+
+void NotificationCenter::advance(int ms)
+{
+    if (!m_manualClock) {
+        m_manualClock = true;
+        m_manual = m_elapsed.elapsed();
+        m_ticker.stop();
+    }
+    // Step through due times so folds and docks happen in order.
+    const tn::Ms target = m_manual + std::max(0, ms);
+    while (true) {
+        tn::Ms next = target;
+        if (const auto due = m_life.nextDue(m_manual); due && *due < next) {
+            next = std::max(*due, m_manual);
+        }
+        for (const Docking &d : std::as_const(m_docking)) {
+            next = std::min(next, std::max(d.until, m_manual));
+        }
+        m_manual = next;
+        step();
+        if (m_manual >= target) {
+            break;
+        }
+    }
+}
+
+// ---- Settings ---------------------------------------------------------------
+
+int NotificationCenter::hideDelay() const
+{
+    return int(m_life.hideDelay());
+}
+
+void NotificationCenter::setHideDelay(int ms)
+{
+    if (ms == hideDelay()) {
+        return;
+    }
+    m_life.setHideDelay(ms < 0 ? tn::untilDismissed : ms);
+    Q_EMIT settingsChanged();
+}
+
+void NotificationCenter::setAppHideDelays(const QVariantMap &delays)
+{
+    for (auto it = m_appDelays.cbegin(); it != m_appDelays.cend(); ++it) {
+        if (!delays.contains(it.key())) {
+            m_life.setAppHideDelay(it.key().toStdString(), std::nullopt);
+        }
+    }
+    for (auto it = delays.cbegin(); it != delays.cend(); ++it) {
+        m_life.setAppHideDelay(it.key().toStdString(), it.value().toLongLong());
+    }
+    m_appDelays = delays;
+    Q_EMIT settingsChanged();
+}
+
+void NotificationCenter::setMutedApps(const QStringList &apps)
+{
+    for (const QString &a : std::as_const(m_muted)) {
+        m_life.setMuted(a.toStdString(), false);
+    }
+    for (const QString &a : apps) {
+        m_life.setMuted(a.toStdString(), true);
+    }
+    m_muted = apps;
+    Q_EMIT settingsChanged();
+}
+
+bool NotificationCenter::doNotDisturb() const
+{
+    return m_life.doNotDisturb();
+}
+
+void NotificationCenter::setDoNotDisturb(bool on)
+{
+    if (on == doNotDisturb()) {
+        return;
+    }
+    m_life.setDoNotDisturb(on);
+    Q_EMIT settingsChanged();
+    Q_EMIT doNotDisturbChanged(on);
+}
+
+void NotificationCenter::setMotionScale(qreal s)
+{
+    if (qFuzzyCompare(s, m_motionScale)) {
+        return;
+    }
+    m_motionScale = std::max<qreal>(0, s);
+    Q_EMIT settingsChanged();
+}
+
+// ---- The anchor -------------------------------------------------------------
+
+namespace
+{
+tn::Rect toRect(const QRectF &r)
+{
+    return {r.x(), r.y(), r.width(), r.height()};
+}
+QRectF fromRect(const tn::Rect &r)
+{
+    return {r.x, r.y, r.w, r.h};
+}
+} // namespace
+
+QString NotificationCenter::edge() const
+{
+    return QString::fromLatin1(tn::edgeName(m_anchor.edge));
+}
+
+void NotificationCenter::setEdge(const QString &edge)
+{
+    const tn::Edge e = tn::edgeFromName(edge.toLatin1().constData());
+    if (e == m_anchor.edge) {
+        return;
+    }
+    m_anchor.edge = e;
+    Q_EMIT anchorChanged();
+    rebuild();
+}
+
+QRectF NotificationCenter::footprint() const
+{
+    return fromRect(m_anchor.footprint);
+}
+
+void NotificationCenter::setFootprint(const QRectF &r)
+{
+    if (r == footprint()) {
+        return;
+    }
+    m_anchor.footprint = toRect(r);
+    Q_EMIT anchorChanged();
+    rebuild();
+}
+
+QRectF NotificationCenter::clockRect() const
+{
+    return fromRect(m_anchor.clock);
+}
+
+void NotificationCenter::setClockRect(const QRectF &r)
+{
+    if (r == clockRect()) {
+        return;
+    }
+    m_anchor.clock = toRect(r);
+    Q_EMIT anchorChanged();
+    rebuild();
+}
+
+QRectF NotificationCenter::recallRect() const
+{
+    return fromRect(m_anchor.recall);
+}
+
+void NotificationCenter::setRecallRect(const QRectF &r)
+{
+    if (r == recallRect()) {
+        return;
+    }
+    m_anchor.recall = toRect(r);
+    Q_EMIT anchorChanged();
+    rebuild();
+}
+
+void NotificationCenter::useFallbackAnchor(qreal w, qreal h)
+{
+    m_anchor = tn::fallbackAnchor(w, h);
+    Q_EMIT anchorChanged();
+    rebuild();
+}
+
+tn::ListGeometry NotificationCenter::geometry() const
+{
+    return tn::listGeometry(m_anchor, m_metrics);
+}
+
+QPointF NotificationCenter::dockPoint() const
+{
+    const tn::ListGeometry g = geometry();
+    return {g.dock.x, g.dock.y};
+}
+
+int NotificationCenter::pillSide() const
+{
+    return geometry().pillSide.x < 0 ? -1 : 1;
+}
+
+qreal NotificationCenter::fanStart() const
+{
+    return tn::spanStartFor(m_anchor.edge);
+}
+
+// ---- Rows -------------------------------------------------------------------
+
+QVariantMap NotificationCenter::row(uint id, int slot, bool docking, const QPointF &at) const
+{
+    QVariantMap r = m_data.value(id);
+    const tn::Entry *e = m_life.find(id);
+    const QString app = r.value(u"app"_s).toString();
+    const QString name = r.value(u"appName"_s).toString().isEmpty() ? app : r.value(u"appName"_s).toString();
+    r[u"id"_s] = id;
+    r[u"nid"_s] = id;
+    r[u"slot"_s] = slot;
+    r[u"docking"_s] = docking;
+    r[u"cx"_s] = at.x();
+    r[u"cy"_s] = at.y();
+    r[u"appName"_s] = name;
+    // PLACEHOLDER: the bead shows the app's icon on the app's color (rule
+    // 6.1). Until themes and icons come in, a letter on a color made from the
+    // app's key.
+    r[u"letter"_s] = name.isEmpty() ? u"?"_s : name.left(1).toUpper();
+    r[u"color"_s] = QColor::fromHsv(int(qHash(app) % 360), 120, 185).name();
+    r[u"kind"_s] = QString::fromLatin1(tn::kindName(e ? e->kind : tn::Kind::Plain));
+    r[u"phase"_s] = QString::fromLatin1(tn::phaseName(e ? e->phase : tn::Phase::Docked));
+    r[u"progress"_s] = e ? e->progress : -1.0;
+    r[u"running"_s] = e ? e->running : false;
+    // The time: "now" for the first minute, then the clock time; a reminder
+    // shows the event time instead (rule 6.8).
+    const QLocale locale;
+    const qint64 eventTime = r.value(u"eventTime"_s).toLongLong();
+    const qint64 created = r.value(u"created"_s).toLongLong();
+    if (e && e->kind == tn::Kind::Reminder && eventTime > 0) {
+        r[u"time"_s] = locale.toString(QDateTime::fromMSecsSinceEpoch(eventTime).time(), QLocale::ShortFormat);
+    } else if (created <= 0 || QDateTime::currentMSecsSinceEpoch() - created < 60000) {
+        r[u"time"_s] = u"now"_s;
+    } else {
+        r[u"time"_s] = locale.toString(QDateTime::fromMSecsSinceEpoch(created).time(), QLocale::ShortFormat);
+    }
+    for (const QString &role : kRoles) {
+        if (!r.contains(role)) {
+            r[role] = QVariant();
+        }
+    }
+    return r;
+}
+
+void NotificationCenter::rebuild()
+{
+    const tn::ListGeometry g = geometry();
+    QList<QVariantMap> beadRows;
+    const auto beads = m_life.beads();
+    for (int slot = 0; slot < int(beads.size()); ++slot) {
+        const auto &ids = beads[slot];
+        const uint id = ids.front();
+        const QString app = m_data.value(id).value(u"app"_s).toString();
+        QString key = m_beadKeys.value(app);
+        if (key.isEmpty()) {
+            key = u"b%1"_s.arg(++m_keySerial);
+            m_beadKeys[app] = key;
+        }
+        const tn::Point c = tn::beadCenter(g, slot);
+        QVariantMap r = row(id, slot, false, {c.x, c.y});
+        QVariantList all;
+        for (tn::Id i : ids) {
+            all << i;
+        }
+        r[u"key"_s] = key;
+        r[u"ids"_s] = all;
+        r[u"count"_s] = int(ids.size());
+        beadRows << r;
+    }
+    // Apps with no bead showing give up their key.
+    for (auto it = m_beadKeys.begin(); it != m_beadKeys.end();) {
+        bool showing = false;
+        for (const auto &ids : beads) {
+            if (m_data.value(ids.front()).value(u"app"_s).toString() == it.key()) {
+                showing = true;
+                break;
+            }
+        }
+        it = showing ? std::next(it) : m_beadKeys.erase(it);
+    }
+    for (const Docking &d : std::as_const(m_docking)) {
+        QVariantMap r = row(d.id, -1, true, d.from);
+        QVariantList all;
+        for (uint i : d.ids) {
+            all << i;
+        }
+        r[u"key"_s] = d.key;
+        r[u"ids"_s] = all;
+        r[u"count"_s] = int(d.ids.size());
+        beadRows << r;
+    }
+    m_beads.setRows(beadRows);
+
+    QList<QVariantMap> recallRows;
+    if (m_life.recallOpen()) {
+        const auto list = m_life.recallList();
+        for (int slot = 0; slot < int(list.size()); ++slot) {
+            const tn::Point c = tn::beadCenter(g, slot);
+            QVariantMap r = row(list[slot], slot, false, {c.x, c.y});
+            r[u"key"_s] = u"r%1"_s.arg(list[slot]);
+            r[u"ids"_s] = QVariantList{list[slot]};
+            r[u"count"_s] = 1;
+            recallRows << r;
+        }
+    }
+    m_recall.setRows(recallRows);
+    Q_EMIT changed();
+}
+
+void NotificationCenter::schedule()
+{
+    if (m_manualClock) {
+        return;
+    }
+    const bool running = m_life.nextDue(now()).has_value() || !m_docking.isEmpty();
+    if (running && !m_ticker.isActive()) {
+        m_ticker.start();
+    } else if (!running && m_ticker.isActive()) {
+        m_ticker.stop();
+    }
+}
+
+void NotificationCenter::step()
+{
+    const tn::Ms t = now();
+    // Where each id's bead is now, before anything folds.
+    QHash<uint, QVariantMap> beadOf;
+    for (const QVariantMap &r : m_beads.rows()) {
+        if (r.value(u"docking"_s).toBool()) {
+            continue;
+        }
+        for (const QVariant &i : r.value(u"ids"_s).toList()) {
+            beadOf[i.toUInt()] = r;
+        }
+    }
+    const int dockMs = int((kFoldMs + kDockMs) * m_motionScale);
+    for (const tn::Event &ev : m_life.tick(t)) {
+        if (ev.type != tn::Event::Folded) {
+            continue;
+        }
+        const QVariantMap bead = beadOf.value(ev.id);
+        const QString key = bead.value(u"key"_s).toString();
+        bool joined = false;
+        for (Docking &d : m_docking) {
+            if (!key.isEmpty() && d.key == key) {
+                d.ids << ev.id;
+                joined = true;
+            }
+        }
+        if (!joined) {
+            const QString k = key.isEmpty() ? u"d%1"_s.arg(++m_keySerial) : key;
+            m_docking.append({ev.id, {ev.id}, k, QPointF(bead.value(u"cx"_s).toReal(), bead.value(u"cy"_s).toReal()), t + dockMs});
+            // The bead's key goes with it to the recall button; the next one
+            // from that app gets a bead of its own.
+            const QString app = m_data.value(ev.id).value(u"app"_s).toString();
+            if (m_beadKeys.value(app) == k) {
+                m_beadKeys.remove(app);
+            }
+        }
+        Q_EMIT folded(ev.id);
+    }
+    m_docking.erase(std::remove_if(m_docking.begin(), m_docking.end(),
+                                   [t](const Docking &d) {
+                                       return d.until <= t;
+                                   }),
+                    m_docking.end());
+    rebuild();
+    Q_EMIT clockChanged();
+    schedule();
+}
+
+// ---- From the source ---------------------------------------------------------
+
+tn::Incoming NotificationCenter::incoming(const QVariantMap &n) const
+{
+    tn::Incoming in;
+    in.id = n.value(u"id"_s).toUInt();
+    QString app = n.value(u"app"_s).toString();
+    if (app.isEmpty()) {
+        app = n.value(u"appName"_s).toString();
+    }
+    in.app = app.toStdString();
+    in.kind = kindFromString(n.value(u"kind"_s).toString());
+    in.persistent = n.value(u"persistent"_s).toBool();
+    return in;
+}
+
+void NotificationCenter::add(const QVariantMap &n)
+{
+    const uint id = n.value(u"id"_s).toUInt();
+    QVariantMap data = n;
+    if (data.value(u"app"_s).toString().isEmpty()) {
+        data[u"app"_s] = n.value(u"appName"_s);
+    }
+    if (!data.contains(u"created"_s)) {
+        data[u"created"_s] = QDateTime::currentMSecsSinceEpoch();
+    }
+    m_data[id] = data;
+    m_life.add(incoming(data), now());
+    rebuild();
+    schedule();
+}
+
+void NotificationCenter::update(const QVariantMap &n)
+{
+    const uint id = n.value(u"id"_s).toUInt();
+    if (!m_data.contains(id)) {
+        add(n);
+        return;
+    }
+    QVariantMap &data = m_data[id];
+    for (auto it = n.cbegin(); it != n.cend(); ++it) {
+        data[it.key()] = it.value();
+    }
+    m_life.replace(incoming(data), now());
+    rebuild();
+    schedule();
+}
+
+void NotificationCenter::setFields(uint id, const QVariantMap &fields)
+{
+    if (!m_data.contains(id)) {
+        return;
+    }
+    QVariantMap &data = m_data[id];
+    for (auto it = fields.cbegin(); it != fields.cend(); ++it) {
+        data[it.key()] = it.value();
+    }
+    rebuild();
+}
+
+void NotificationCenter::remove(uint id)
+{
+    if (!m_data.contains(id)) {
+        return;
+    }
+    m_life.remove(id);
+    m_data.remove(id);
+    for (Docking &d : m_docking) {
+        d.ids.removeAll(id);
+    }
+    m_docking.erase(std::remove_if(m_docking.begin(), m_docking.end(),
+                                   [](const Docking &d) {
+                                       return d.ids.isEmpty();
+                                   }),
+                    m_docking.end());
+    for (Docking &d : m_docking) {
+        if (d.id == id) {
+            d.id = d.ids.front();
+        }
+    }
+    rebuild();
+    schedule();
+}
+
+void NotificationCenter::setProgress(uint id, qreal progress, bool running)
+{
+    m_life.setProgress(id, progress, running);
+    rebuild();
+}
+
+// ---- From people -------------------------------------------------------------
+
+void NotificationCenter::hold(uint id, bool held)
+{
+    m_life.hold(id, held, now());
+    Q_EMIT clockChanged();
+    schedule();
+}
+
+qreal NotificationCenter::fraction(uint id, qint64) const
+{
+    return m_life.fraction(id, now());
+}
+
+QVariantMap NotificationCenter::notification(uint id) const
+{
+    return m_data.contains(id) ? row(id, -1, false, {}) : QVariantMap{};
+}
+
+QString NotificationCenter::phase(uint id) const
+{
+    const tn::Entry *e = m_life.find(id);
+    return e ? QString::fromLatin1(tn::phaseName(e->phase)) : QString();
+}
+
+bool NotificationCenter::recallOpen() const
+{
+    return m_life.recallOpen();
+}
+
+void NotificationCenter::setRecallOpen(bool open)
+{
+    if (open == recallOpen()) {
+        return;
+    }
+    m_life.setRecallOpen(open, now());
+    note(open ? u"recall-open"_s : u"recall-close"_s);
+    rebuild();
+    schedule();
+}
+
+void NotificationCenter::toggleRecall()
+{
+    setRecallOpen(!recallOpen());
+}
+
+int NotificationCenter::waitingCount() const
+{
+    int docking = 0;
+    for (const Docking &d : m_docking) {
+        docking += int(d.ids.size());
+    }
+    // A bead counts once it has landed on the button.
+    return std::max(0, int(m_life.waitingCount()) - docking);
+}
+
+QString NotificationCenter::notificationMenu(uint id) const
+{
+    const QVariantMap n = m_data.value(id);
+    tn::NotificationMenuInput in;
+    in.id = id;
+    const QString title = n.value(u"title"_s).toString();
+    const QString name = n.value(u"appName"_s).toString();
+    in.sender = (title.isEmpty() ? name : title).toStdString();
+    in.app = name.toStdString();
+    for (const QVariant &a : n.value(u"actions"_s).toList()) {
+        const QVariantMap m = a.toMap();
+        in.actions.push_back({m.value(u"key"_s).toString().toStdString(), m.value(u"label"_s).toString().toStdString()});
+    }
+    in.hasReply = n.value(u"hasReply"_s).toBool();
+    in.replyLabel = n.value(u"replyLabel"_s).toString().toStdString();
+    in.hasOpen = n.value(u"hasDefault"_s).toBool();
+    in.configurable = n.value(u"configurable"_s, true).toBool();
+    in.expired = n.value(u"expired"_s).toBool();
+    return QString::fromStdString(tn::notificationMenu(in));
+}
+
+QString NotificationCenter::historyMenu() const
+{
+    std::vector<tn::HistoryApp> apps;
+    for (const auto &[app, ids] : m_life.byApp()) {
+        tn::HistoryApp a;
+        a.app = app;
+        if (!ids.empty()) {
+            a.label = m_data.value(ids.front()).value(u"appName"_s).toString().toStdString();
+        }
+        for (tn::Id id : ids) {
+            a.notifications.emplace_back(id, m_data.value(id).value(u"title"_s).toString().toStdString());
+        }
+        apps.push_back(a);
+    }
+    return QString::fromStdString(tn::historyMenu(apps));
+}
+
+void NotificationCenter::choose(const QString &type, const QVariantMap &args)
+{
+    const uint id = args.value(u"id"_s).toUInt();
+    if (type == u"notification.copy"_s) {
+        const QVariantMap n = m_data.value(id);
+        Q_EMIT copyRequested(n.value(u"title"_s).toString() + u'\n' + n.value(u"text"_s).toString());
+        note(u"copy:%1"_s.arg(id));
+    } else if (type == u"notification.settings"_s) {
+        Q_EMIT configureRequested(id);
+        note(u"settings:%1"_s.arg(id));
+    } else if (type == u"notification.action"_s) {
+        invoke(id, args.value(u"key"_s).toString());
+    } else if (type == u"notification.open"_s || type == u"history.open"_s) {
+        open(id);
+    } else if (type == u"notification.reply"_s) {
+        Q_EMIT replyFieldRequested(id);
+        note(u"reply-field:%1"_s.arg(id));
+    } else if (type == u"notification.snooze"_s) {
+        snooze(id, args.value(u"choice"_s).toString());
+    } else if (type == u"notification.mute"_s) {
+        muteApp(id);
+    } else if (type == u"notification.dismiss"_s) {
+        dismiss(id);
+    }
+}
+
+void NotificationCenter::open(uint id)
+{
+    if (!m_data.value(id).value(u"hasDefault"_s).toBool()) {
+        // PLACEHOLDER (open point): with no default action, Open would start
+        // the app from its desktop entry; until then it does nothing.
+        note(u"open-none:%1"_s.arg(id));
+        return;
+    }
+    Q_EMIT actionRequested(id, u"default"_s);
+    note(u"open:%1"_s.arg(id));
+}
+
+void NotificationCenter::invoke(uint id, const QString &key)
+{
+    Q_EMIT actionRequested(id, key);
+    note(u"action:%1:%2"_s.arg(id).arg(key));
+}
+
+void NotificationCenter::reply(uint id, const QString &text)
+{
+    Q_EMIT replyRequested(id, text);
+    note(u"reply:%1:%2"_s.arg(id).arg(text));
+}
+
+void NotificationCenter::dismiss(uint id)
+{
+    Q_EMIT closeRequested(id);
+    note(u"dismiss:%1"_s.arg(id));
+    remove(id);
+}
+
+void NotificationCenter::snooze(uint id, const QString &choice)
+{
+    const QDateTime t = QDateTime::currentDateTime();
+    qint64 delta = 0;
+    if (choice == u"10min"_s) {
+        delta = 10 * 60 * 1000;
+    } else if (choice == u"1hour"_s) {
+        delta = 60 * 60 * 1000;
+    } else if (choice == u"tonight"_s) {
+        // GUESS: Tonight is 19:00 today; already evening, three hours on.
+        const QDateTime evening(t.date(), QTime(19, 0));
+        delta = t.time() < QTime(18, 0) ? t.msecsTo(evening) : 3 * 60 * 60 * 1000;
+    } else if (choice == u"tomorrow"_s) {
+        // GUESS: Tomorrow is 9:00 the next day.
+        delta = t.msecsTo(QDateTime(t.date().addDays(1), QTime(9, 0)));
+    } else {
+        return;
+    }
+    m_life.snooze(id, now() + delta, now());
+    note(u"snooze:%1:%2"_s.arg(id).arg(choice));
+    rebuild();
+    schedule();
+}
+
+void NotificationCenter::muteApp(uint id)
+{
+    const QString app = m_data.value(id).value(u"app"_s).toString();
+    if (app.isEmpty()) {
+        return;
+    }
+    if (!m_muted.contains(app)) {
+        m_muted << app;
+        m_life.setMuted(app.toStdString(), true);
+        Q_EMIT settingsChanged();
+        Q_EMIT muteChanged(app, true);
+    }
+    note(u"mute:%1"_s.arg(app));
+}
+
+void NotificationCenter::clearAll()
+{
+    for (tn::Id id : m_life.recallList()) {
+        Q_EMIT closeRequested(id);
+        m_life.remove(id);
+        m_data.remove(id);
+    }
+    m_docking.clear();
+    note(u"clear-all"_s);
+    rebuild();
+    schedule();
+}
+
+QVariantList NotificationCenter::quickReplies(uint id) const
+{
+    const QVariantMap n = m_data.value(id);
+    QVariantList out;
+    if (n.value(u"expired"_s).toBool()) {
+        return out;
+    }
+    if (n.value(u"hasReply"_s).toBool()) {
+        const QString label = n.value(u"replyLabel"_s).toString();
+        out << QVariantMap{{u"key"_s, u"reply"_s}, {u"label"_s, label.isEmpty() ? u"Reply"_s : label}};
+    }
+    for (const QVariant &a : n.value(u"actions"_s).toList()) {
+        if (out.size() >= 3) {
+            break;
+        }
+        out << a;
+    }
+    return out;
+}
+
+void NotificationCenter::note(const QString &action)
+{
+    m_lastAction = action;
+    Q_EMIT lastActionChanged();
+}
+
+QString NotificationCenter::describe() const
+{
+    QStringList parts;
+    std::vector<tn::Id> ids = m_life.recallList();
+    for (tn::Id id : m_life.all()) {
+        if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+            ids.push_back(id); // snoozed ones last
+        }
+    }
+    for (tn::Id id : ids) {
+        const tn::Entry *e = m_life.find(id);
+        parts << u"%1:%2:%3"_s.arg(id).arg(QString::fromStdString(e->app), QString::fromLatin1(tn::phaseName(e->phase)));
+    }
+    return parts.join(u'|');
+}
