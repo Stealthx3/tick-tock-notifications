@@ -6,7 +6,6 @@
 #include <QDateTime>
 #include <QFutureWatcher>
 #include <QLoggingCategory>
-#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QTextDocumentFragment>
@@ -15,6 +14,7 @@
 #include <QUrl>
 
 #include <KWaylandExtras>
+#include <kwindowsystem_version.h>
 
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/OpenUrlJob>
@@ -220,25 +220,38 @@ void NotificationSource::withActivationToken(const QString &appId, std::function
         return;
     }
     // The token proves the click came from this surface, so KWin lets the
-    // app raise its window (xdg_activation_v1).
-    auto *watcher = new QFutureWatcher<QString>(this);
-    auto done = std::make_shared<bool>(false);
-    auto finish = [watcher, done, then](const QString &token) {
-        if (*done) {
+    // app raise its window (xdg_activation_v1). `context` owns the wait:
+    // deleting it drops the timer and the connections, whichever came first.
+    auto *context = new QObject(this);
+    auto finish = [context, then](const QString &token) {
+        if (context->property("done").toBool()) {
             return;
         }
-        *done = true;
+        context->setProperty("done", true);
         then(token);
-        watcher->deleteLater();
+        context->deleteLater();
     };
-    connect(watcher, &QFutureWatcherBase::finished, this, [watcher, finish] {
-        finish(watcher->result());
-    });
-    QTimer::singleShot(kTokenWaitMs, watcher, [finish] {
+    QTimer::singleShot(kTokenWaitMs, context, [finish] {
         qCInfo(lcSource) << "no activation token in time; acting without one";
         finish(QString());
     });
+#if KWINDOWSYSTEM_VERSION >= QT_VERSION_CHECK(6, 19, 0)
+    auto *watcher = new QFutureWatcher<QString>(context);
+    connect(watcher, &QFutureWatcherBase::finished, context, [watcher, finish] {
+        finish(watcher->result());
+    });
     watcher->setFuture(KWaylandExtras::xdgActivationToken(m_window, appId));
+#else
+    // KWindowSystem before 6.19 (Debian 13 has 6.13): ask by serial and
+    // match the answer on it.
+    const quint32 serial = KWaylandExtras::lastInputSerial(m_window);
+    connect(KWaylandExtras::self(), &KWaylandExtras::xdgActivationTokenArrived, context, [serial, finish](int arrived, const QString &token) {
+        if (quint32(arrived) == serial) {
+            finish(token);
+        }
+    });
+    KWaylandExtras::requestXdgActivationToken(m_window, serial, appId);
+#endif
 }
 
 void NotificationSource::onExpire(uint id)
