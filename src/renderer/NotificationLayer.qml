@@ -13,6 +13,7 @@
 
 import QtQuick
 import org.ticktock.pieengine
+import org.ticktock.themes
 
 Item {
     id: root
@@ -169,7 +170,7 @@ Item {
         x: root.center.pillSide < 0 ? slotX - width + root.center.beadSize / 2 : slotX - root.center.beadSize / 2
         y: slotY + stepY * (root.center.pillThickness + 8) - height / 2
 
-        SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+        ThemePalette { id: themePalette }
         Repeater {
             model: [
                 { id: "clearAll", label: "Clear all" },
@@ -184,9 +185,9 @@ Item {
                 width: index === 0 ? 90 : 130
                 height: 26
                 radius: 13
-                color: on ? "#f2a516" : palette.button // PLACEHOLDER
-                border.color: palette.mid
-                Text { id: label; anchors.centerIn: parent; text: parent.modelData.label; font.pixelSize: 11; color: palette.buttonText }
+                color: on ? "#f2a516" : themePalette.button // PLACEHOLDER
+                border.color: themePalette.mid
+                Text { id: label; anchors.centerIn: parent; text: parent.modelData.label; font.pixelSize: 11; color: themePalette.buttonText }
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {
@@ -208,6 +209,7 @@ Item {
     PieView {
         anchors.fill: parent
         controller: pie
+        look: ActiveTheme.look
         motionScale: root.motionScale
         z: 5
     }

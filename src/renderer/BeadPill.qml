@@ -22,6 +22,7 @@
 
 import QtQuick
 import QtQuick.Shapes
+import org.ticktock.themes
 
 Item {
     id: bp
@@ -110,7 +111,7 @@ Item {
     }
     onHoveredChanged: setHeld(hovered)
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: themePalette }
     readonly property color amber: "#f2a516" // PLACEHOLDER shade
 
     // ---- Pointer ----------------------------------------------------------------
@@ -173,8 +174,8 @@ Item {
         x: bp.side < 0 ? -bp.bead / 2 - width : bp.bead / 2
         y: -bp.thick / 2
         radius: bp.thick / 2
-        color: palette.window
-        border.color: palette.mid
+        color: themePalette.window
+        border.color: themePalette.mid
         opacity: open > 0 ? 0.96 : 0
         clip: true
         Behavior on width { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InCubic } }
@@ -203,7 +204,7 @@ Item {
                     font.bold: true
                     font.pixelSize: 12
                     elide: Text.ElideRight
-                    color: palette.windowText
+                    color: themePalette.windowText
                 }
                 Text {
                     id: lineText
@@ -213,7 +214,7 @@ Item {
                     font.pixelSize: 11
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    color: palette.windowText
+                    color: themePalette.windowText
                     visible: !bp.expanded
                 }
                 Text {
@@ -222,7 +223,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: bp.time
                     font.pixelSize: 10
-                    color: palette.placeholderText
+                    color: themePalette.placeholderText
                 }
             }
 
@@ -240,7 +241,7 @@ Item {
                     textFormat: Text.StyledText
                     wrapMode: Text.Wrap
                     font.pixelSize: 11
-                    color: palette.windowText
+                    color: themePalette.windowText
                 }
             }
             Image {
@@ -261,7 +262,7 @@ Item {
                 height: visible ? implicitHeight + 4 : 0
                 text: Math.round(bp.progress * 100) + " %" + (bp.running ? "" : " · done")
                 font.pixelSize: 10
-                color: palette.placeholderText
+                color: themePalette.placeholderText
             }
             Item {
                 id: replies
@@ -280,7 +281,7 @@ Item {
                         width: 84
                         height: 22
                         radius: 11
-                        color: palette.button
+                        color: themePalette.button
                         Text {
                             anchors.centerIn: parent
                             width: parent.width - 8
@@ -288,7 +289,7 @@ Item {
                             elide: Text.ElideRight
                             text: parent.modelData.label
                             font.pixelSize: 10
-                            color: palette.buttonText
+                            color: themePalette.buttonText
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -310,8 +311,8 @@ Item {
                 width: parent.width
                 height: visible ? 24 : 0
                 radius: 12
-                color: palette.base
-                border.color: palette.highlight
+                color: themePalette.base
+                border.color: themePalette.highlight
                 TextInput {
                     id: replyInput
                     objectName: "replyInput"
@@ -320,7 +321,7 @@ Item {
                     anchors.rightMargin: 10
                     verticalAlignment: TextInput.AlignVCenter
                     font.pixelSize: 11
-                    color: palette.text
+                    color: themePalette.text
                     focus: bp.replying
                     onVisibleChanged: if (visible) forceActiveFocus()
                     onAccepted: {
@@ -368,7 +369,7 @@ Item {
             anchors.fill: parent
             radius: width / 2
             color: bp.kind === "download" ? Qt.rgba(0, 0, 0, 0.25) : bp.color
-            border.color: palette.mid
+            border.color: themePalette.mid
         }
         // A download's progress fills the bead like glass filling with water,
         // in the app's color (rule 6.8, motion brief).

@@ -29,18 +29,23 @@ if(TICKTOCK_BUILD_RENDERER)
 endif()
 
 # Milestone M4's exit check, end to end, in a nested kwin_wayland. It needs
-# the host, kwin_wayland and tick-tock-pie-engine's QML module (in the same
-# build, the tick-tock-shell integration build, or at
-# TICKTOCK_PIEENGINE_QML_DIR). With The Timepiece (in the same build, or at
+# the host, kwin_wayland, tick-tock-pie-engine's QML module and
+# tick-tock-themes' (in the same build, the tick-tock-shell integration build,
+# or at TICKTOCK_PIEENGINE_QML_DIR and TICKTOCK_THEMES_QML_DIR). With The Timepiece (in the same build, or at
 # TICKTOCK_TIMEPIECE_EXECUTABLE) recall is opened by clicking its recall button.
 set(TICKTOCK_PIEENGINE_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.pieengine QML module, for the end-to-end tests")
+set(TICKTOCK_THEMES_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.themes QML module, for the end-to-end tests")
 set(TICKTOCK_TIMEPIECE_EXECUTABLE "" CACHE FILEPATH "tick-tock-timepiece, for the end-to-end tests (optional)")
 set(_qml_path "${CMAKE_BINARY_DIR}/bin")
 if(TICKTOCK_PIEENGINE_QML_DIR)
     set(_qml_path "${_qml_path}:${TICKTOCK_PIEENGINE_QML_DIR}")
 endif()
+if(TICKTOCK_THEMES_QML_DIR)
+    set(_qml_path "${_qml_path}:${TICKTOCK_THEMES_QML_DIR}")
+endif()
 set(_have_engine_qml OFF)
-if(TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR)
+if((TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR)
+   AND (TARGET TickTockThemesQml OR TICKTOCK_THEMES_QML_DIR))
     set(_have_engine_qml ON)
 endif()
 set(_timepiece "${TICKTOCK_TIMEPIECE_EXECUTABLE}")
@@ -83,5 +88,5 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
         set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180)
     endforeach()
 else()
-    message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland and the org.ticktock.pieengine QML module; skipped")
+    message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland and the org.ticktock.pieengine and org.ticktock.themes QML modules; skipped")
 endif()

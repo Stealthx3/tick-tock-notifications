@@ -35,7 +35,11 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## After M4: Open, activation tokens and app timeouts (in review)
+## Ember's look and palette (in review)
+
+Branch `ember-theme-palette`, after tick-tock-themes#7 (`ActiveTheme`, `ThemePalette`). On real hardware the notification pies and pills showed the desktop's blue accent where Ember's amber belongs. Now the notification and history pies draw in `ActiveTheme.look`, and BeadPill and the recall buttons take their colors from `ThemePalette` (`id: themePalette`, since every Qt 6 Item has its own `palette`) instead of `SystemPalette`. The renderer module depends on `org.ticktock.themes`; the e2e tests need it on the import path (`TICKTOCK_THEMES_QML_DIR`, or tick-tock-themes in the same build). The amber's own shade in BeadPill stays a placeholder until the theme gives it a token.
+
+## After M4: Open, activation tokens and app timeouts (merged)
 
 Branch `m4-open-and-expiry`, after [#2](https://github.com/Stealthx3/tick-tock-notifications/pull/2) merged. The gaps M4 left in its "Next":
 
@@ -114,10 +118,10 @@ Also passed:
 
 ## Next
 
-- Review and merge `m4-open-and-expiry`; tick-tock-shell then moves the pin.
+- Review and merge `ember-theme-palette`; tick-tock-shell then moves the pin.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
-- Themes: the look (ThemedLook), app icons and app colors.
+- Themes: app icons and app colors (the look and palette come from the active theme now).
 - Sounds (the freedesktop sound theme, `sound` capability) with tick-tock-themes.
 
 ## Open points
@@ -151,7 +155,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 - **tick-tock-timepiece:** the recall button's count and clicks, and `RecallRect`, from [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4), merged 2026-11-30. Without it, this project still docks on the button, its spot reckoned from `ClockRect`, and recall opens through `ToggleRecall`.
 - **tick-tock-shell (images):** the host now needs KF6 WindowSystem, KIO and Service. KIO and Service are in `ci/install-deps.sh` since tick-tock-shell#5. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
 - **tick-tock-shell (session):** Plasma's notification plasmoid must not run in a Tick-Tock session, so that `tick-tock-notifications` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer`, and the session starts `tick-tock-notifications`: in tick-tock-shell#7.
-- **tick-tock-shell (images):** `libnotify` (Arch) and `libnotify-bin` (Ubuntu) in `ci/install-deps.sh` (being added by the integration session), so the e2e tests use `notify-send` itself. The integration build should pass `TICKTOCK_PIEENGINE_QML_DIR`, or build the engine first, so the e2e tests run there. With the Timepiece in the same build, they click its real recall button.
+- **tick-tock-shell (images):** `libnotify` (Arch) and `libnotify-bin` (Ubuntu) in `ci/install-deps.sh` (being added by the integration session), so the e2e tests use `notify-send` itself. The integration build should pass `TICKTOCK_PIEENGINE_QML_DIR` and `TICKTOCK_THEMES_QML_DIR`, or build the engine and tick-tock-themes first, so the e2e tests run there. With the Timepiece in the same build, they click its real recall button.
 - **tick-tock-shell (standing rules):** the host now also needs layer-shell-qt and wayland-client. Qt's private Gui headers are optional, for the e2e tests only. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
 - **tick-tock-input:** a way for components other than the summoned pie to route an open pie's input through `PieInputArea` (as The Timepiece asked).
 - **tick-tock-themes:** the bead and pill look, the amber, app icons and colors; the countdown is a duration, not an animation (shell settings list).
