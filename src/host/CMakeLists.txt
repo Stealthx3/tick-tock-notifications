@@ -28,7 +28,13 @@ qt6_add_resources(tick-tock-notifications notificationshost_qml
     FILES NotificationsSurface.qml)
 target_link_libraries(tick-tock-notifications PRIVATE
     Qt6::Gui Qt6::Quick Qt6::Qml Qt6::DBus
-    PW::LibNotificationManager KF6::ConfigCore LayerShellQt::Interface Wayland::Client)
+    PW::LibNotificationManager KF6::ConfigCore KF6::WindowSystem LayerShellQt::Interface Wayland::Client)
+if(TARGET KF6::KIOGui AND TARGET KF6::Service)
+    target_link_libraries(tick-tock-notifications PRIVATE KF6::KIOGui KF6::Service)
+    target_compile_definitions(tick-tock-notifications PRIVATE TICKTOCK_NOTIFICATIONS_HAVE_KIO=1)
+else()
+    message(STATUS "tick-tock-notifications: no KF6 KIO or Service; Open with no default action stays dimmed")
+endif()
 if(TARGET Qt6::GuiPrivate)
     target_link_libraries(tick-tock-notifications PRIVATE Qt6::GuiPrivate)
     target_compile_definitions(tick-tock-notifications PRIVATE TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE=1)

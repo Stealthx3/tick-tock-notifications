@@ -14,6 +14,9 @@
 #include <QHash>
 #include <QObject>
 #include <QPersistentModelIndex>
+#include <QUrl>
+
+#include <functional>
 #include <memory>
 
 namespace NotificationManager
@@ -46,6 +49,8 @@ private Q_SLOTS:
     void onRemoved(uint id);
     void onClose(uint id);
     void onAction(uint id, const QString &key);
+    void onLaunch(uint id);
+    void onExpire(uint id);
     void onReply(uint id, const QString &text);
     void onConfigure(uint id);
     void onJobsInserted(const QModelIndex &parent, int first, int last);
@@ -56,6 +61,15 @@ private:
     QVariantMap toMap(const NotificationManager::Notification &n) const;
     QVariantMap jobMap(const QModelIndex &idx) const;
     uint jobId(const QModelIndex &idx) const;
+    bool jobLaunchable(const QModelIndex &idx) const;
+    /// Asks the compositor for an xdg-activation token for `appId` (so the
+    /// app may raise its window), then calls `then` with it, or with an empty
+    /// token when none comes in time.
+    void withActivationToken(const QString &appId, std::function<void(const QString &)> then);
+    /// What Open starts when there is no live default action: a URL the
+    /// notification carries, the app's desktop entry, or a download's
+    /// result. Empty when there is nothing (or no KIO to start it).
+    bool launchable(const QString &desktopEntry, const QList<QUrl> &urls) const;
 
     QObject *m_center;
     QWindow *m_window = nullptr;
@@ -65,6 +79,8 @@ private:
         QString desktopEntry;
         QString notifyRc;
         bool resident = false;
+        QList<QUrl> urls;
+        bool expired = false; ///< expired at the server, kept in recall
     };
     QHash<uint, Known> m_known;
     QHash<uint, QPersistentModelIndex> m_jobRows;

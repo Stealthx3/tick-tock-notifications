@@ -187,6 +187,13 @@ kinds)
     g1=$(send "Mail" "Invoice" "One"); g2=$(send "Mail" "Receipt" "Two")
     waitmatch Beads "*:$g2+$g1:*" 20
     checkmatch one-bead-two "*:$g2+$g1:*:plain:2:*" "$(prop Beads)"
+    # An app timeout (1.5 s, under the 3 s hide delay): its arc runs 1.5 s,
+    # then it expires: the app hears "expired" (reason 1) and it stays in recall.
+    eid=$(send "Kettle" "Tea" "Ready" '["ok","OK"]' "$nohints" 1500)
+    sleep 2.5
+    checkmatch expired-docks "*$eid:Kettle:docked*" "$(prop State)"
+    checkmatch app-hears-expired "*NotificationClosed*uint32 $eid*uint32 1*" "$(signals | tr '\n' ' ')"
+    checkmatch expired-stays "*$eid*" "$(prop RecallList)"
     # A download: the job's progress reaches its bead.
     "$TT_JOB" org.kde.dolphin "Copying photos" 20 60 --hold 3000 >"$h/job.log" 2>&1 &
     waitmatch Beads "*download:1:0.6*" 30

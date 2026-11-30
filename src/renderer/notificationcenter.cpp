@@ -395,6 +395,16 @@ void NotificationCenter::step()
     }
     const int dockMs = int((kFoldMs + kDockMs) * m_motionScale);
     for (const tn::Event &ev : m_life.tick(t)) {
+        if (ev.type == tn::Event::Expired) {
+            // It stays in recall with its actions dimmed; a resident one's
+            // actions stay live (the app keeps it, as in Plasma).
+            if (m_data.contains(ev.id) && !m_data.value(ev.id).value(u"resident"_s).toBool()) {
+                m_data[ev.id][u"expired"_s] = true;
+                Q_EMIT expireRequested(ev.id);
+                note(u"expired:%1"_s.arg(ev.id));
+            }
+            continue;
+        }
         if (ev.type != tn::Event::Folded) {
             continue;
         }
@@ -442,6 +452,7 @@ tn::Incoming NotificationCenter::incoming(const QVariantMap &n) const
     in.app = app.toStdString();
     in.kind = kindFromString(n.value(u"kind"_s).toString());
     in.persistent = n.value(u"persistent"_s).toBool();
+    in.expireAfter = n.value(u"expireTimeout"_s).toLongLong();
     return in;
 }
 
@@ -472,6 +483,7 @@ void NotificationCenter::update(const QVariantMap &n)
     for (auto it = n.cbegin(); it != n.cend(); ++it) {
         data[it.key()] = it.value();
     }
+    data.remove(u"expired"_s); // a replacement is live again
     m_life.replace(incoming(data), now());
     rebuild();
     schedule();
@@ -590,7 +602,9 @@ QString NotificationCenter::notificationMenu(uint id) const
     }
     in.hasReply = n.value(u"hasReply"_s).toBool();
     in.replyLabel = n.value(u"replyLabel"_s).toString().toStdString();
-    in.hasOpen = n.value(u"hasDefault"_s).toBool();
+    // Open: the app's default action while it is live, else starting the app
+    // (or opening a download's result) when the host can.
+    in.hasOpen = (n.value(u"hasDefault"_s).toBool() && !n.value(u"expired"_s).toBool()) || n.value(u"launchable"_s).toBool();
     in.configurable = n.value(u"configurable"_s, true).toBool();
     in.expired = n.value(u"expired"_s).toBool();
     return QString::fromStdString(tn::notificationMenu(in));
@@ -641,10 +655,13 @@ void NotificationCenter::choose(const QString &type, const QVariantMap &args)
 
 void NotificationCenter::open(uint id)
 {
-    if (!m_data.value(id).value(u"hasDefault"_s).toBool()) {
-        // PLACEHOLDER (open point): with no default action, Open would start
-        // the app from its desktop entry; until then it does nothing.
-        note(u"open-none:%1"_s.arg(id));
+    const QVariantMap n = m_data.value(id);
+    if (!n.value(u"hasDefault"_s).toBool() || n.value(u"expired"_s).toBool()) {
+        // No live default action: start the app from its desktop entry (a
+        // download opens what it made). GUESS (open point): Plasma does
+        // nothing here; rule 6.5 has Open bring up the app.
+        Q_EMIT launchRequested(id);
+        note(u"launch:%1"_s.arg(id));
         return;
     }
     Q_EMIT actionRequested(id, u"default"_s);

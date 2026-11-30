@@ -31,7 +31,7 @@ struct NotificationMenuInput {
     std::vector<AppAction> actions; ///< the app's actions, in its order
     bool hasReply = false;
     std::string replyLabel;
-    bool hasOpen = true; ///< a default action, or the app to open
+    bool hasOpen = true; ///< a live default action, or the app to open (the caller decides)
     bool configurable = true;
     bool expired = false; ///< the app closed it: its actions are gone
 };

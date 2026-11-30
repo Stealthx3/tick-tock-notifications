@@ -17,7 +17,8 @@
 #               invokes the app's action; inline reply sends typed text
 #   kinds       a call has no countdown and answers with its own action; two
 #               from one app share a bead with a count; a download's progress
-#               reaches its bead (org.kde.JobViewServer)
+#               reaches its bead (org.kde.JobViewServer); a notification with
+#               its own timeout expires: the app hears "expired", it stays in recall
 #   history     the history pie: one slice per app
 # Apps are played by notify-send (or gdbus, the same D-Bus call, where
 # libnotify is not installed) and a job client; the state is read from the
