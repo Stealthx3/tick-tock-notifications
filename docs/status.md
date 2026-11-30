@@ -44,7 +44,7 @@ Branch `m4-open-and-expiry`, after [#2](https://github.com/Stealthx3/tick-tock-n
 - **App timeouts** (`expire_timeout` above 0): the arc never runs longer than the app's timeout. When the timeout ends, the app hears `NotificationClosed(id, 1)` (expired) and the notification stays in recall with its actions dimmed, as in Plasma. Holds, recall and snoozes do not stop that clock. A resident notification keeps its actions. A replacement starts the timeout again.
 - Tests: `lifecycle` (`appTimeoutExpiresAndCapsTheArc`), `center` (`appTimeoutAndOpenWithoutDefault`), and e2e `kinds` (a 1.5 s timeout under the 3 s hide delay: docked at 1.5 s, the app hears "expired", it stays in recall).
 
-Lab, 2026-11-30: `arch-plasma` (Plasma 6.8.3, KF 6.32) 11 of 11, with the e2e cases; `arch-plasma-free` 5 of 5. `ubuntu-plasma` (6.6 LTS) built and passed 5 of 5 while KIO was optional; to recheck once its image has KIO and KService.
+Lab, 2026-11-30: `arch-plasma` (Plasma 6.8.3, KF 6.32) 11 of 11, with the e2e cases; `arch-plasma-free` 5 of 5. `ubuntu-plasma` (Plasma 6.6.7, rebuilt image with KIO, KService, Qt private headers and libnotify-bin) 10 of 10, the e2e cases included, with the real `notify-send` and the engine built for that image (no Timepiece in that run).
 
 ## Milestone M4 (notifications): merged
 
