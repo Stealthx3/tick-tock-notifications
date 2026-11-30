@@ -37,7 +37,7 @@ Limits found:
 
 ## Ember's look and palette (in review)
 
-Branch `ember-theme-palette`, after tick-tock-themes#7 (`ActiveTheme`, `ThemePalette`). On real hardware the notification pies and pills showed the desktop's blue accent where Ember's amber belongs. Now the notification and history pies draw in `ActiveTheme.look`, and BeadPill and the recall buttons take their colors from `ThemePalette` (the active theme's colors in `SystemPalette`'s roles) instead of `SystemPalette`. The renderer module depends on `org.ticktock.themes`; the e2e tests need it on the import path (`TICKTOCK_THEMES_QML_DIR`, or tick-tock-themes in the same build). The amber's own shade in BeadPill stays a placeholder until the theme gives it a token.
+Branch `ember-theme-palette`, after tick-tock-themes#7 (`ActiveTheme`, `ThemePalette`). On real hardware the notification pies and pills showed the desktop's blue accent where Ember's amber belongs. Now the notification and history pies draw in `ActiveTheme.look`, and BeadPill and the recall buttons take their colors from `ThemePalette` (`id: themePalette`, since every Qt 6 Item has its own `palette`) instead of `SystemPalette`. The renderer module depends on `org.ticktock.themes`; the e2e tests need it on the import path (`TICKTOCK_THEMES_QML_DIR`, or tick-tock-themes in the same build). The amber's own shade in BeadPill stays a placeholder until the theme gives it a token.
 
 ## After M4: Open, activation tokens and app timeouts (merged)
 
