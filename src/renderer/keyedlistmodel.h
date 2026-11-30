@@ -11,10 +11,12 @@
 #include <QAbstractListModel>
 #include <QList>
 #include <QVariantMap>
+#include <qqmlregistration.h>
 
 class KeyedListModel : public QAbstractListModel
 {
     Q_OBJECT
+    QML_ANONYMOUS
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:

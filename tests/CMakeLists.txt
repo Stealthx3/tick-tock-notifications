@@ -15,3 +15,15 @@ foreach(_test lifecycle listgeometry menus)
         TEST_NAME tick-tock-notifications.core.${_test}
         LINK_LIBRARIES TickTock::NotificationsCore Qt6::Test)
 endforeach()
+
+# The renderer's NotificationCenter, compiled into the test (no QML engine needed).
+if(TICKTOCK_BUILD_RENDERER)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Qml Gui)
+    add_executable(notifications_center_test center_test.cpp
+        ${PROJECT_SOURCE_DIR}/src/renderer/notificationcenter.cpp
+        ${PROJECT_SOURCE_DIR}/src/renderer/keyedlistmodel.cpp)
+    set_target_properties(notifications_center_test PROPERTIES AUTOMOC ON)
+    target_include_directories(notifications_center_test PRIVATE ${PROJECT_SOURCE_DIR}/src/renderer)
+    target_link_libraries(notifications_center_test PRIVATE TickTock::NotificationsCore Qt6::Qml Qt6::Gui Qt6::Test)
+    add_test(NAME tick-tock-notifications.renderer.center COMMAND notifications_center_test)
+endif()
