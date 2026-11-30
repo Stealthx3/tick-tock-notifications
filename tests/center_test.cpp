@@ -4,6 +4,9 @@
 // The renderer's NotificationCenter with a manual clock: notifications in,
 // beads, the recall list and the requests to the host out.
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -22,6 +25,18 @@ class CenterTest : public QObject
             n[it.key()] = it.value();
         }
         return n;
+    }
+
+    // Whether the notification pie's Open slice is live.
+    static bool openEnabled(const QString &menu)
+    {
+        const QJsonArray items = QJsonDocument::fromJson(menu.toUtf8()).object().value(u"menu"_s).toObject().value(u"items"_s).toArray();
+        for (const QJsonValue &v : items) {
+            if (v.toObject().value(u"id"_s).toString() == u"open"_s) {
+                return v.toObject().value(u"enabled"_s).toBool(true);
+            }
+        }
+        return false;
     }
 
 private Q_SLOTS:
@@ -140,11 +155,11 @@ private Q_SLOTS:
         QCOMPARE(c.phase(1), u"docked"_s);
         QVERIFY(c.notification(1).value(u"expired"_s).toBool());
         QVERIFY(c.quickReplies(1).isEmpty());
-        QVERIFY(c.notificationMenu(1).contains(u"\"id\":\"open\",\"label\":\"Open\",\"icon\":\"document-open\",\"type\":\"notification.open\",\"args\":{\"id\":\"1\"},\"enabled\":false"_s));
+        QVERIFY(!openEnabled(c.notificationMenu(1)));
         QCOMPARE(c.quickReplies(2).size(), 1);
         // Open on an expired one, or one with no default action, starts the app.
         c.setFields(1, {{u"launchable"_s, true}});
-        QVERIFY(!c.notificationMenu(1).contains(u"\"enabled\":false}"_s.prepend(u"\"id\":\"1\"},"_s)));
+        QVERIFY(openEnabled(c.notificationMenu(1)));
         c.open(1);
         QCOMPARE(launch.count(), 1);
         QCOMPARE(action.count(), 0);

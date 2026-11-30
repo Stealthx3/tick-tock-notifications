@@ -16,11 +16,9 @@
 
 #include <KWaylandExtras>
 
-#if TICKTOCK_NOTIFICATIONS_HAVE_KIO
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/OpenUrlJob>
 #include <KService>
-#endif
 
 #include <notificationmanager/job.h>
 #include <notificationmanager/jobsmodel.h>
@@ -158,13 +156,7 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
 
 bool NotificationSource::launchable(const QString &desktopEntry, const QList<QUrl> &urls) const
 {
-#if TICKTOCK_NOTIFICATIONS_HAVE_KIO
     return !urls.isEmpty() || (!desktopEntry.isEmpty() && KService::serviceByDesktopName(desktopEntry));
-#else
-    Q_UNUSED(desktopEntry)
-    Q_UNUSED(urls)
-    return false;
-#endif
 }
 
 void NotificationSource::onAdded(const Notification &n)
@@ -262,7 +254,6 @@ void NotificationSource::onExpire(uint id)
 
 void NotificationSource::onLaunch(uint id)
 {
-#if TICKTOCK_NOTIFICATIONS_HAVE_KIO
     QUrl url;
     QString entry;
     if (id >= kJobIdBase) {
@@ -293,9 +284,6 @@ void NotificationSource::onLaunch(uint id)
         job->setStartupId(token.toUtf8());
         job->start();
     });
-#else
-    qCInfo(lcSource) << "open: built without KIO; nothing to start for" << id;
-#endif
 }
 
 void NotificationSource::onReply(uint id, const QString &text)
@@ -323,13 +311,8 @@ void NotificationSource::onConfigure(uint id)
 
 bool NotificationSource::jobLaunchable(const QModelIndex &idx) const
 {
-#if TICKTOCK_NOTIFICATIONS_HAVE_KIO
     const auto *job = idx.data(Notifications::JobDetailsRole).value<Job *>();
     return job && job->effectiveDestUrl().isValid();
-#else
-    Q_UNUSED(idx)
-    return false;
-#endif
 }
 
 uint NotificationSource::jobId(const QModelIndex &idx) const

@@ -191,9 +191,8 @@ kinds)
     # then it expires: the app hears "expired" (reason 1) and it stays in recall.
     eid=$(send "Kettle" "Tea" "Ready" '["ok","OK"]' "$nohints" 1500)
     sleep 2.5
-    checkmatch expired-docks "*$eid:Kettle:docked*" "$(prop State)"
     checkmatch app-hears-expired "*NotificationClosed*uint32 $eid*uint32 1*" "$(signals | tr '\n' ' ')"
-    checkmatch expired-stays "*$eid*" "$(prop RecallList)"
+    checkmatch expired-stays-docked "*$eid:Kettle:docked*" "$(prop State)"
     # A download: the job's progress reaches its bead.
     "$TT_JOB" org.kde.dolphin "Copying photos" 20 60 --hold 3000 >"$h/job.log" 2>&1 &
     waitmatch Beads "*download:1:0.6*" 30

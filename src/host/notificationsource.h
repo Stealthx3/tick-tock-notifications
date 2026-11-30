@@ -68,7 +68,7 @@ private:
     void withActivationToken(const QString &appId, std::function<void(const QString &)> then);
     /// What Open starts when there is no live default action: a URL the
     /// notification carries, the app's desktop entry, or a download's
-    /// result. Empty when there is nothing (or no KIO to start it).
+    /// result. False when there is nothing to start.
     bool launchable(const QString &desktopEntry, const QList<QUrl> &urls) const;
 
     QObject *m_center;

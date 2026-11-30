@@ -58,11 +58,9 @@ if(TICKTOCK_BUILD_HOST)
     if(Qt6_VERSION VERSION_GREATER_EQUAL 6.9)
         find_package(Qt6 ${QT_MIN_VERSION} QUIET COMPONENTS GuiPrivate)
     endif()
-    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config WindowSystem)
-    # Optional: Open with no default action starts the app from its desktop
-    # entry, and a finished download opens what it made. Without KIO, Open
-    # stays dimmed there.
-    find_package(KF6 ${KF_MIN_VERSION} QUIET COMPONENTS KIO Service)
+    # KIO and Service: Open with no default action starts the app from its
+    # desktop entry, and a finished download opens what it made.
+    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config WindowSystem KIO Service)
     find_package(LibNotificationManager REQUIRED)
     find_package(LayerShellQt REQUIRED)
     find_package(Wayland REQUIRED COMPONENTS Client)
