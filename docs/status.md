@@ -61,9 +61,9 @@ What this project adds:
   - **Notifications:** `NotificationSource` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer` through libnotificationmanager, and maps everything as in "Check first" above.
   - **Surface:** a full-screen, top-layer layer-shell surface with no exclusive zone. Its input region is the beads and pills; while a pie or recall is open it is the whole screen, minus The Timepiece, so the recall button still closes recall. With nothing to show it is unmapped.
   - **Settings:** `tick-tock-notificationsrc` (KConfig), reread when it changes. `[General] HideDelay` (seconds, or `until-dismissed`) and `DoNotDisturb`; `[Applications][<app>] HideDelay` and `Mute`.
-  - **Where The Timepiece is:** read from `org.ticktock.Timepiece` (`Placement`, `Footprint`, `ClockRect`, and `RecallRect` once tick-tock-timepiece#3 merges).
+  - **Where The Timepiece is:** read from `org.ticktock.Timepiece` (`Placement`, `Footprint`, `ClockRect`, and `RecallRect` once tick-tock-timepiece#4 merges).
   - **D-Bus:** `org.ticktock.Notifications` at `/Notifications`. `Waiting` and its `WaitingChanged` signal give the recall button's count; `ToggleRecall()` and `OpenHistory()` are its click and right-click. It also reports the state for tests.
-- **The recall button:** [tick-tock-timepiece#3](https://github.com/Stealthx3/tick-tock-timepiece/pull/3) makes it show the count with an amber ring, call `ToggleRecall` and `OpenHistory`, and report `RecallRect` and `RecallCount`.
+- **The recall button:** [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4) makes it show the count with an amber ring, call `ToggleRecall` and `OpenHistory`, and report `RecallRect` and `RecallCount`.
 - **Tests:**
   - core: `lifecycle`, `listgeometry`, `menus`;
   - renderer: `center`, with a manual clock;
@@ -71,7 +71,7 @@ What this project adds:
 
 ### Exit check
 
-**Passed** in the lab on 2026-11-29, on `arch-plasma` (Plasma 6.8.3), against tick-tock-pie-engine main (`5bdd48e`) and The Timepiece from tick-tock-timepiece#3. 11 of 11 tests. `notify-send` 0.8.9 from libnotify was installed in a throwaway container for the `lifecycle` case; the images lack libnotify (interface needs), and there the tests send the same `Notify` call through `gdbus`.
+**Passed** in the lab on 2026-11-29, on `arch-plasma` (Plasma 6.8.3), against tick-tock-pie-engine main (`5bdd48e`) and The Timepiece from tick-tock-timepiece#4. 11 of 11 tests. `notify-send` 0.8.9 from libnotify was installed in a throwaway container for the `lifecycle` case; the images lack libnotify (interface needs), and there the tests send the same `Notify` call through `gdbus`.
 
 | Case | What it shows |
 |---|---|
@@ -102,7 +102,7 @@ Also passed:
 
 ## Next
 
-- Review and merge this pull request and tick-tock-timepiece#3; tick-tock-shell then moves both pins.
+- Review and merge this pull request and tick-tock-timepiece#4; tick-tock-shell then moves both pins.
 - Open with no default action: start the app from its desktop entry. Also an `xdg_activation_v1` token, so actions can raise the app's window.
 - App-requested timeouts (`expire_timeout` > 0): close as expired at that time, keeping the notification in recall with its actions dimmed.
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
@@ -136,7 +136,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Interface needs
 
-- **tick-tock-timepiece:** the recall button's count and clicks, and `RecallRect`, in [tick-tock-timepiece#3](https://github.com/Stealthx3/tick-tock-timepiece/pull/3). Without it, this project still docks on the button, its spot reckoned from `ClockRect`, and recall opens through `ToggleRecall`.
+- **tick-tock-timepiece:** the recall button's count and clicks, and `RecallRect`, in [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4). Without it, this project still docks on the button, its spot reckoned from `ClockRect`, and recall opens through `ToggleRecall`.
 - **tick-tock-shell (session):** Plasma's notification plasmoid must not run in a Tick-Tock session, so that `tick-tock-notifications` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer`. Start `tick-tock-notifications` with the session.
 - **tick-tock-shell (images):** add `libnotify` (Arch) and `libnotify-bin` (Ubuntu) to `ci/install-deps.sh`, so the e2e tests use `notify-send` itself. The integration build should pass `TICKTOCK_PIEENGINE_QML_DIR`, or build the engine first, so the e2e tests run there. With the Timepiece in the same build, they click its real recall button.
 - **tick-tock-shell (standing rules):** the host now also needs layer-shell-qt and wayland-client. Qt's private Gui headers are optional, for the e2e tests only. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
