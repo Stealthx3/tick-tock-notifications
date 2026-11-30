@@ -20,6 +20,7 @@ How each Tick-Tock piece maps:
 | **Settings** slice | `configurable()` (needs a known desktop entry or notifyrc name); `Notifications::configure()` opens Plasma's settings page for it | nothing | `configurable` is false for an app whose desktop file is not installed |
 | **Dismiss** slice, Clear all (6.5, 6.6) | `Server::closeNotification(id, DismissedByUser)` | `NotificationClosed(id, 2)` | (as the spec says) |
 | Fold and dock (6.3) | nothing: the server never times out a notification by itself (the timeout lives in Plasma's models, which Tick-Tock does not use for this), so a docked notification stays open and its actions keep working from recall | nothing until it is dismissed | yes: nothing expired by itself |
+| An app's own timeout (`expire_timeout` above 0) | `Notification::timeout()`; Tick-Tock times it and calls `Server::closeNotification(id, Expired)`, as Plasma's popups do | `NotificationClosed(id, 1)` | yes (e2e `kinds`, since M4's follow-up) |
 | A call: Answer and Decline (6.8) | category `call.incoming` (freedesktop categories); its two actions; `resident()`, and urgency critical when the app sets it | `ActionInvoked(id, "accept")` (whatever keys the app chose) | yes: Answer and Decline arrive as `accept` and `reject` |
 | **Download** progress, the glass (6.8) | `JobsModel` rows: `PercentageRole`, `JobStateRole` (running, then stopped), `SummaryRole` (the title), `DesktopEntryRole`, `ApplicationNameRole` | `org.kde.JobViewServerV2.requestView`, then `org.kde.JobViewV3.update({percent, title})` and `terminate`. KIO jobs (Dolphin, Ark and other KDE apps) report this way; the older `org.kde.JobViewServer.requestView` works too | yes: 25, 50, 75, then 100 % arrive as changes of one row, and `terminate` turns it stopped |
 | Do not disturb (6.6) | `Server::setInhibited()`; apps' own inhibitions (`Inhibit`, for example during a presentation) show as `inhibitedByApplication()` | `Inhibit` and `UnInhibit` | (not measured yet) |
@@ -31,12 +32,23 @@ Limits found:
 - **Desktop entries are checked.** A `desktop-entry` hint naming a desktop file that is not installed is dropped; the app name is then the only key for the app's bead, color and per-app rules.
 - **Bodies come sanitized**, wrapped as `<?xml version="1.0"?><html>…</html>`. The pill's one line uses `rawBody()` with the markup stripped.
 - **Browser downloads** (Firefox, Chromium) do not report through `JobViewServer`. They send an ordinary notification when the download ends, so they get no glass. Only KIO-style jobs fill the bead.
-- **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface (KWindowSystem). The probe passed none. To do with Open.
+- **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Milestone M4 (notifications): built, in review
+## After M4: Open, activation tokens and app timeouts (in review)
 
-Branch `m4-notifications`. Exit check (this project's share of M4): *in the nested session, a notification sent with `notify-send` arrives as a pill, runs down, folds into a bead and docks on the recall button, and recall brings it back; apps send notifications unchanged; end-to-end tests cover it.* Result: **passed**, see below.
+Branch `m4-open-and-expiry`, after [#2](https://github.com/Stealthx3/tick-tock-notifications/pull/2) merged. The gaps M4 left in its "Next":
+
+- **Open with no default action** starts the app from its desktop entry (KIO's `ApplicationLauncherJob`). A notification carrying URLs (`x-kde-urls`, for example a screenshot) opens the first one, and a finished download opens what it made (`effectiveDestUrl`, KIO's `OpenUrlJob`). The notification pie's Open slice is live whenever one of these can run. The host now needs KF6 KIO and Service, and KF6 WindowSystem for the tokens.
+- **Activation tokens:** every action, Open and Answer asks the compositor for an `xdg_activation_v1` token for the app first, so it may raise its window.
+- **App timeouts** (`expire_timeout` above 0): the arc never runs longer than the app's timeout. When the timeout ends, the app hears `NotificationClosed(id, 1)` (expired) and the notification stays in recall with its actions dimmed, as in Plasma. Holds, recall and snoozes do not stop that clock. A resident notification keeps its actions. A replacement starts the timeout again.
+- Tests: `lifecycle` (`appTimeoutExpiresAndCapsTheArc`), `center` (`appTimeoutAndOpenWithoutDefault`), and e2e `kinds` (a 1.5 s timeout under the 3 s hide delay: docked at 1.5 s, the app hears "expired", it stays in recall).
+
+Lab, 2026-11-30: `arch-plasma` (Plasma 6.8.3, KF 6.32) 11 of 11, with the e2e cases; `arch-plasma-free` 5 of 5. `ubuntu-plasma` (Plasma 6.6.7, rebuilt image with KIO, KService, Qt private headers and libnotify-bin) 10 of 10, the e2e cases included, with the real `notify-send` and the engine built for that image (no Timepiece in that run).
+
+## Milestone M4 (notifications): merged
+
+Merged as [#2](https://github.com/Stealthx3/tick-tock-notifications/pull/2) on 2026-11-30. Branch `m4-notifications`. Exit check (this project's share of M4): *in the nested session, a notification sent with `notify-send` arrives as a pill, runs down, folds into a bead and docks on the recall button, and recall brings it back; apps send notifications unchanged; end-to-end tests cover it.* Result: **passed**, see below.
 
 What this project adds:
 
@@ -61,7 +73,7 @@ What this project adds:
   - **Notifications:** `NotificationSource` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer` through libnotificationmanager, and maps everything as in "Check first" above.
   - **Surface:** a full-screen, top-layer layer-shell surface with no exclusive zone. Its input region is the beads and pills; while a pie or recall is open it is the whole screen, minus The Timepiece, so the recall button still closes recall. With nothing to show it is unmapped.
   - **Settings:** `tick-tock-notificationsrc` (KConfig), reread when it changes. `[General] HideDelay` (seconds, or `until-dismissed`) and `DoNotDisturb`; `[Applications][<app>] HideDelay` and `Mute`.
-  - **Where The Timepiece is:** read from `org.ticktock.Timepiece` (`Placement`, `Footprint`, `ClockRect`, and `RecallRect` once tick-tock-timepiece#4 merges).
+  - **Where The Timepiece is:** read from `org.ticktock.Timepiece` (`Placement`, `Footprint`, `ClockRect`, and `RecallRect` from tick-tock-timepiece#4).
   - **D-Bus:** `org.ticktock.Notifications` at `/Notifications`. `Waiting` and its `WaitingChanged` signal give the recall button's count; `ToggleRecall()` and `OpenHistory()` are its click and right-click. It also reports the state for tests.
 - **The recall button:** [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4) makes it show the count with an amber ring, call `ToggleRecall` and `OpenHistory`, and report `RecallRect` and `RecallCount`.
 - **Tests:**
@@ -102,9 +114,8 @@ Also passed:
 
 ## Next
 
-- Review and merge this pull request and tick-tock-timepiece#4; tick-tock-shell then moves both pins.
-- Open with no default action: start the app from its desktop entry. Also an `xdg_activation_v1` token, so actions can raise the app's window.
-- App-requested timeouts (`expire_timeout` > 0): close as expired at that time, keeping the notification in recall with its actions dimmed.
+- Review and merge `m4-open-and-expiry`; tick-tock-shell then moves the pin.
+- On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: the look (ThemedLook), app icons and app colors.
 - Sounds (the freedesktop sound theme, `sound` capability) with tick-tock-themes.
@@ -126,19 +137,21 @@ Questions the design documents do not answer; each has a marked placeholder in c
 11. **Do not disturb:** new notifications go straight to recall with no pill. Calls and critical ones still show, as in Plasma.
 12. **Mute app:** that app's notifications go straight to recall with no pill; they are not dropped.
 13. **Snooze times:** Tonight is 19:00 (after 18:00, three hours on); Tomorrow is 9:00 the next day.
-14. **A click on a pill** runs Open, its default action. With no default action it does nothing yet (Next).
+14. **A click on a pill** runs Open, its default action. With no default action (or once expired), Open starts the app, opens the URL the notification carries, or opens a download's result. Plasma does nothing there; rule 6.5 only says Open "opens the app". GUESS.
 15. **Countdown color** stays amber, as the rules say. Whether it should be the app's own color is open (decision log).
 16. **The history pie** opens from the recall button as a fan with a hub showing the total. Choosing a notification in it runs Open.
 17. **The bead's icon and color:** a letter, and a color made from the app's key (placeholders until themes and icons come in).
 18. **Placeholder names** chosen at M0: CMake package `TickTockNotifications`, QML URI `org.ticktock.notifications`. Now also the program `tick-tock-notifications`, its desktop file `org.ticktock.Notifications.desktop`, and the D-Bus name `org.ticktock.Notifications`.
 19. **Toolchain minimums** (CMake 3.24, Qt 6.8, KDE Frameworks 6.13), as at M0.
 20. **Upstream packaging bug:** `LibNotificationManagerConfig.cmake` (Plasma 6.8.3) links `KF6::ConfigCore` without finding KF6Config. Worked around in `CMakeLists.txt`; to report upstream as a merge request (KDE foundations p. 11).
+21. **App timeouts.** No document covers an app's own `expire_timeout`. Read as Plasma does: the arc runs no longer than the app's timeout, then the notification expires (the app is told, its actions dim) and waits in recall. The timeout runs on the wall clock, not paused by hovering, recall or snoozing. GUESS.
 
 ## Interface needs
 
-- **tick-tock-timepiece:** the recall button's count and clicks, and `RecallRect`, in [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4). Without it, this project still docks on the button, its spot reckoned from `ClockRect`, and recall opens through `ToggleRecall`.
-- **tick-tock-shell (session):** Plasma's notification plasmoid must not run in a Tick-Tock session, so that `tick-tock-notifications` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer`. Start `tick-tock-notifications` with the session.
-- **tick-tock-shell (images):** add `libnotify` (Arch) and `libnotify-bin` (Ubuntu) to `ci/install-deps.sh`, so the e2e tests use `notify-send` itself. The integration build should pass `TICKTOCK_PIEENGINE_QML_DIR`, or build the engine first, so the e2e tests run there. With the Timepiece in the same build, they click its real recall button.
+- **tick-tock-timepiece:** the recall button's count and clicks, and `RecallRect`, from [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4), merged 2026-11-30. Without it, this project still docks on the button, its spot reckoned from `ClockRect`, and recall opens through `ToggleRecall`.
+- **tick-tock-shell (images):** the host now needs KF6 WindowSystem, KIO and Service. KIO and Service are in `ci/install-deps.sh` since tick-tock-shell#5. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
+- **tick-tock-shell (session):** Plasma's notification plasmoid must not run in a Tick-Tock session, so that `tick-tock-notifications` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer`, and the session starts `tick-tock-notifications`: in tick-tock-shell#7.
+- **tick-tock-shell (images):** `libnotify` (Arch) and `libnotify-bin` (Ubuntu) in `ci/install-deps.sh` (being added by the integration session), so the e2e tests use `notify-send` itself. The integration build should pass `TICKTOCK_PIEENGINE_QML_DIR`, or build the engine first, so the e2e tests run there. With the Timepiece in the same build, they click its real recall button.
 - **tick-tock-shell (standing rules):** the host now also needs layer-shell-qt and wayland-client. Qt's private Gui headers are optional, for the e2e tests only. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
 - **tick-tock-input:** a way for components other than the summoned pie to route an open pie's input through `PieInputArea` (as The Timepiece asked).
 - **tick-tock-themes:** the bead and pill look, the amber, app icons and colors; the countdown is a duration, not an animation (shell settings list).

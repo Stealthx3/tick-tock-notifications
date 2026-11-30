@@ -163,6 +163,11 @@ Q_SIGNALS:
     // To the host.
     void closeRequested(uint id);
     void actionRequested(uint id, const QString &key);
+    /// Open with no live default action: start the app (or, for a download,
+    /// open what it made).
+    void launchRequested(uint id);
+    /// The app's own timeout ended: the host tells the server (expired).
+    void expireRequested(uint id);
     void replyRequested(uint id, const QString &text);
     void configureRequested(uint id);
     void copyRequested(const QString &text);

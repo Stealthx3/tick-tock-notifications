@@ -4,12 +4,23 @@
 #include "notificationsource.h"
 
 #include <QDateTime>
+#include <QFutureWatcher>
 #include <QLoggingCategory>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QTextDocumentFragment>
+#include <QTimer>
+#include <QWindow>
 #include <QUrl>
 
+#include <KWaylandExtras>
+
+#include <KIO/ApplicationLauncherJob>
+#include <KIO/OpenUrlJob>
+#include <KService>
+
+#include <notificationmanager/job.h>
 #include <notificationmanager/jobsmodel.h>
 #include <notificationmanager/notification.h>
 #include <notificationmanager/notifications.h>
@@ -24,6 +35,8 @@ namespace
 {
 // Jobs have no notification id; theirs start here, clear of the server's.
 constexpr uint kJobIdBase = 0x40000000;
+// How long an action waits for an activation token before going without.
+constexpr int kTokenWaitMs = 300;
 
 QString plainOneLine(const QString &html)
 {
@@ -66,13 +79,19 @@ NotificationSource::NotificationSource(QObject *center, QObject *parent)
     auto &server = Server::self();
     connect(&server, &Server::notificationAdded, this, &NotificationSource::onAdded);
     connect(&server, &Server::notificationReplaced, this, &NotificationSource::onReplaced);
-    connect(&server, &Server::notificationRemoved, this, [this](uint id, Server::CloseReason) {
+    connect(&server, &Server::notificationRemoved, this, [this](uint id, Server::CloseReason reason) {
+        // One we expired stays in recall (its actions dimmed).
+        if (reason == Server::CloseReason::Expired && m_known.value(id).expired) {
+            return;
+        }
         onRemoved(id);
     });
     connect(center, SIGNAL(closeRequested(uint)), this, SLOT(onClose(uint)));
     connect(center, SIGNAL(actionRequested(uint, QString)), this, SLOT(onAction(uint, QString)));
     connect(center, SIGNAL(replyRequested(uint, QString)), this, SLOT(onReply(uint, QString)));
     connect(center, SIGNAL(configureRequested(uint)), this, SLOT(onConfigure(uint)));
+    connect(center, SIGNAL(launchRequested(uint)), this, SLOT(onLaunch(uint)));
+    connect(center, SIGNAL(expireRequested(uint)), this, SLOT(onExpire(uint)));
 }
 
 NotificationSource::~NotificationSource() = default;
@@ -118,6 +137,11 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
         {u"kind"_s, kindOf(n)},
         // Critical, or never to expire (timeout 0, as the spec says): it stays until dismissed.
         {u"persistent"_s, n.urgency() == Notifications::CriticalUrgency || n.timeout() == 0},
+        // The app's own timeout (expire_timeout above 0; -1 is the server's
+        // default, which here is the hide delay).
+        {u"expireTimeout"_s, n.timeout() > 0 ? n.timeout() : 0},
+        {u"resident"_s, n.resident()},
+        {u"launchable"_s, launchable(n.desktopEntry(), n.urls())},
         {u"actions"_s, actions},
         {u"hasDefault"_s, n.hasDefaultAction()},
         {u"hasReply"_s, n.hasReplyAction()},
@@ -130,16 +154,21 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
     };
 }
 
+bool NotificationSource::launchable(const QString &desktopEntry, const QList<QUrl> &urls) const
+{
+    return !urls.isEmpty() || (!desktopEntry.isEmpty() && KService::serviceByDesktopName(desktopEntry));
+}
+
 void NotificationSource::onAdded(const Notification &n)
 {
-    m_known[n.id()] = {n.dBusService(), n.desktopEntry(), n.notifyRcName(), n.resident()};
+    m_known[n.id()] = {n.dBusService(), n.desktopEntry(), n.notifyRcName(), n.resident(), n.urls()};
     qCInfo(lcSource) << "arrived" << n.id() << n.applicationName() << n.summary();
     QMetaObject::invokeMethod(m_center, "add", Q_ARG(QVariantMap, toMap(n)));
 }
 
 void NotificationSource::onReplaced(uint replacedId, const Notification &n)
 {
-    m_known[n.id()] = {n.dBusService(), n.desktopEntry(), n.notifyRcName(), n.resident()};
+    m_known[n.id()] = {n.dBusService(), n.desktopEntry(), n.notifyRcName(), n.resident(), n.urls()};
     if (replacedId != n.id()) {
         QMetaObject::invokeMethod(m_center, "remove", Q_ARG(uint, replacedId));
     }
@@ -162,19 +191,99 @@ void NotificationSource::onClose(uint id)
         return;
     }
     if (m_known.contains(id)) {
+        if (m_known.value(id).expired) {
+            m_known.remove(id); // already closed at the server
+            return;
+        }
         Server::self().closeNotification(id, Server::CloseReason::DismissedByUser);
     }
 }
 
 void NotificationSource::onAction(uint id, const QString &key)
 {
+    if (!m_known.contains(id) || m_known.value(id).expired) {
+        return;
+    }
+    const Known k = m_known.value(id);
+    const auto behavior = k.resident ? Notifications::None : Notifications::Close;
+    withActivationToken(k.desktopEntry, [this, id, key, behavior](const QString &token) {
+        if (m_known.contains(id)) {
+            Server::self().invokeAction(id, key, token, behavior, m_window);
+        }
+    });
+}
+
+void NotificationSource::withActivationToken(const QString &appId, std::function<void(const QString &)> then)
+{
+    if (!m_window || !m_window->isVisible()) {
+        then(QString());
+        return;
+    }
+    // The token proves the click came from this surface, so KWin lets the
+    // app raise its window (xdg_activation_v1).
+    auto *watcher = new QFutureWatcher<QString>(this);
+    auto done = std::make_shared<bool>(false);
+    auto finish = [watcher, done, then](const QString &token) {
+        if (*done) {
+            return;
+        }
+        *done = true;
+        then(token);
+        watcher->deleteLater();
+    };
+    connect(watcher, &QFutureWatcherBase::finished, this, [watcher, finish] {
+        finish(watcher->result());
+    });
+    QTimer::singleShot(kTokenWaitMs, watcher, [finish] {
+        qCInfo(lcSource) << "no activation token in time; acting without one";
+        finish(QString());
+    });
+    watcher->setFuture(KWaylandExtras::xdgActivationToken(m_window, appId));
+}
+
+void NotificationSource::onExpire(uint id)
+{
     if (!m_known.contains(id)) {
         return;
     }
-    // TODO with Open's activation: a real xdg_activation_v1 token from this
-    // surface (KWindowSystem), so the app may raise its window.
-    const auto behavior = m_known[id].resident ? Notifications::None : Notifications::Close;
-    Server::self().invokeAction(id, key, QString(), behavior, m_window);
+    // The app's timeout ended: tell it (reason "expired"), as Plasma does.
+    // The notification stays in recall; the removal that follows is ignored.
+    m_known[id].expired = true;
+    Server::self().closeNotification(id, Server::CloseReason::Expired);
+}
+
+void NotificationSource::onLaunch(uint id)
+{
+    QUrl url;
+    QString entry;
+    if (id >= kJobIdBase) {
+        // A download: open what it made.
+        const QPersistentModelIndex idx = m_jobRows.value(id);
+        if (const auto *job = idx.isValid() ? idx.data(Notifications::JobDetailsRole).value<Job *>() : nullptr) {
+            url = job->effectiveDestUrl();
+        }
+        entry = idx.data(Notifications::DesktopEntryRole).toString();
+    } else if (m_known.contains(id)) {
+        const Known k = m_known.value(id);
+        url = k.urls.value(0);
+        entry = k.desktopEntry;
+    }
+    withActivationToken(entry, [url, entry](const QString &token) {
+        if (url.isValid()) {
+            auto *job = new KIO::OpenUrlJob(url);
+            job->setStartupId(token.toUtf8());
+            job->start();
+            return;
+        }
+        const KService::Ptr service = KService::serviceByDesktopName(entry);
+        if (!service) {
+            qCInfo(lcSource) << "open: no app to start for" << entry;
+            return;
+        }
+        auto *job = new KIO::ApplicationLauncherJob(service);
+        job->setStartupId(token.toUtf8());
+        job->start();
+    });
 }
 
 void NotificationSource::onReply(uint id, const QString &text)
@@ -200,6 +309,12 @@ void NotificationSource::onConfigure(uint id)
 
 // ---- Jobs ---------------------------------------------------------------------
 
+bool NotificationSource::jobLaunchable(const QModelIndex &idx) const
+{
+    const auto *job = idx.data(Notifications::JobDetailsRole).value<Job *>();
+    return job && job->effectiveDestUrl().isValid();
+}
+
 uint NotificationSource::jobId(const QModelIndex &idx) const
 {
     for (auto it = m_jobRows.cbegin(); it != m_jobRows.cend(); ++it) {
@@ -220,6 +335,7 @@ QVariantMap NotificationSource::jobMap(const QModelIndex &idx) const
         {u"title"_s, idx.data(Notifications::SummaryRole).toString()},
         {u"text"_s, idx.data(Notifications::BodyRole).toString()},
         {u"kind"_s, u"download"_s},
+        {u"launchable"_s, jobLaunchable(idx)},
     };
 }
 

@@ -130,6 +130,13 @@ void Lifecycle::arrive(Entry &e, Ms now)
     e.arrived = now;
     e.order = ++m_order;
     e.delay = (e.persistent || e.kind == Kind::Call) ? untilDismissed : delayFor(e.app);
+    // The arc never outlasts the app's own timeout (GUESS, open point).
+    if (!e.persistent && e.kind != Kind::Call && !e.expired && e.expiresAt > now) {
+        const Ms left = e.expiresAt - now;
+        if (e.delay == untilDismissed || e.delay > left) {
+            e.delay = left;
+        }
+    }
     e.remaining = e.delay;
     e.since = now;
     // Several from one app share a bead (rule 6.8), and with it the newest
@@ -157,6 +164,7 @@ Phase Lifecycle::add(const Incoming &in, Ms now)
     e.app = in.app;
     e.kind = in.kind;
     e.persistent = in.persistent;
+    e.expiresAt = in.expireAfter > 0 ? now + in.expireAfter : 0;
     const bool quiet = isMuted(in.app) || (m_dnd && !in.persistent && in.kind != Kind::Call);
     if (quiet) {
         e.phase = Phase::Docked;
@@ -182,6 +190,9 @@ void Lifecycle::replace(const Incoming &in, Ms now)
     e.app = in.app;
     e.kind = in.kind;
     e.persistent = in.persistent;
+    // A replacement is a new message: its timeout starts again.
+    e.expiresAt = in.expireAfter > 0 ? now + in.expireAfter : 0;
+    e.expired = false;
     const bool quiet = isMuted(in.app) || (m_dnd && !in.persistent && in.kind != Kind::Call);
     if (quiet && e.phase != Phase::Showing) {
         e.arrived = now;
@@ -250,6 +261,12 @@ std::vector<Event> Lifecycle::tick(Ms now)
 {
     std::vector<Event> events;
     for (auto &[id, e] : m_entries) {
+        if (!e.expired && e.expiresAt > 0 && e.expiresAt <= now) {
+            e.expired = true;
+            events.push_back({Event::Expired, id});
+        }
+    }
+    for (auto &[id, e] : m_entries) {
         if (e.phase == Phase::Snoozed && e.snoozeUntil <= now) {
             arrive(e, now);
             events.push_back({Event::Woke, id});
@@ -275,6 +292,9 @@ std::optional<Ms> Lifecycle::nextDue(Ms now) const
         }
     };
     for (const auto &[id, e] : m_entries) {
+        if (!e.expired && e.expiresAt > 0) {
+            consider(e.expiresAt);
+        }
         if (e.phase == Phase::Snoozed) {
             consider(e.snoozeUntil);
         } else if (counts(e)) {

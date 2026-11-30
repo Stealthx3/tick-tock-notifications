@@ -133,7 +133,7 @@ std::string notificationMenu(const NotificationMenuInput &in)
     }
     root.items.push_back(actions);
 
-    root.items.push_back(leaf("open", "Open", "document-open", "notification.open", {{"id", id}}, in.hasOpen && live));
+    root.items.push_back(leaf("open", "Open", "document-open", "notification.open", {{"id", id}}, in.hasOpen));
     root.items.push_back(leaf("reply", in.replyLabel.empty() ? "Reply" : in.replyLabel, "mail-reply-sender", "notification.reply", {{"id", id}}, in.hasReply && live));
 
     Item snooze;

@@ -118,6 +118,43 @@ private Q_SLOTS:
         QVERIFY(l.tick(100000).empty());
     }
 
+    void appTimeoutExpiresAndCapsTheArc()
+    {
+        Lifecycle l;
+        // A 2 s app timeout under the 5 s hide delay: the arc runs 2 s.
+        l.add({1, "a", Kind::Plain, false, 2000}, 0);
+        QCOMPARE(l.find(1)->delay, Ms(2000));
+        QCOMPARE(*l.nextDue(0), Ms(2000));
+        auto events = l.tick(2000);
+        QCOMPARE(events.size(), std::size_t(2));
+        QCOMPARE(int(events[0].type), int(Event::Expired));
+        QCOMPARE(int(events[1].type), int(Event::Folded));
+        QVERIFY(l.find(1)->expired);
+        QCOMPARE(l.waitingCount(), std::size_t(1)); // it stays in recall
+        QVERIFY(l.tick(9000).empty()); // expires once
+
+        // A 20 s app timeout over the 5 s hide delay: the arc keeps 5 s, and
+        // the timeout runs on while it is held, docked or in recall.
+        l.add({2, "b", Kind::Plain, false, 20000}, 10000);
+        QCOMPARE(l.find(2)->delay, Ms(5000));
+        l.hold(2, true, 10000);
+        QVERIFY(l.tick(29999).empty());
+        events = l.tick(30000);
+        QCOMPARE(events.size(), std::size_t(1));
+        QCOMPARE(int(events[0].type), int(Event::Expired));
+        QCOMPARE(int(l.find(2)->phase), int(Phase::Showing)); // still held
+        l.hold(2, false, 30000);
+
+        // A replacement starts the timeout again; persistent ones keep no arc.
+        l.replace({2, "b", Kind::Plain, false, 20000}, 40000);
+        QVERIFY(!l.find(2)->expired);
+        l.add({3, "c", Kind::Plain, true, 1000}, 40000);
+        QCOMPARE(l.find(3)->delay, untilDismissed);
+        events = l.tick(41000);
+        QCOMPARE(events.size(), std::size_t(1));
+        QCOMPARE(events[0].id, Id(3));
+    }
+
     void downloadKeepsTheCountdownAndFills()
     {
         Lifecycle l;

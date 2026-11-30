@@ -4,6 +4,9 @@
 // The renderer's NotificationCenter with a manual clock: notifications in,
 // beads, the recall list and the requests to the host out.
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -22,6 +25,18 @@ class CenterTest : public QObject
             n[it.key()] = it.value();
         }
         return n;
+    }
+
+    // Whether the notification pie's Open slice is live.
+    static bool openEnabled(const QString &menu)
+    {
+        const QJsonArray items = QJsonDocument::fromJson(menu.toUtf8()).object().value(u"menu"_s).toObject().value(u"items"_s).toArray();
+        for (const QJsonValue &v : items) {
+            if (v.toObject().value(u"id"_s).toString() == u"open"_s) {
+                return v.toObject().value(u"enabled"_s).toBool(true);
+            }
+        }
+        return false;
     }
 
 private Q_SLOTS:
@@ -121,6 +136,39 @@ private Q_SLOTS:
         c.choose(u"notification.dismiss"_s, {{u"id"_s, u"5"_s}});
         QCOMPARE(close.count(), 1);
         QCOMPARE(c.phase(5), QString());
+    }
+
+    void appTimeoutAndOpenWithoutDefault()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        const QVariantList actions{QVariantMap{{u"key"_s, u"yes"_s}, {u"label"_s, u"Yes"_s}}};
+        c.add(note(1, u"Chat"_s, u"Ann"_s, {{u"actions"_s, actions}, {u"hasDefault"_s, true}, {u"expireTimeout"_s, 2000}}));
+        c.add(note(2, u"Mail"_s, u"Bob"_s, {{u"actions"_s, actions}, {u"resident"_s, true}, {u"expireTimeout"_s, 2000}}));
+        QSignalSpy expire(&c, &NotificationCenter::expireRequested);
+        QSignalSpy launch(&c, &NotificationCenter::launchRequested);
+        QSignalSpy action(&c, &NotificationCenter::actionRequested);
+        c.advance(2000);
+        // Expired: it waits in recall, actions dimmed; resident ones stay live.
+        QCOMPARE(expire.count(), 1);
+        QCOMPARE(expire.first().at(0).toUInt(), 1u);
+        QCOMPARE(c.phase(1), u"docked"_s);
+        QVERIFY(c.notification(1).value(u"expired"_s).toBool());
+        QVERIFY(c.quickReplies(1).isEmpty());
+        QVERIFY(!openEnabled(c.notificationMenu(1)));
+        QCOMPARE(c.quickReplies(2).size(), 1);
+        // Open on an expired one, or one with no default action, starts the app.
+        c.setFields(1, {{u"launchable"_s, true}});
+        QVERIFY(openEnabled(c.notificationMenu(1)));
+        c.open(1);
+        QCOMPARE(launch.count(), 1);
+        QCOMPARE(action.count(), 0);
+        QCOMPARE(c.lastAction(), u"launch:1"_s);
+        // A replacement is live again.
+        c.update(note(1, u"Chat"_s, u"Ann again"_s, {{u"expireTimeout"_s, 0}}));
+        QVERIFY(!c.notification(1).value(u"expired"_s).toBool());
+        c.open(1);
+        QCOMPARE(action.last().at(1).toString(), u"default"_s);
     }
 
     void menusFromTheCenter()

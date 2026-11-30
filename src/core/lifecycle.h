@@ -56,6 +56,10 @@ struct Incoming {
     /// it stays until dismissed, whatever the hide delay (interpretation:
     /// Plasma does the same).
     bool persistent = false;
+    /// The app's own timeout (expire_timeout above 0), or 0 for none. At that
+    /// time it expires: it stays in recall, its actions dimmed, and its arc
+    /// never runs longer than that (GUESS, as Plasma does; open point).
+    Ms expireAfter = 0;
 };
 
 struct Entry {
@@ -72,6 +76,8 @@ struct Entry {
     Ms snoozeUntil = 0;
     double progress = -1; ///< 0 to 1 for a download; -1 none
     bool running = false; ///< a download still in progress
+    Ms expiresAt = 0; ///< when the app's own timeout ends; 0 none
+    bool expired = false; ///< the app's timeout ended
 };
 
 /// What a tick reports.
@@ -79,6 +85,7 @@ struct Event {
     enum Type {
         Folded, ///< the arc ran out: fold into the bead and dock
         Woke, ///< a snooze ended: it arrives again
+        Expired, ///< the app's own timeout ended (it stays, actions dimmed)
     } type;
     Id id;
 };
@@ -130,7 +137,9 @@ public:
     /// Snooze (rule 6.5): out of sight until `until`, then it arrives again.
     void snooze(Id id, Ms until, Ms now);
 
-    /// Advances time: folds what ran out, wakes what slept enough.
+    /// Advances time: folds what ran out, wakes what slept enough, expires
+    /// what the app timed. The app's timeout runs on the wall clock: holds,
+    /// recall and snoozes do not stop it.
     std::vector<Event> tick(Ms now);
     /// When the next thing happens on its own (for a timer), or nullopt.
     std::optional<Ms> nextDue(Ms now) const;
