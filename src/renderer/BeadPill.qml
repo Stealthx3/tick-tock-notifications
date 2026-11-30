@@ -22,6 +22,7 @@
 
 import QtQuick
 import QtQuick.Shapes
+import org.ticktock.themes
 
 Item {
     id: bp
@@ -110,7 +111,7 @@ Item {
     }
     onHoveredChanged: setHeld(hovered)
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: palette; colorGroup: SystemPalette.Active }
     readonly property color amber: "#f2a516" // PLACEHOLDER shade
 
     // ---- Pointer ----------------------------------------------------------------

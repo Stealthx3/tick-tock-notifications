@@ -13,6 +13,7 @@
 
 import QtQuick
 import org.ticktock.pieengine
+import org.ticktock.themes
 
 Item {
     id: root
@@ -169,7 +170,7 @@ Item {
         x: root.center.pillSide < 0 ? slotX - width + root.center.beadSize / 2 : slotX - root.center.beadSize / 2
         y: slotY + stepY * (root.center.pillThickness + 8) - height / 2
 
-        SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+        ThemePalette { id: palette; colorGroup: SystemPalette.Active }
         Repeater {
             model: [
                 { id: "clearAll", label: "Clear all" },
@@ -208,6 +209,7 @@ Item {
     PieView {
         anchors.fill: parent
         controller: pie
+        look: ActiveTheme.look
         motionScale: root.motionScale
         z: 5
     }
