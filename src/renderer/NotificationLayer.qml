@@ -154,11 +154,13 @@ Item {
     // Clear all and Do not disturb. GUESS: at the far end of the list, past
     // the oldest (the case study puts them "beneath" the list; no plate
     // places them for every edge).
-    Row {
+    // Fixed positions, not a Row: positioners lay out only when a frame is drawn.
+    Item {
         id: recallControls
         objectName: "recallControls"
         visible: root.center.recallOpen
-        spacing: 8
+        width: 228
+        height: 26
         readonly property real slotX: root.center.recall.count > 0
             ? root.center.recall.get(root.center.recall.count - 1).cx : root.center.dockPoint.x
         readonly property real slotY: root.center.recall.count > 0
@@ -175,9 +177,11 @@ Item {
             ]
             delegate: Rectangle {
                 required property var modelData
+                required property int index
                 objectName: "recall-" + modelData.id
                 readonly property bool on: modelData.id === "dnd" && root.center.doNotDisturb
-                width: label.implicitWidth + 20
+                x: index * 98
+                width: index === 0 ? 90 : 130
                 height: 26
                 radius: 13
                 color: on ? "#f2a516" : palette.button // PLACEHOLDER

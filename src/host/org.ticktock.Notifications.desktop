@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Tick-Tock Notifications
+Comment=Notifications as beads and pills
+Exec=tick-tock-notifications
+NoDisplay=true
+OnlyShowIn=KDE;

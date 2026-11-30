@@ -52,8 +52,16 @@ endif()
 if(TICKTOCK_BUILD_HOST)
     # LibNotificationManagerConfig.cmake links KF6::ConfigCore without finding it
     # (upstream packaging bug; see docs/status.md), so find KF6Config first.
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui Qml Quick DBus)
+    # Optional: the host's test-only state commit (src/host/main.cpp) reaches
+    # the wl_surface through Qt's platform native interface, a private API.
+    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.9)
+        find_package(Qt6 ${QT_MIN_VERSION} QUIET COMPONENTS GuiPrivate)
+    endif()
     find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config)
     find_package(LibNotificationManager REQUIRED)
+    find_package(LayerShellQt REQUIRED)
+    find_package(Wayland REQUIRED COMPONENTS Client)
     add_subdirectory(src/host)
 endif()
 

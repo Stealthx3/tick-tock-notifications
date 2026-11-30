@@ -113,6 +113,54 @@ Item {
     SystemPalette { id: palette; colorGroup: SystemPalette.Active }
     readonly property color amber: "#f2a516" // PLACEHOLDER shade
 
+    // ---- Pointer ----------------------------------------------------------------
+    // First, so the pill's own buttons (quick replies, Answer and Decline)
+    // sit above it and take their clicks.
+    // The delegate itself has no size: hovering is measured over the bead
+    // and the pill as drawn, expanded or not. On top of everything (it takes
+    // no clicks), so the buttons inside do not take the hover from it.
+    Item {
+        z: 10
+        x: Math.min(pill.x, beadItem.x)
+        y: Math.min(pill.y, beadItem.y)
+        width: bp.pillLen + bp.bead
+        height: Math.max(pill.y + pill.height, beadItem.y + beadItem.height) - y
+        HoverHandler { id: hover; enabled: !bp.docking }
+    }
+    MouseArea {
+        // Covers the bead and the pill's first line (the quick replies and
+        // the reply field take their own clicks).
+        x: Math.min(pill.x, beadItem.x)
+        y: -bp.thick / 2
+        width: bp.pillLen + bp.bead
+        height: bp.thick
+        enabled: !bp.docking
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        pressAndHoldInterval: 500 // GUESS: the press-and-hold time
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton)
+                bp.host.openNotificationPie(bp.nid, bp, false) // rule 6.5
+            else if (!bp.host.pie.open)
+                bp.center.open(bp.nid) // a click opens it (interpretation)
+        }
+        onPressAndHold: (mouse) => {
+            if (mouse.button === Qt.LeftButton)
+                bp.host.openNotificationPie(bp.nid, bp, true) // press and hold (rule 6.5)
+        }
+        onPositionChanged: (mouse) => {
+            if (bp.host.pie.open) {
+                const p = mapToItem(bp.host, mouse.x, mouse.y)
+                bp.host.pie.pointerMoved(p.x, p.y)
+            }
+        }
+        onReleased: (mouse) => {
+            if (bp.host.pie.open && mouse.button === Qt.LeftButton) {
+                const p = mapToItem(bp.host, mouse.x, mouse.y)
+                bp.host.pie.pointerReleased(p.x, p.y)
+            }
+        }
+    }
+
     // ---- The pill ------------------------------------------------------------
     Rectangle {
         id: pill
@@ -132,37 +180,41 @@ Item {
         Behavior on width { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InCubic } }
         Behavior on height { enabled: bp.ms > 0; NumberAnimation { duration: 160 * bp.ms } }
 
-        Column {
+        // Laid out with anchors and explicit sizes, not positioners: those lay
+        // out only when a frame is drawn, and a nested KWin with no render
+        // device never draws a second one (docs/status.md, lab limitation).
+        Item {
             id: content
             x: bp.side < 0 ? 16 : 12
             y: 4
             width: bp.pillLen - 28
-            spacing: 4
+            implicitHeight: replyField.y + replyField.height
 
             // Title, one line of text and the time.
             Item {
+                id: firstLine
                 width: parent.width
                 height: bp.thick - 8
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
+                Text {
+                    id: titleText
                     width: parent.width - timeText.width - 8
-                    Text {
-                        width: parent.width
-                        text: bp.title
-                        font.bold: true
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                        color: palette.windowText
-                    }
-                    Text {
-                        width: parent.width
-                        text: bp.text
-                        font.pixelSize: 11
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-                        color: palette.windowText
-                        visible: !bp.expanded
-                    }
+                    y: bp.expanded ? (parent.height - height) / 2 : (parent.height - height - lineText.height) / 2
+                    text: bp.title
+                    font.bold: true
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                    color: palette.windowText
+                }
+                Text {
+                    id: lineText
+                    anchors.top: titleText.bottom
+                    width: titleText.width
+                    text: bp.text
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    color: palette.windowText
+                    visible: !bp.expanded
                 }
                 Text {
                     id: timeText
@@ -175,46 +227,61 @@ Item {
             }
 
             // Expanded: the full message, a preview, up to three quick replies.
-            Text {
+            Item {
+                id: bodyText
+                anchors.top: firstLine.bottom
                 width: parent.width
                 visible: bp.expanded
-                text: bp.body !== undefined && bp.body !== null && bp.body !== "" ? bp.body : bp.text
-                textFormat: Text.StyledText
-                wrapMode: Text.Wrap
-                font.pixelSize: 11
-                color: palette.windowText
+                height: visible ? bodyLabel.implicitHeight + 4 : 0
+                Text {
+                    id: bodyLabel
+                    width: parent.width
+                    text: bp.body !== undefined && bp.body !== null && bp.body !== "" ? bp.body : bp.text
+                    textFormat: Text.StyledText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 11
+                    color: palette.windowText
+                }
             }
             Image {
+                id: preview
+                anchors.top: bodyText.bottom
                 visible: bp.expanded && source != ""
                 source: bp.image !== undefined && bp.image !== null ? bp.image : ""
                 width: parent.width
-                height: visible ? Math.min(120, implicitHeight * width / Math.max(1, implicitWidth)) : 0
+                height: visible ? Math.min(120, implicitHeight * width / Math.max(1, implicitWidth)) + 4 : 0
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
             }
             // A download's progress in words (the glass is in the bead).
             Text {
+                id: progressText
+                anchors.top: preview.bottom
                 visible: bp.expanded && bp.kind === "download" && bp.progress >= 0
+                height: visible ? implicitHeight + 4 : 0
                 text: Math.round(bp.progress * 100) + " %" + (bp.running ? "" : " · done")
                 font.pixelSize: 10
                 color: palette.placeholderText
             }
-            Row {
+            Item {
                 id: replies
                 objectName: "quickReplies"
+                anchors.top: progressText.bottom
                 visible: bp.expanded && bp.quick.length > 0 && !bp.replying && !bp.isCall
-                spacing: 6
+                width: parent.width
+                height: visible ? 26 : 0
                 Repeater {
                     model: bp.quick
                     delegate: Rectangle {
                         required property var modelData
+                        required property int index
                         objectName: "quick-" + modelData.key
-                        width: Math.min(84, label.implicitWidth + 16)
+                        x: index * 90
+                        width: 84
                         height: 22
                         radius: 11
-                        color: qr.containsMouse ? palette.highlight : palette.button
+                        color: palette.button
                         Text {
-                            id: label
                             anchors.centerIn: parent
                             width: parent.width - 8
                             horizontalAlignment: Text.AlignHCenter
@@ -224,9 +291,7 @@ Item {
                             color: palette.buttonText
                         }
                         MouseArea {
-                            id: qr
                             anchors.fill: parent
-                            hoverEnabled: true
                             onClicked: {
                                 if (parent.modelData.key === "reply")
                                     bp.host.replyingTo = bp.nid
@@ -239,9 +304,11 @@ Item {
             }
             // Reply: KDE's inline reply, typed here.
             Rectangle {
+                id: replyField
+                anchors.top: replies.bottom
                 visible: bp.replying
                 width: parent.width
-                height: 24
+                height: visible ? 24 : 0
                 radius: 12
                 color: palette.base
                 border.color: palette.highlight
@@ -269,23 +336,19 @@ Item {
 
         // A call: Answer and Decline in the pill (rule 6.8). Interpretation:
         // the app's first two actions, in its order.
-        Row {
-            visible: bp.isCall && !bp.docking
-            anchors.right: parent.right
-            anchors.rightMargin: 10
-            y: (bp.thick - 22) / 2
-            spacing: 6
-            Repeater {
-                model: bp.isCall ? bp.quick.filter(q => q.key !== "reply").slice(0, 2) : []
-                delegate: Rectangle {
-                    required property var modelData
-                    required property int index
-                    objectName: "call-" + modelData.key
-                    width: 64; height: 22; radius: 11
-                    color: index === 0 ? "#3aa655" : "#d0453a" // PLACEHOLDER colors
-                    Text { anchors.centerIn: parent; text: parent.modelData.label; color: "white"; font.pixelSize: 10 }
-                    MouseArea { anchors.fill: parent; onClicked: bp.center.invoke(bp.nid, parent.modelData.key) }
-                }
+        Repeater {
+            model: bp.isCall ? bp.quick.filter(q => q.key !== "reply").slice(0, 2) : []
+            delegate: Rectangle {
+                required property var modelData
+                required property int index
+                objectName: "call-" + modelData.key
+                visible: !bp.docking
+                x: pill.width - 10 - (2 - index) * 64 - (1 - index) * 6
+                y: (bp.thick - 22) / 2
+                width: 64; height: 22; radius: 11
+                color: index === 0 ? "#3aa655" : "#d0453a" // PLACEHOLDER colors
+                Text { anchors.centerIn: parent; text: parent.modelData.label; color: "white"; font.pixelSize: 10 }
+                MouseArea { anchors.fill: parent; onClicked: bp.center.invoke(bp.nid, parent.modelData.key) }
             }
         }
     }
@@ -390,42 +453,6 @@ Item {
             width: 16; height: 16; radius: 8
             color: bp.amber
             Text { anchors.centerIn: parent; text: bp.count; font.pixelSize: 9; font.bold: true; color: "black" }
-        }
-    }
-
-    // ---- Pointer ----------------------------------------------------------------
-    HoverHandler { id: hover; enabled: !bp.docking }
-    MouseArea {
-        // Covers the bead and the pill's first line (the quick replies and
-        // the reply field take their own clicks).
-        x: Math.min(pill.x, beadItem.x)
-        y: -bp.thick / 2
-        width: bp.pillLen + bp.bead
-        height: bp.thick
-        enabled: !bp.docking
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        pressAndHoldInterval: 500 // GUESS: the press-and-hold time
-        onClicked: (mouse) => {
-            if (mouse.button === Qt.RightButton)
-                bp.host.openNotificationPie(bp.nid, bp, false) // rule 6.5
-            else if (!bp.host.pie.open)
-                bp.center.open(bp.nid) // a click opens it (interpretation)
-        }
-        onPressAndHold: (mouse) => {
-            if (mouse.button === Qt.LeftButton)
-                bp.host.openNotificationPie(bp.nid, bp, true) // press and hold (rule 6.5)
-        }
-        onPositionChanged: (mouse) => {
-            if (bp.host.pie.open) {
-                const p = mapToItem(bp.host, mouse.x, mouse.y)
-                bp.host.pie.pointerMoved(p.x, p.y)
-            }
-        }
-        onReleased: (mouse) => {
-            if (bp.host.pie.open && mouse.button === Qt.LeftButton) {
-                const p = mapToItem(bp.host, mouse.x, mouse.y)
-                bp.host.pie.pointerReleased(p.x, p.y)
-            }
         }
     }
 
