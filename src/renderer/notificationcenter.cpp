@@ -21,7 +21,7 @@ const QStringList kRoles{u"key"_s, u"nid"_s, u"id"_s,       u"ids"_s,      u"cou
                          u"appName"_s,   u"appIcon"_s,  u"letter"_s,   u"color"_s,    u"title"_s,      u"text"_s,         u"body"_s,
                          u"time"_s,      u"kind"_s,     u"phase"_s,    u"progress"_s,   u"running"_s,      u"docking"_s,
                          u"cx"_s,        u"cy"_s,        u"expired"_s,  u"actions"_s,    u"hasReply"_s,     u"replyLabel"_s,
-                         u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s};
+                         u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s, u"cut"_s};
 
 tn::Kind kindFromString(const QString &s)
 {
@@ -268,34 +268,54 @@ void NotificationCenter::setScreenSize(const QSizeF &size)
     applyFit();
 }
 
+// PLACEHOLDER: how much of the next row shows where the list goes on.
+static double peekOf(double row)
+{
+    return row / 2;
+}
+
 int NotificationCenter::recallFit() const
 {
     if (m_screen.isEmpty()) {
         return std::numeric_limits<int>::max();
     }
-    // Past the oldest row: a gap, then Clear all and Do not disturb, whole.
-    const double beyond = m_metrics.pillThickness + m_metrics.gap + kControlsHeight / 2 + m_metrics.gap / 2;
+    // Past the last whole row: the cut-off row's peek, a gap, then Clear all
+    // and Do not disturb, whole.
+    const double beyond = m_metrics.pillThickness / 2 + peekOf(rowStep()) + m_metrics.gap + kControlsHeight + m_metrics.gap / 2;
     return tn::rowsThatFit(geometry(), m_screen.height(), beyond);
 }
 
-int NotificationCenter::recallOlder() const
+qreal NotificationCenter::maxRecallOffset() const
 {
-    if (!m_life.recallOpen()) {
-        return 0;
+    const int total = int(m_life.recallList().size());
+    const int fit = recallFit();
+    return total > fit ? (total - fit) * rowStep() : 0;
+}
+
+int NotificationCenter::recallScroll() const
+{
+    return int(std::lround(m_recallOffset / rowStep()));
+}
+
+void NotificationCenter::setRecallOffset(qreal offset)
+{
+    const qreal to = std::clamp<qreal>(offset, 0, maxRecallOffset());
+    if (qFuzzyCompare(to + 1, m_recallOffset + 1)) {
+        return;
     }
-    return std::max(0, int(m_life.recallList().size()) - m_recallScroll - recallFit());
+    m_recallOffset = to;
+    rebuild();
+}
+
+void NotificationCenter::scrollRecallBy(qreal pixels)
+{
+    setRecallOffset(m_recallOffset + pixels);
 }
 
 void NotificationCenter::scrollRecall(int rows)
 {
-    const int total = int(m_life.recallList().size());
-    const int fit = recallFit();
-    const int to = std::clamp(m_recallScroll + rows, 0, std::max(0, total - fit));
-    if (to == m_recallScroll) {
-        return;
-    }
-    m_recallScroll = to;
-    rebuild();
+    // From the nearest whole row, so rows line up again after a drag.
+    setRecallOffset((recallScroll() + rows) * rowStep());
 }
 
 void NotificationCenter::applyFit()
@@ -377,6 +397,7 @@ QVariantMap NotificationCenter::row(uint id, int slot, bool docking, const QPoin
     } else {
         r[u"time"_s] = locale.toString(QDateTime::fromMSecsSinceEpoch(created).time(), QLocale::ShortFormat);
     }
+    r[u"cut"_s] = 0.0; // recall sets it for a row at the band's edge
     for (const QString &role : kRoles) {
         if (!r.contains(role)) {
             r[role] = QVariant();
@@ -435,20 +456,41 @@ void NotificationCenter::rebuild()
     m_beads.setRows(beadRows);
 
     QList<QVariantMap> recallRows;
+    m_recallMore = 0;
     if (m_life.recallOpen()) {
-        // A window of the rows that fit; the older ones scroll in
-        // (maintainer's decision, 2026-12-01).
+        // One continuous list (maintainer's decision, 2026-12-01): rows move
+        // with the offset, and a row at the band's edge is cut off there.
         const auto list = m_life.recallList();
+        const int total = int(list.size());
         const int fit = recallFit();
-        m_recallScroll = std::clamp(m_recallScroll, 0, std::max(0, int(list.size()) - fit));
-        const int end = int(std::min<qint64>(list.size(), qint64(m_recallScroll) + fit));
-        for (int i = m_recallScroll; i < end; ++i) {
-            const int slot = i - m_recallScroll;
-            const tn::Point c = tn::beadCenter(g, slot);
-            QVariantMap r = row(list[i], slot, false, {c.x, c.y});
+        const double rowPx = rowStep();
+        const double sign = g.step.y < 0 ? -1 : 1;
+        const double half = m_metrics.pillThickness / 2;
+        const bool more = total > fit;
+        m_recallOffset = std::clamp<qreal>(m_recallOffset, 0, maxRecallOffset());
+        const int shown = std::max(1, std::min(total, fit));
+        const double nearY = g.first.y - sign * half;
+        const double farY = g.first.y + g.step.y * (shown - 1) + sign * (half + (more ? peekOf(rowPx) : 0));
+        const double lo = std::min(nearY, farY), hi = std::max(nearY, farY);
+        const double width = m_screen.isEmpty() ? 1e6 : m_screen.width();
+        m_recallBand = QRectF(0, lo, width, hi - lo);
+        m_recallControls = QPointF(g.first.x, farY + sign * (m_metrics.gap + kControlsHeight / 2));
+        for (int i = 0; i < total; ++i) {
+            const double y = g.first.y + g.step.y * i - sign * m_recallOffset;
+            const double top = std::max(lo, y - half), bottom = std::min(hi, y + half);
+            const double seen = (bottom - top) / (2 * half);
+            // Not wholly shown past the far end: still to come ("N more").
+            if (sign * (y + sign * half - farY) > 0.5) {
+                ++m_recallMore;
+            }
+            if (seen <= 0) {
+                continue;
+            }
+            QVariantMap r = row(list[i], i, false, {g.first.x, y});
             r[u"key"_s] = u"r%1"_s.arg(list[i]);
             r[u"ids"_s] = QVariantList{list[i]};
             r[u"count"_s] = 1;
+            r[u"cut"_s] = std::clamp(1 - seen, 0.0, 1.0);
             recallRows << r;
         }
     }
@@ -654,7 +696,7 @@ void NotificationCenter::setRecallOpen(bool open)
         return;
     }
     m_life.setRecallOpen(open, now());
-    m_recallScroll = 0; // opens on the newest
+    m_recallOffset = 0; // opens on the newest
     note(open ? u"recall-open"_s : u"recall-close"_s);
     rebuild();
     schedule();
