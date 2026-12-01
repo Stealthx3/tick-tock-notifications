@@ -35,7 +35,17 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Recall as one continuous list (in review)
+## Following The Timepiece's screen (in review)
+
+Branch `follow-screen`, the maintainer's decision 19 of 2026-12-01 (open point 23): notifications follow The Timepiece's screen. The Timepiece reports the output it is on as `Screen` (`s`, `QScreen::name()`, empty while unknown) and `ScreenChanged(s)`, from tick-tock-timepiece#49; the host already reads its properties every 500 ms, so it follows a change within that.
+
+- The surface moves to the output with that name, made again there (a layer surface is bound to its output when it is made). An empty name, or one with no output here, means the primary screen. When an output comes or goes, it goes back onto the one named, or the primary screen.
+- The Timepiece's rectangles are in its own screen's coordinates, so the beads line up against it there. With no Timepiece, the fallback anchor uses the screen the surface is on.
+- D-Bus: `Screen` (the output the surface is on) and, for tests, `FollowScreen(s)`.
+
+Tests: the e2e case `screens` (nested KWin with two outputs, no Timepiece): onto the second, a notification arrives and shows there, then a name not here goes back to the primary. The `lifecycle` case checks the surface is on The Timepiece's screen once The Timepiece reports one. Lab `arch-plasma`: 18 of 18.
+
+## Recall as one continuous list (merged)
 
 Branch `recall-list`, the maintainer's decision on open point 26 (2026-12-01): recall is one continuous list. Where it goes on past the visible area, the row there shows cut off and faded. Each input scrolls it with its own gesture, an "N more" count sits beside Clear all, and Clear all and Do not disturb stay on screen.
 
@@ -187,8 +197,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `recall-list`.
-- Notifications follow The Timepiece's screen (decision of 2026-12-01 on open point 23), on its `Screen` property (`s`, the output's name) and `ScreenChanged(s)`, agreed with the Timepiece thread; built once that is on tick-tock-timepiece main.
+- Review and merge `follow-screen`.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app colors (the look, palette and app icons come from the active theme now).
@@ -220,7 +229,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 20. **Upstream packaging bug:** `LibNotificationManagerConfig.cmake` (Plasma 6.8.3) links `KF6::ConfigCore` without finding KF6Config. Worked around in `CMakeLists.txt`; to report upstream as a merge request (KDE foundations p. 11). The maintainer files it (decision of 2026-12-01); keep the workaround until every supported Plasma release has the fix.
 21. **App timeouts.** No document covers an app's own `expire_timeout`. Read as Plasma does: the arc runs no longer than the app's timeout, then the notification expires (the app is told, its actions dim) and waits in recall. The timeout runs on the wall clock, not paused by hovering, recall or snoozing. GUESS.
 22. **Where the notification pie's fan sits when the pill grows down.** Rule 6.5 puts the fan on the pill's top edge. Where pills grow down (the top edge, and the top corners of the side edges), it now sits on the pill's bottom edge, facing down, so it is not cut off and does not cover the edge. This follows the maintainer's decision on expanding away from the edge. Confirmed by the integration session (2026-11-30) as part of that decision; open only for the artbook to reword rule 6.5.
-23. **More than one screen.** The surface covers the primary screen only. The Timepiece reports its place in its own screen's coordinates and does not say which screen that is. So if it were on another screen, the beads would line up against the right shape on the wrong screen. Recommended default: notifications follow The Timepiece's screen. That needs The Timepiece to report its screen (for example a `Screen` property with the output's name) and this host to put its surface on that output. Decided (2026-12-01): notifications follow The Timepiece's screen; The Timepiece adds a `Screen` property.
+23. **More than one screen.** The surface covers the primary screen only. The Timepiece reports its place in its own screen's coordinates and does not say which screen that is. So if it were on another screen, the beads would line up against the right shape on the wrong screen. Recommended default: notifications follow The Timepiece's screen. That needs The Timepiece to report its screen (for example a `Screen` property with the output's name) and this host to put its surface on that output. Decided (2026-12-01): notifications follow The Timepiece's screen; The Timepiece adds a `Screen` property (tick-tock-timepiece#49). Built on branch `follow-screen`.
 24. **Reporting the packaging bug upstream (open point 20).** Decided (2026-12-01): the maintainer files it. As drafted: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
 25. **More notifications than fit.** Decided (2026-12-01): recall scrolls its older rows and keeps Clear all and Do not disturb on screen; the beads showing are capped and the oldest folds away early. Built on branch `overflow` (wheel scrolling).
 26. **Showing that recall has more.** Decided (2026-12-01): one continuous list, the row where it goes on cut off and faded, each input's own scroll gesture, and an "N more" count beside Clear all. Built on branch `recall-list`. Still placeholders: how much of the cut row shows (half a row), its fade (45 % opacity), and the count's look; they go to tick-tock-themes.
