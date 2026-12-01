@@ -8,6 +8,7 @@ target_sources(TickTockNotificationsQml PRIVATE
     moduleinfo.cpp moduleinfo.h
     keyedlistmodel.cpp keyedlistmodel.h
     notificationcenter.cpp notificationcenter.h
+    appcolors.cpp appcolors.h
 )
 # NotificationLayer.qml imports org.ticktock.pieengine (tick-tock-pie-engine's
 # renderer) at run time for the notification and history pies, and

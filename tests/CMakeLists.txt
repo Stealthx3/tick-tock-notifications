@@ -10,7 +10,7 @@ add_test(NAME tick-tock-notifications.core.version COMMAND notifications_core_ve
 # Core tests use Qt Test as a harness only; the core itself stays standard C++.
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 include(ECMAddTests)
-foreach(_test lifecycle listgeometry menus)
+foreach(_test lifecycle listgeometry menus appcolor)
     ecm_add_test(${_test}_test.cpp
         TEST_NAME tick-tock-notifications.core.${_test}
         LINK_LIBRARIES TickTock::NotificationsCore Qt6::Test)
@@ -21,11 +21,20 @@ if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Qml Gui)
     add_executable(notifications_center_test center_test.cpp
         ${PROJECT_SOURCE_DIR}/src/renderer/notificationcenter.cpp
-        ${PROJECT_SOURCE_DIR}/src/renderer/keyedlistmodel.cpp)
+        ${PROJECT_SOURCE_DIR}/src/renderer/keyedlistmodel.cpp
+        ${PROJECT_SOURCE_DIR}/src/renderer/appcolors.cpp)
     set_target_properties(notifications_center_test PROPERTIES AUTOMOC ON)
     target_include_directories(notifications_center_test PRIVATE ${PROJECT_SOURCE_DIR}/src/renderer)
     target_link_libraries(notifications_center_test PRIVATE TickTock::NotificationsCore Qt6::Qml Qt6::Gui Qt6::Test)
     add_test(NAME tick-tock-notifications.renderer.center COMMAND notifications_center_test)
+
+    # Sampling a real icon of a known color (needs a QGuiApplication: offscreen).
+    add_executable(notifications_appcolors_test appcolors_test.cpp ${PROJECT_SOURCE_DIR}/src/renderer/appcolors.cpp)
+    set_target_properties(notifications_appcolors_test PROPERTIES AUTOMOC ON)
+    target_include_directories(notifications_appcolors_test PRIVATE ${PROJECT_SOURCE_DIR}/src/renderer)
+    target_link_libraries(notifications_appcolors_test PRIVATE TickTock::NotificationsCore Qt6::Gui Qt6::Test)
+    add_test(NAME tick-tock-notifications.renderer.appcolors COMMAND notifications_appcolors_test)
+    set_tests_properties(tick-tock-notifications.renderer.appcolors PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # Milestone M4's exit check, end to end, in a nested kwin_wayland. It needs

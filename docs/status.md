@@ -35,7 +35,16 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Notification sounds (in review)
+## The app's color (in review)
+
+Branch `app-colors`, the maintainer's decision of 2026-12-01: the bead's color (rule 6.1, "the app's icon on the app's color") is the dominant color of the app's icon, sampled once per app and cached; the hue hashed from the app's key stays as the fallback when there is no icon. A theme may override it per app later.
+
+- Core `appcolor.h`: `dominantColor()` over the icon's pixels. Transparent and neutral pixels (greys, near black, white) do not count; colorful ones go into coarse bins, and the fullest bin's average wins. Under 5 % colorful pixels gives no color, so a monochrome or symbolic icon keeps the fallback (interpretation).
+- Renderer `AppColors`: loads the icon (a theme icon name, or an absolute file path) at 32 px once per app and caches the color. That is 1024 pixels once per app, so it stays on the GUI thread, where QIcon and QPixmap must live. The center uses it for each row's `color`.
+
+Tests: `core.appcolor` (the dominant color wins; neutral, empty, transparent and nearly grey icons give none), `renderer.appcolors` (a teal icon file of a known color samples as teal; cached per app; no icon gives the hashed hue). Lab `arch-plasma`: 22 of 22.
+
+## Notification sounds (merged)
 
 Branch `sounds`. The theme's notification sounds (rule 1.18), through tick-tock-themes' `FeedbackSounds` with the active theme: `notificationArrive` when a notification arrives as a bead and pill (new, replaced by its app, or back from a snooze), `notificationFold` when it folds to the recall button (Ember has none yet, so it stays silent). One that goes straight to recall (a muted app, Do not disturb) makes no sound, and Do not disturb mutes them. PLACEHOLDER: the volume and per-sound levels wait for the shared `[Sound]` settings (reserved by tick-tock-themes); until then full volume. The center gains an `arrived(id)` signal; the host a test property `LastSound`.
 
@@ -225,10 +234,9 @@ Also passed:
 
 ## Next
 
-- Review and merge `sounds`.
+- Review and merge `app-colors`.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
-- Themes: app colors (the look, palette and app icons come from the active theme now).
 
 ## Open points
 

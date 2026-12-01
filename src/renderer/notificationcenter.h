@@ -25,6 +25,7 @@
 #include <QVariantMap>
 #include <qqmlregistration.h>
 
+#include "appcolors.h"
 #include "keyedlistmodel.h"
 #include <lifecycle.h>
 #include <listgeometry.h>
@@ -244,6 +245,7 @@ private:
     ticktock::notifications::ListMetrics m_metrics;
     QHash<uint, QVariantMap> m_data;
     QSizeF m_screen;
+    mutable AppColors m_appColors; // sampled once per app, from row()
     qreal m_recallOffset = 0;
     int m_recallMore = 0;
     QRectF m_recallBand;
