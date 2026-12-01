@@ -35,7 +35,11 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Pills expand away from the edge (in review)
+## The notification pie's remembered zoom (in review)
+
+Branch `notification-zoom-key`, after tick-tock-pie-engine#10. Every pie remembers its own zoom, an accessibility setting (maintainer's decision; pie engine `docs/zoom.md`). The notification pie is summoned with the zoom key `notification`. The history pie passes no key, so it falls back to its menu root's id, `history`, which is stable. The key table in `docs/zoom.md` does not list it yet (interface need). The host has two new test properties, `PieZoomKey` and `PieZoom`. The e2e case `pie` seeds `ticktockrc` `[Pie][Zoom] notification=1.5` and checks that the open pie uses that key and size.
+
+## Pills expand away from the edge (merged)
 
 Branch `recall-expand-away`. The maintainer's decision (2026-11-30, after the Dell run): an expanding pill grows away from the screen edge, so it is never cut off. On the bottom edge it grows up, on the top edge down. On a side edge it grows away from the corner The Timepiece is aligned to (its clock sits at the corner end, so this is the way the list grows).
 
@@ -128,7 +132,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `recall-expand-away`; tick-tock-shell then moves the pin.
+- Review and merge `notification-zoom-key`; tick-tock-shell then moves the pin.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app icons and app colors (the look and palette come from the active theme now).
@@ -163,6 +167,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Interface needs
 
+- **tick-tock-pie-engine `docs/zoom.md`:** add the history pie (`history`, the menu root id it falls back to) to the key table, or reserve another key for it (`notification/history`?).
 - **tick-tock-timepiece:** the recall button's count and clicks, and `RecallRect`, from [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4), merged 2026-11-30. Without it, this project still docks on the button, its spot reckoned from `ClockRect`, and recall opens through `ToggleRecall`.
 - **tick-tock-shell (images):** the host now needs KF6 WindowSystem, KIO and Service. KIO and Service are in `ci/install-deps.sh` since tick-tock-shell#5. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
 - **tick-tock-shell (session):** Plasma's notification plasmoid must not run in a Tick-Tock session, so that `tick-tock-notifications` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer`, and the session starts `tick-tock-notifications`: in tick-tock-shell#7.
