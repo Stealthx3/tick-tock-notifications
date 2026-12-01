@@ -35,6 +35,12 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
+## The pies' input through PieInputArea (in review)
+
+Branch `pie-input`. The notification and history pies now take their input through tick-tock-input's `PieInputArea` (`controller: pie`), over the whole surface while a pie is open, like The Timepiece's pies (rule 1.11). The placeholder MouseArea that fed the engine's pointer intents directly is gone. So every input the matrix knows works in them: pointer, touch, pen, keys, the wheel and a controller, with the matrix's back, cancel and zoom. A press-and-hold stroke that opened the notification pie from a pill stays with the pill until it is released, which forwards it (rule 6.5's stroke). Keyboard focus follows what is open: the pie, else an open reply field, else recall's list, else the layer.
+
+Tests: the existing e2e cases drive the pies through it (`pie`, `quickreply`, `kinds`, `history`). Lab `arch-plasma`: 19 of 19.
+
 ## One pie at a time (in review)
 
 Branch `pie-closed`, for tick-tock-pie-engine#35: when any pie opens anywhere in the session, every other pie closes with `closed(Dismissed)` and runs nothing. Checked here: the notification pie and the history pie (recall opens no other pie) close through the same `onClosed` path as Esc. It releases the held countdown (`closePieState`), the layer's `wantsKeyboard` and `fullInput` fall, so the host drops the exclusive keyboard and the full-surface input region, and the surface hides when nothing else is on it. The host now also follows the pie's `open` directly, so the surface hides on a close even when nothing else changes. Before this it relied on some other change arriving; in the lab it always did, so this is a safeguard, not a fix of a seen failure.
@@ -221,7 +227,7 @@ Also passed:
 
 - Review and merge `pie-closed`; once tick-tock-pie-engine#35 is on main, an e2e case for a pie opened in another process closing the notification pie.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
-- Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
+- Review and merge `pie-input`. Still open from rule 6.2: aiming a notification (not a pie) with the keyboard or a gamepad should hold its arc; that needs a way to aim at notifications without a pointer (open point 27).
 - Themes: app colors (the look, palette and app icons come from the active theme now).
 - Sounds (the freedesktop sound theme, `sound` capability) with tick-tock-themes.
 
@@ -255,6 +261,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 24. **Reporting the packaging bug upstream (open point 20).** Decided (2026-12-01): the maintainer files it. As drafted: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
 25. **More notifications than fit.** Decided (2026-12-01): recall scrolls its older rows and keeps Clear all and Do not disturb on screen; the beads showing are capped and the oldest folds away early. Built on branch `overflow` (wheel scrolling).
 26. **Showing that recall has more.** Decided (2026-12-01): one continuous list, the row where it goes on cut off and faded, each input's own scroll gesture, and an "N more" count beside Clear all. Built on branch `recall-list`. Still placeholders: how much of the cut row shows (half a row), its fade (45 % opacity), and the count's look; they go to tick-tock-themes.
+27. **Aiming a notification without a pointer.** Rule 6.2 holds the arc while a notification is hovered or aimed. The pointer's hover holds it; nothing lets the keyboard or a gamepad aim at a notification on screen (only an open pie takes their input). Recommended default: none in release 1, as the pies' keyboard and controller rows only act once a pie is open, and a notification's pie is reached from recall or the pointer. Needs a decision if keyboard or gamepad users should reach showing notifications directly (for example a shortcut that focuses the newest and opens its pie).
 
 ## Interface needs
 
