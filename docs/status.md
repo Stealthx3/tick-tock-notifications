@@ -37,7 +37,7 @@ Limits found:
 
 ## The notification pie's remembered zoom (in review)
 
-Branch `notification-zoom-key`, after tick-tock-pie-engine#10. Every pie remembers its own zoom, an accessibility setting (maintainer's decision; pie engine `docs/zoom.md`). The notification pie is summoned with the zoom key `notification`. The history pie passes no key, so it falls back to its menu root's id, `history`, which is stable. The key table in `docs/zoom.md` does not list it yet (interface need). The host has two new test properties, `PieZoomKey` and `PieZoom`. The e2e case `pie` seeds `ticktockrc` `[Pie][Zoom] notification=1.5` and checks that the open pie uses that key and size.
+Branch `notification-zoom-key`, after tick-tock-pie-engine#10. Every pie remembers its own zoom, an accessibility setting (maintainer's decision; pie engine `docs/zoom.md`). The notification pie is summoned with the zoom key `notification`. The history pie passes `history` (the pie engine adds it to the key table in `docs/zoom.md`). The host has two new test properties, `PieZoomKey` and `PieZoom`. The e2e case `pie` seeds `ticktockrc` `[Pie][Zoom] notification=1.5` and checks that the open pie uses that key and size; `history` checks its key.
 
 ## Pills expand away from the edge (merged)
 
@@ -167,7 +167,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Interface needs
 
-- **tick-tock-pie-engine `docs/zoom.md`:** add the history pie (`history`, the menu root id it falls back to) to the key table, or reserve another key for it (`notification/history`?).
+- **tick-tock-pie-engine `docs/zoom.md`:** the key `history` (the history pie) in the key table; the integration session has asked the pie engine.
 - **tick-tock-timepiece:** the recall button's count and clicks, and `RecallRect`, from [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4), merged 2026-11-30. Without it, this project still docks on the button, its spot reckoned from `ClockRect`, and recall opens through `ToggleRecall`.
 - **tick-tock-shell (images):** the host now needs KF6 WindowSystem, KIO and Service. KIO and Service are in `ci/install-deps.sh` since tick-tock-shell#5. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
 - **tick-tock-shell (session):** Plasma's notification plasmoid must not run in a Tick-Tock session, so that `tick-tock-notifications` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer`, and the session starts `tick-tock-notifications`: in tick-tock-shell#7.

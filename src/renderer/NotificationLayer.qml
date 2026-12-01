@@ -99,7 +99,7 @@ Item {
             return false
         openPie = "history"
         const at = center.dockPoint
-        if (!summonFan(center.historyMenu(), at.x, at.y, center.fanStart, false)) {
+        if (!summonFan(center.historyMenu(), at.x, at.y, center.fanStart, false, "history")) {
             console.warn("notifications: the history pie was refused:", pie.lastError)
             closePieState()
             return false

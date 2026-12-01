@@ -269,6 +269,7 @@ history)
     sleep 0.5
     check opens "boolean true" "$(call OpenHistory)"
     check which-pie history "$(prop OpenPie)"
+    check zoom-key history "$(prop PieZoomKey)"
     check one-slice-per-app "Chat|Mail" "$(prop Slices)"
     call Snapshot "string:$h/history.png" >/dev/null
     "$TT_FAKE" key 1 sleep 500
