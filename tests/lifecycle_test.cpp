@@ -20,6 +20,39 @@ class LifecycleTest : public QObject
     }
 
 private Q_SLOTS:
+    void beadsAreCappedAndTheOldestFoldsEarly()
+    {
+        Lifecycle l;
+        l.setMaxBeads(2);
+        l.add({1, "phone", Kind::Call, false}, 0); // the oldest, but a call
+        l.add(plain(2, "a"), 10);
+        QVERIFY(!l.overCap());
+        l.add(plain(3, "b"), 20);
+        QVERIFY(l.overCap());
+        QCOMPARE(*l.nextDue(20), Ms(20)); // at once
+        // The call never folds early: the next oldest goes.
+        auto events = l.tick(20);
+        QCOMPARE(events.size(), std::size_t(1));
+        QCOMPARE(int(events[0].type), int(Event::Folded));
+        QCOMPARE(events[0].id, Id(2));
+        QCOMPARE(l.beads().size(), std::size_t(2));
+        QVERIFY(!l.overCap());
+        // A held bead does not fold early either.
+        l.hold(3, true, 30);
+        l.add(plain(4, "c"), 40);
+        QVERIFY(!l.overCap()); // nothing may fold: it stays over the cap
+        QVERIFY(l.tick(40).empty());
+        l.hold(3, false, 50);
+        events = l.tick(50);
+        QCOMPARE(events.size(), std::size_t(1));
+        QCOMPARE(events[0].id, Id(3));
+        // No cap: nothing folds early.
+        l.setMaxBeads(0);
+        l.add(plain(5, "d"), 60);
+        l.add(plain(6, "e"), 61);
+        QVERIFY(!l.overCap());
+    }
+
     void arrivesRunsDownFoldsAndDocks()
     {
         Lifecycle l;

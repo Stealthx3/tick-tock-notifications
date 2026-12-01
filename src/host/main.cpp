@@ -136,6 +136,8 @@ class NotificationsHost : public QObject
     Q_PROPERTY(QString State READ state)
     Q_PROPERTY(QString Beads READ beadsText)
     Q_PROPERTY(QString RecallList READ recallText)
+    /// Recall's rows past the far end, still to scroll in (tests).
+    Q_PROPERTY(int RecallOlder READ recallOlder)
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(bool PieOpen READ pieOpen)
     Q_PROPERTY(QString OpenPie READ openPie)
@@ -236,12 +238,18 @@ public:
     /// "key:ids:cx,cy:docking:count" per bead row; ids joined by "+".
     QString beadsText() const { return rowsText("beads"); }
     QString recallText() const { return rowsText("recall"); }
+    int recallOlder() const { return m_center->property("recallOlder").toInt(); }
 
 public Q_SLOTS:
     /// The recall button's click (rule 6.6).
     void ToggleRecall()
     {
         QMetaObject::invokeMethod(m_center, "toggleRecall");
+    }
+    /// Scrolls recall by `rows`, positive toward the older end (the wheel).
+    void ScrollRecall(int rows)
+    {
+        QMetaObject::invokeMethod(m_center, "scrollRecall", Q_ARG(int, rows));
     }
     /// The recall button's right-click: the history pie (rule 6.7).
     bool OpenHistory()

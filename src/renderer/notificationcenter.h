@@ -20,6 +20,7 @@
 #include <QObject>
 #include <QPointF>
 #include <QRectF>
+#include <QSizeF>
 #include <QTimer>
 #include <QVariantMap>
 #include <qqmlregistration.h>
@@ -67,6 +68,17 @@ class NotificationCenter : public QObject
     /// The recall list, newest first: the same rows, one per notification.
     Q_PROPERTY(KeyedListModel *recall READ recall CONSTANT)
     Q_PROPERTY(bool recallOpen READ recallOpen WRITE setRecallOpen NOTIFY changed)
+    /// The surface's size. With it, the beads showing are capped at the rows
+    /// that fit, and recall scrolls (maintainer's decision, 2026-12-01).
+    /// Empty: no cap, no scrolling.
+    Q_PROPERTY(QSizeF screenSize READ screenSize WRITE setScreenSize NOTIFY anchorChanged)
+    /// Recall shows this many rows at most, and keeps Clear all and Do not
+    /// disturb on screen past the last one.
+    Q_PROPERTY(int recallFit READ recallFit NOTIFY anchorChanged)
+    /// How many of the newest rows recall has scrolled past (0: the newest
+    /// sits on the button), and how many older rows are past the far end.
+    Q_PROPERTY(int recallScroll READ recallScroll NOTIFY changed)
+    Q_PROPERTY(int recallOlder READ recallOlder NOTIFY changed)
     /// How many are waiting on the recall button (rule 6.3).
     Q_PROPERTY(int waitingCount READ waitingCount NOTIFY changed)
     /// Steady milliseconds; ticks while an arc runs, for the arcs to redraw.
@@ -110,6 +122,14 @@ public:
     /// Where The Timepiece is, all at once: one anchorChanged and one
     /// layout, never a mix of the old place and the new.
     Q_INVOKABLE void setAnchor(const QString &edge, const QRectF &footprint, const QRectF &clock, const QRectF &recall);
+
+    QSizeF screenSize() const { return m_screen; }
+    void setScreenSize(const QSizeF &size);
+    int recallFit() const;
+    int recallScroll() const { return m_recallScroll; }
+    int recallOlder() const;
+    /// Scrolls recall by `rows`: positive toward the older end.
+    Q_INVOKABLE void scrollRecall(int rows);
 
     KeyedListModel *beads() { return &m_beads; }
     KeyedListModel *recall() { return &m_recall; }
@@ -193,11 +213,16 @@ private:
     ticktock::notifications::Incoming incoming(const QVariantMap &n) const;
     void note(const QString &action);
     ticktock::notifications::ListGeometry geometry() const;
+    void applyFit(); ///< the bead cap, from the screen and the anchor
+    /// add() and update(): fold what the cap pushes out at once.
+    void settle();
 
     ticktock::notifications::Lifecycle m_life;
     ticktock::notifications::Anchor m_anchor = ticktock::notifications::fallbackAnchor(1280, 800);
     ticktock::notifications::ListMetrics m_metrics;
     QHash<uint, QVariantMap> m_data;
+    QSizeF m_screen;
+    int m_recallScroll = 0;
     struct Docking {
         uint id;
         QList<uint> ids;

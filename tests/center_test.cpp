@@ -226,6 +226,44 @@ private Q_SLOTS:
         QVERIFY(c.historyMenu().contains(u"1 notification"_s));
     }
 
+    void overflowCapsBeadsAndScrollsRecall()
+    {
+        NotificationCenter c;
+        c.useFallbackAnchor(1280, 400);
+        c.setScreenSize({1280, 400});
+        c.setMotionScale(0);
+        c.advance(0);
+        // The newest bead at y 322, rows 48 apart: 7 beads fit; recall keeps
+        // Clear all and Do not disturb past its last row, so 6 rows.
+        QCOMPARE(c.recallFit(), 6);
+        for (uint id = 1; id <= 10; ++id) {
+            c.add(note(id, u"App%1"_s.arg(id), u"t"_s));
+        }
+        int showing = 0;
+        for (int i = 0; i < c.beads()->count(); ++i) {
+            showing += c.beads()->get(i).value(u"docking"_s).toBool() ? 0 : 1;
+        }
+        QCOMPARE(showing, 7);
+        QCOMPARE(c.phase(3), u"docked"_s); // the three oldest folded early
+        QCOMPARE(c.phase(4), u"showing"_s);
+        c.setRecallOpen(true);
+        QCOMPARE(c.recall()->count(), 6);
+        QCOMPARE(c.recallOlder(), 4);
+        QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 10u);
+        const QVariantMap last = c.recall()->get(5);
+        QVERIFY(last.value(u"cy"_s).toReal() - 40 - 8 - 13 >= 0); // the controls stay on screen
+        c.scrollRecall(100); // clamped to the oldest
+        QCOMPARE(c.recallScroll(), 4);
+        QCOMPARE(c.recallOlder(), 0);
+        QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 6u);
+        QCOMPARE(c.recall()->get(0).value(u"cy"_s).toReal(), c.beads()->get(0).value(u"cy"_s).toReal());
+        c.scrollRecall(-1);
+        QCOMPARE(c.recallScroll(), 3);
+        c.setRecallOpen(false);
+        c.setRecallOpen(true);
+        QCOMPARE(c.recallScroll(), 0); // opens on the newest
+    }
+
     void muteAndDoNotDisturb()
     {
         NotificationCenter c;

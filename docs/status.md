@@ -43,7 +43,16 @@ Branch `settings-kcfg`, the maintainer's decision 18 of 2026-12-01: KConfigXT-ge
 - Per-app rules are keyed by app id, which KConfigXT cannot express, so they sit in `[Notifications][Applications][<app>]` and are read with KConfigGroup (the hybrid).
 - **Migration:** while `[Notifications]` is empty, an older `tick-tock-notificationsrc` is copied in once (its `[General]` entries and `[Applications]` rules). The old file is left in place.
 
-Test: the new e2e case `migrate` (from the old file only: the hide delay and a mute rule come across, and Do not disturb is written to `ticktockrc`). The other cases now seed `ticktockrc`. Lab `arch-plasma`: 16 of 16.
+Test: the new e2e case `migrate` (from the old file only: the hide delay and a mute rule come across, and Do not disturb is written to `ticktockrc`). The other cases now seed `ticktockrc`. Lab `arch-plasma`, merged with main: 17 of 17.
+
+## More notifications than fit (merged)
+
+Branch `overflow`, the maintainer's decision of 2026-12-01 on open point 25:
+
+- **Beads are capped** at the rows that fit on the screen (`rowsThatFit` in the core's list geometry; the center knows the surface's size). Past the cap, the oldest bead folds early and docks, at once, from where it stands. A call, or a bead that is held (hovered, aimed, its pie open), never folds early; the newest never does.
+- **Recall scrolls.** It shows the rows that fit and keeps Clear all and Do not disturb on screen past the last one. The wheel scrolls the older rows in (toward the far end of the list, whichever way it grows). Recall always opens on the newest.
+
+Tests: `lifecycle` `beadsAreCappedAndTheOldestFoldsEarly`, `listgeometry` `rowsThatFitTheScreen`, `center` `overflowCapsBeadsAndScrollsRecall`, and the e2e case `overflow` (24 notifications: 15 beads show, recall shows 14 with 10 older, scrolls to the oldest, the controls stay on screen). Lab `arch-plasma`: 16 of 16.
 
 ## Do not disturb signal (merged)
 
@@ -168,6 +177,7 @@ Also passed:
 ## Next
 
 - Review and merge `settings-kcfg`.
+- Notifications follow The Timepiece's screen (decision of 2026-12-01 on open point 23), on its `Screen` property (`s`, the output's name) and `ScreenChanged(s)`, agreed with the Timepiece thread; built once that is on tick-tock-timepiece main.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app colors (the look, palette and app icons come from the active theme now).
@@ -196,12 +206,13 @@ Questions the design documents do not answer; each has a marked placeholder in c
 17. **The bead's icon and color:** the app's icon (a letter when the icon theme has none), on a color made from the app's key (a placeholder until themes give app colors).
 18. **Placeholder names** chosen at M0: CMake package `TickTockNotifications`, QML URI `org.ticktock.notifications`. Now also the program `tick-tock-notifications`, its desktop file `org.ticktock.Notifications.desktop`, and the D-Bus name `org.ticktock.Notifications`.
 19. **Toolchain minimums** (CMake 3.24, Qt 6.8, KDE Frameworks 6.13), as at M0.
-20. **Upstream packaging bug:** `LibNotificationManagerConfig.cmake` (Plasma 6.8.3) links `KF6::ConfigCore` without finding KF6Config. Worked around in `CMakeLists.txt`; to report upstream as a merge request (KDE foundations p. 11).
+20. **Upstream packaging bug:** `LibNotificationManagerConfig.cmake` (Plasma 6.8.3) links `KF6::ConfigCore` without finding KF6Config. Worked around in `CMakeLists.txt`; to report upstream as a merge request (KDE foundations p. 11). The maintainer files it (decision of 2026-12-01); keep the workaround until every supported Plasma release has the fix.
 21. **App timeouts.** No document covers an app's own `expire_timeout`. Read as Plasma does: the arc runs no longer than the app's timeout, then the notification expires (the app is told, its actions dim) and waits in recall. The timeout runs on the wall clock, not paused by hovering, recall or snoozing. GUESS.
 22. **Where the notification pie's fan sits when the pill grows down.** Rule 6.5 puts the fan on the pill's top edge. Where pills grow down (the top edge, and the top corners of the side edges), it now sits on the pill's bottom edge, facing down, so it is not cut off and does not cover the edge. This follows the maintainer's decision on expanding away from the edge. Confirmed by the integration session (2026-11-30) as part of that decision; open only for the artbook to reword rule 6.5.
-23. **More than one screen.** The surface covers the primary screen only. The Timepiece reports its place in its own screen's coordinates and does not say which screen that is. So if it were on another screen, the beads would line up against the right shape on the wrong screen. Recommended default: notifications follow The Timepiece's screen. That needs The Timepiece to report its screen (for example a `Screen` property with the output's name) and this host to put its surface on that output. Needs a decision: the plan names multi-monitor handling as a release 1 risk (case study p. 19), and no rule says where notifications go with two screens.
-24. **Reporting the packaging bug upstream (open point 20).** Filing a KDE merge request is outward-facing, so it waits for the maintainer's go-ahead. Recommended: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
-25. **More notifications than fit.** Nothing limits the column. Rows are 48 px apart (the placeholder sizes), so on an 800 px screen with The Timepiece at the bottom, about 15 rows fit. Past that, recall's older rows, and showing beads from many apps, run off the far edge. Clear all and Do not disturb sit past the oldest row, so they go off-screen first. Recommended default: recall shows as many rows as fit, keeps Clear all and Do not disturb on screen, and scrolls the older rows (wheel, drag, or aiming past the end). Showing beads are capped at the rows that fit, and the oldest one folds early to make room. Needs a decision: no plate shows a long list (pp. 136 and 137 show a few rows).
+23. **More than one screen.** The surface covers the primary screen only. The Timepiece reports its place in its own screen's coordinates and does not say which screen that is. So if it were on another screen, the beads would line up against the right shape on the wrong screen. Recommended default: notifications follow The Timepiece's screen. That needs The Timepiece to report its screen (for example a `Screen` property with the output's name) and this host to put its surface on that output. Decided (2026-12-01): notifications follow The Timepiece's screen; The Timepiece adds a `Screen` property.
+24. **Reporting the packaging bug upstream (open point 20).** Decided (2026-12-01): the maintainer files it. As drafted: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
+25. **More notifications than fit.** Decided (2026-12-01): recall scrolls its older rows and keeps Clear all and Do not disturb on screen; the beads showing are capped and the oldest folds away early. Built on branch `overflow` (wheel scrolling).
+26. **Showing that recall has more.** Nothing on screen says that older rows are past the far end, and only the wheel scrolls them in. Recommended default: a small count ("12 more") beside Clear all while rows are hidden, and aiming or dragging past the last row scrolls too. Needs the artbook (no plate shows a long list, pp. 136 and 137). PLACEHOLDER until then: the wheel only, no cue.
 
 ## Interface needs
 
