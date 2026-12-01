@@ -74,7 +74,8 @@ start() {
     else
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     fi
-    if [ -n "$TT_TIMEPIECE" ]; then
+    # The screens case moves the surface itself: no Timepiece to move it back.
+    if [ -n "$TT_TIMEPIECE" ] && [ "$TT_CASE" != screens ]; then
         QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 TICKTOCK_TIMEPIECE_COMMIT_STATE=1 \
             "$TT_TIMEPIECE" --motion 0 >"$h/timepiece.log" 2>&1 &
         waitname org.ticktock.Timepiece
@@ -108,6 +109,10 @@ lifecycle)
     checkmatch arrives-as-a-pill "$id:Tester:showing" "$(prop State)"
     check mapped "boolean true" "$(prop Mapped)"
     check waiting-before "int32 0" "$(prop Waiting)"
+    # Decision 19: on The Timepiece's screen (a Timepiece with Screen).
+    if [ -n "$TT_TIMEPIECE" ] && [ -n "$(tprop Screen)" ]; then
+        check on-the-timepieces-screen "$(tprop Screen)" "$(prop Screen)"
+    fi
     bead=$(prop Beads); info "beads=$bead"
     dock=$(prop Anchor | sed 's/.*dock=//')
     check over-the-recall-button "$(xof "$dock")" "$(echo "$bead" | cut -d: -f3 | cut -d, -f1)"
@@ -315,6 +320,22 @@ stall)
     else
         info "no Timepiece: nothing to stall"
     fi
+    ;;
+screens)
+    # Two outputs. With no Timepiece, the primary one; then as if The
+    # Timepiece reported the second, and a name not here.
+    first=$(prop Screen); info "screens: on $first"
+    checkmatch starts-on-a-screen "?*" "$first"
+    second=$( [ "$first" = Virtual-0 ] && echo Virtual-1 || echo Virtual-0 )
+    call FollowScreen "string:$second" >/dev/null; sleep 0.5
+    check follows-to-the-second "$second" "$(prop Screen)"
+    id=$(send "Tester" "Over here" "on the second screen")
+    waitmatch Beads "*:$id:*" 20
+    check shows-there "boolean true" "$(prop Mapped)"
+    checkmatch arrives-there "$id:Tester:showing" "$(prop State)"
+    call FollowScreen "string:Nowhere-9" >/dev/null; sleep 0.5
+    check unknown-name-goes-to-the-primary "$first" "$(prop Screen)"
+    check still-shown "boolean true" "$(prop Mapped)"
     ;;
 speed)
     # The shell's animation speed, read from ticktockrc and reread.

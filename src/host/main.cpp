@@ -153,6 +153,8 @@ class NotificationsHost : public QObject
     Q_PROPERTY(QString InputRegion READ inputRegion)
     Q_PROPERTY(bool Mapped READ mapped)
     Q_PROPERTY(QString Anchor READ anchorText)
+    /// The output the surface is on (decision 19: The Timepiece's).
+    Q_PROPERTY(QString Screen READ screenName)
 
 public:
     /// `fixedMotion`: the --motion option, which wins over the settings
@@ -170,6 +172,12 @@ public:
         connect(m_center, SIGNAL(copyRequested(QString)), this, SLOT(onCopy(QString)));
         connect(m_center, SIGNAL(muteChanged(QString, bool)), this, SLOT(onMute(QString, bool)));
         connect(m_center, SIGNAL(doNotDisturbChanged(bool)), this, SLOT(onDoNotDisturb(bool)));
+        // An output coming or going: back onto the one The Timepiece named,
+        // or the primary screen.
+        connect(qApp, &QGuiApplication::screenAdded, this, [this] { followScreen(m_wantScreen); });
+        connect(qApp, &QGuiApplication::screenRemoved, this, [this] {
+            QTimer::singleShot(0, this, [this] { followScreen(m_wantScreen); });
+        });
         m_regionTimer.setSingleShot(true);
         m_regionTimer.setInterval(0);
         connect(&m_regionTimer, &QTimer::timeout, this, &NotificationsHost::applyRegion);
@@ -246,6 +254,7 @@ public:
     /// "key:ids:cx,cy:docking:count" per bead row; ids joined by "+".
     QString beadsText() const { return rowsText("beads"); }
     QString recallText() const { return rowsText("recall"); }
+    QString screenName() const { return m_window->screen() ? m_window->screen()->name() : QString(); }
     double motionScale() const { return m_layer->property("motionScale").toDouble(); }
     int recallOlder() const { return m_center->property("recallOlder").toInt(); }
     double recallOffset() const { return m_center->property("recallOffset").toDouble(); }
@@ -260,6 +269,12 @@ public Q_SLOTS:
     void ScrollRecall(int rows)
     {
         QMetaObject::invokeMethod(m_center, "scrollRecall", Q_ARG(int, rows));
+    }
+    /// Tests: as if The Timepiece reported this screen (the nested session's
+    /// Timepiece stays on the primary one).
+    void FollowScreen(const QString &name)
+    {
+        followScreen(name);
     }
     /// Recall's scroll in whole rows (tests).
     int RecallScrollRows() const
@@ -482,6 +497,9 @@ private Q_SLOTS:
         }
         m_fallback = false;
         const QVariantMap p = *all;
+        // Decision 19 (2026-12-01): notifications follow The Timepiece's
+        // screen. Its rectangles are in that screen's coordinates.
+        followScreen(p.value(u"Screen"_s).toString());
         const QString placement = p.value(u"Placement"_s).toString();
         const QString edge = placement.section(u'-', 0, 0);
         const QRectF footprint = parseRect(p.value(u"Footprint"_s).toString());
@@ -503,6 +521,36 @@ private Q_SLOTS:
     }
 
 private:
+    /// Puts the surface on the output named `name`; the primary screen when
+    /// it is empty or names no output here. A layer surface is bound to its
+    /// output when it is made, so it is made again there.
+    void followScreen(const QString &name)
+    {
+        m_wantScreen = name;
+        QScreen *want = QGuiApplication::primaryScreen();
+        for (QScreen *s : QGuiApplication::screens()) {
+            if (!name.isEmpty() && s->name() == name) {
+                want = s;
+            }
+        }
+        if (!want || want == m_window->screen()) {
+            return;
+        }
+        const bool shown = m_window->isVisible();
+        if (shown) {
+            m_window->hide();
+        }
+        m_window->setScreen(want);
+        m_window->setGeometry(want->geometry());
+        if (shown) {
+            show();
+        }
+        if (m_fallback) {
+            const QSize sz = want->size();
+            QMetaObject::invokeMethod(m_center, "useFallbackAnchor", Q_ARG(qreal, sz.width()), Q_ARG(qreal, sz.height()));
+        }
+        qCInfo(lcHost) << "screen: on" << want->name() << (name.isEmpty() || want->name() == name ? "" : "(asked for a screen not here)");
+    }
     static const QQuickItem *findVisible(const QQuickItem *root, const QString &name)
     {
         for (const QQuickItem *child : root->childItems()) {
@@ -570,6 +618,7 @@ private:
     QObject *m_center;
     QQuickItem *m_layer;
     QObject *m_pie;
+    QString m_wantScreen; ///< what The Timepiece last reported
     std::optional<double> m_fixedMotion;
     NotificationsSettings m_settings;
     KSharedConfig::Ptr m_config;
