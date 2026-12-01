@@ -132,18 +132,26 @@ lifecycle)
     check still-waiting "int32 1" "$(prop Waiting)"
     ;;
 pie)
+    printf '[Pie][Zoom]\nnotification=1.5\n' >"$XDG_CONFIG_HOME/ticktockrc"
     id=$(send "Chat" "Ann" "Lunch?" '["yes","Yes","no","No"]')
     waitmatch Beads "*:$id:*" 20
     pill=$(call ItemCenter string:pill); info "pill at $pill"
     "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 150 click right sleep 600
     check pie-open "boolean true" "$(prop PieOpen)"
     check which-pie notification "$(prop OpenPie)"
+    # Its own remembered zoom (an accessibility setting, pie engine
+    # docs/zoom.md): key "notification", read from ticktockrc at summon.
+    check zoom-key notification "$(prop PieZoomKey)"
+    check zoom-remembered "double 1.5" "$(prop PieZoom)"
     check one-layout "Copy|Settings(dim)|App actions|Open(dim)|Reply(dim)|Snooze|Mute app|Dismiss" "$(prop Slices)"
     call Snapshot "string:$h/pie.png" >/dev/null
     sleep 3.5
     checkmatch arc-waits-while-open "$id:Chat:showing" "$(prop State)"
     "$TT_FAKE" key 1 sleep 500
     check esc-closes "boolean false" "$(prop PieOpen)"
+    # Back to the theme's size (summons reread the file), so the slice
+    # offsets below hold.
+    : >"$XDG_CONFIG_HOME/ticktockrc"
     # Dismiss, at the far right of the fan on the pill's top edge. On the
     # bottom edge the pill grows upward while its pie is open, so the top
     # edge is read from the pill as drawn.
@@ -261,6 +269,7 @@ history)
     sleep 0.5
     check opens "boolean true" "$(call OpenHistory)"
     check which-pie history "$(prop OpenPie)"
+    check zoom-key history "$(prop PieZoomKey)"
     check one-slice-per-app "Chat|Mail" "$(prop Slices)"
     call Snapshot "string:$h/history.png" >/dev/null
     "$TT_FAKE" key 1 sleep 500

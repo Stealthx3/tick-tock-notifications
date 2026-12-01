@@ -101,6 +101,9 @@ class NotificationsHost : public QObject
     Q_PROPERTY(bool PieOpen READ pieOpen)
     Q_PROPERTY(QString OpenPie READ openPie)
     Q_PROPERTY(QString Slices READ slices)
+    /// The open pie's remembered-zoom key and its zoom (tests).
+    Q_PROPERTY(QString PieZoomKey READ pieZoomKey)
+    Q_PROPERTY(double PieZoom READ pieZoom)
     Q_PROPERTY(QString InputRegion READ inputRegion)
     Q_PROPERTY(bool Mapped READ mapped)
     Q_PROPERTY(QString Anchor READ anchorText)
@@ -161,6 +164,8 @@ public:
     QString lastAction() const { return m_center->property("lastAction").toString(); }
     bool pieOpen() const { return m_pie->property("open").toBool(); }
     QString openPie() const { return m_layer->property("openPie").toString(); }
+    QString pieZoomKey() const { return m_pie->property("activeZoomKey").toString(); }
+    double pieZoom() const { return m_pie->property("zoom").toDouble(); }
     QString slices() const
     {
         const QVariantList levels = m_pie->property("levels").toList();

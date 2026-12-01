@@ -63,12 +63,14 @@ Item {
     }
 
     // ---- The pies ---------------------------------------------------------------
-    function summonFan(json, x, y, spanStart, held) {
+    // zoomKey: the pie's remembered zoom, an accessibility setting kept per
+    // pie (tick-tock-pie-engine docs/zoom.md). Empty: the menu root's id.
+    function summonFan(json, x, y, spanStart, held, zoomKey) {
         if (typeof pie.summonFanJson === "function")
             return pie.summonFanJson(json, x, y, PieController.EdgeFan, spanStart, false, -1,
-                                     PieController.NodeChain, false, held)
+                                     PieController.NodeChain, false, held, zoomKey || "")
         // FALLBACK for an engine without the anchored fan: a pie at the point.
-        return pie.summonJson(json, x, y, PieController.NodeChain, false, held)
+        return pie.summonJson(json, x, y, PieController.NodeChain, false, held, zoomKey || "")
     }
 
     /// Rule 6.5: a fan on the top edge of the notification's pill, its hub
@@ -81,7 +83,7 @@ Item {
         pieFor = id
         openPie = "notification"
         center.hold(id, true)
-        if (!summonFan(center.notificationMenu(id), at.x, at.y, center.pillGrowth > 0 ? 90 : 270, held)) {
+        if (!summonFan(center.notificationMenu(id), at.x, at.y, center.pillGrowth > 0 ? 90 : 270, held, "notification")) {
             console.warn("notifications: the notification pie was refused:", pie.lastError)
             closePieState()
             return false
@@ -97,7 +99,7 @@ Item {
             return false
         openPie = "history"
         const at = center.dockPoint
-        if (!summonFan(center.historyMenu(), at.x, at.y, center.fanStart, false)) {
+        if (!summonFan(center.historyMenu(), at.x, at.y, center.fanStart, false, "history")) {
             console.warn("notifications: the history pie was refused:", pie.lastError)
             closePieState()
             return false
