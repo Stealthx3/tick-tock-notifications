@@ -411,6 +411,31 @@ dnd)
     sig=$(grep -A1 'member=DoNotDisturbChanged' "$h/dnd.log" | grep -o 'boolean [a-z]*' | tr '\n' ' ')
     check dnd-signal-once-per-change "boolean true boolean false " "$sig"
     ;;
+onepie)
+    # One pie at a time across the session (tick-tock-pie-engine#35): a pie
+    # opened in another process (The Timepiece's home fan) closes the
+    # notification pie, which runs nothing.
+    if [ -z "$TT_TIMEPIECE" ] || [ -z "$(tcall OpenFan string:none)" ]; then
+        info "no Timepiece with OpenFan: skipped"
+    else
+        id=$(send "Chat" "Ann" "Lunch?")
+        waitmatch Beads "*:$id:*" 20
+        pill=$(call ItemCenter string:pill)
+        "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 150 click right sleep 600
+        check notification-pie-open "boolean true" "$(prop PieOpen)"
+        before=$(prop LastAction)
+        "$TT_FAKE" move 5 5 sleep 100
+        check home-opens "boolean true" "$(tcall OpenFan string:home)"
+        sleep 0.6
+        check timepiece-pie-open "boolean true" "$(tprop PieOpen)"
+        check notification-pie-closed "boolean false" "$(prop PieOpen)"
+        check ran-nothing "$before" "$(prop LastAction)"
+        checkmatch still-there "*$id:Chat:showing*" "$(prop State)"
+        # Its arc runs again (the pie's hold is released): it folds.
+        waitmatch State "*$id:Chat:docked*" 60
+        checkmatch arc-runs-again "*$id:Chat:docked*" "$(prop State)"
+    fi
+    ;;
 history)
     send "Chat" "Ann" "One" >/dev/null; send "Mail" "Invoice" "Two" >/dev/null; send "Chat" "Bob" "Three" >/dev/null
     sleep 0.5

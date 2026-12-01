@@ -41,11 +41,11 @@ Branch `pie-input`. The notification and history pies now take their input throu
 
 Tests: the existing e2e cases drive the pies through it (`pie`, `quickreply`, `kinds`, `history`). Lab `arch-plasma`: 19 of 19.
 
-## One pie at a time (in review)
+## One pie at a time (merged)
 
 Branch `pie-closed`, for tick-tock-pie-engine#35: when any pie opens anywhere in the session, every other pie closes with `closed(Dismissed)` and runs nothing. Checked here: the notification pie and the history pie (recall opens no other pie) close through the same `onClosed` path as Esc. It releases the held countdown (`closePieState`), the layer's `wantsKeyboard` and `fullInput` fall, so the host drops the exclusive keyboard and the full-surface input region, and the surface hides when nothing else is on it. The host now also follows the pie's `open` directly, so the surface hides on a close even when nothing else changes. Before this it relied on some other change arriving; in the lab it always did, so this is a safeguard, not a fix of a seen failure.
 
-Test: the e2e case `history` now waits for every notification to dock, opens the history pie (mapped), closes it, and checks the surface is unmapped. A cross-process case (open a notification pie, then a home or context pie in another process) follows once #35 is on main.
+Test: the e2e case `history` now waits for every notification to dock, opens the history pie (mapped), closes it, and checks the surface is unmapped. Branch `one-pie-e2e`: the e2e case `onepie` opens the notification pie, then The Timepiece's home fan in its own process (`OpenFan home`). The Timepiece's pie opens, the notification pie closes and runs nothing, the notification is still showing, and its arc runs again until it folds. Lab `arch-plasma` with tick-tock-pie-engine and The Timepiece at main: passes (with `pie` and `history`). Merged (#21).
 
 ## Recall's scroll gestures from the input matrix (merged)
 
@@ -225,7 +225,6 @@ Also passed:
 
 ## Next
 
-- Review and merge `pie-closed`; once tick-tock-pie-engine#35 is on main, an e2e case for a pie opened in another process closing the notification pie.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Review and merge `pie-input`. Still open from rule 6.2: aiming a notification (not a pie) with the keyboard or a gamepad should hold its arc; that needs a way to aim at notifications without a pointer (open point 27).
 - Themes: app colors (the look, palette and app icons come from the active theme now).
@@ -261,7 +260,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 24. **Reporting the packaging bug upstream (open point 20).** Decided (2026-12-01): the maintainer files it. As drafted: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
 25. **More notifications than fit.** Decided (2026-12-01): recall scrolls its older rows and keeps Clear all and Do not disturb on screen; the beads showing are capped and the oldest folds away early. Built on branch `overflow` (wheel scrolling).
 26. **Showing that recall has more.** Decided (2026-12-01): one continuous list, the row where it goes on cut off and faded, each input's own scroll gesture, and an "N more" count beside Clear all. Built on branch `recall-list`. Still placeholders: how much of the cut row shows (half a row), its fade (45 % opacity), and the count's look; they go to tick-tock-themes.
-27. **Aiming a notification without a pointer.** Rule 6.2 holds the arc while a notification is hovered or aimed. The pointer's hover holds it; nothing lets the keyboard or a gamepad aim at a notification on screen (only an open pie takes their input). Recommended default: none in release 1, as the pies' keyboard and controller rows only act once a pie is open, and a notification's pie is reached from recall or the pointer. Needs a decision if keyboard or gamepad users should reach showing notifications directly (for example a shortcut that focuses the newest and opens its pie).
+27. **Aiming a notification without a pointer.** Rule 6.2 holds the arc while a notification is hovered or aimed. The pointer's hover holds it; nothing lets the keyboard or a gamepad aim at a notification on screen (only an open pie takes their input). Recommended default: none in release 1, as the pies' keyboard and controller rows only act once a pie is open, and a notification's pie is reached from recall or the pointer. On the maintainer's list (2026-12-01) with this default. Needs a decision if keyboard or gamepad users should reach showing notifications directly (for example a shortcut that focuses the newest and opens its pie).
 
 ## Interface needs
 
