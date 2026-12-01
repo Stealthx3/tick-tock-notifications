@@ -35,7 +35,16 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## The pies' input through PieInputArea (in review)
+## The app's color (in review)
+
+Branch `app-colors`, the maintainer's decision of 2026-12-01: the bead's color (rule 6.1, "the app's icon on the app's color") is the dominant color of the app's icon, sampled once per app and cached; the hue hashed from the app's key stays as the fallback when there is no icon. A theme may override it per app later.
+
+- Core `appcolor.h`: `dominantColor()` over the icon's pixels. Transparent and neutral pixels (greys, near black, white) do not count; colorful ones go into coarse bins, and the fullest bin's average wins. Under 5 % colorful pixels gives no color, so a monochrome or symbolic icon keeps the fallback (interpretation).
+- Renderer `AppColors`: loads the icon (a theme icon name, or an absolute file path) at 32 px once per app and caches the color. That is 1024 pixels once per app, so it stays on the GUI thread, where QIcon and QPixmap must live. The center uses it for each row's `color`.
+
+Tests: `core.appcolor` (the dominant color wins; neutral, empty, transparent and nearly grey icons give none), `renderer.appcolors` (a teal icon file of a known color samples as teal; cached per app; no icon gives the hashed hue). Lab `arch-plasma`: 22 of 22.
+
+## The pies' input through PieInputArea (merged)
 
 Branch `pie-input`. The notification and history pies now take their input through tick-tock-input's `PieInputArea` (`controller: pie`), over the whole surface while a pie is open, like The Timepiece's pies (rule 1.11). The placeholder MouseArea that fed the engine's pointer intents directly is gone. So every input the matrix knows works in them: pointer, touch, pen, keys, the wheel and a controller, with the matrix's back, cancel and zoom. A press-and-hold stroke that opened the notification pie from a pill stays with the pill until it is released, which forwards it (rule 6.5's stroke). Keyboard focus follows what is open: the pie, else an open reply field, else recall's list, else the layer.
 
@@ -237,9 +246,8 @@ Also passed:
 
 ## Next
 
-- Review and merge `pie-input`.
+- Review and merge `app-colors`.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
-- App colors: on branch `app-colors` (open point 29, decided).
 
 ## Open points
 
@@ -273,7 +281,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 26. **Showing that recall has more.** Decided (2026-12-01): one continuous list, the row where it goes on cut off and faded, each input's own scroll gesture, and an "N more" count beside Clear all. Built on branch `recall-list`. Still placeholders: how much of the cut row shows (half a row), its fade (45 % opacity), and the count's look; they go to tick-tock-themes.
 27. **Aiming a notification without a pointer.** Closed (maintainer, 2026-12-01): nothing in release 1. The pointer's hover holds the arc (rule 6.2); the keyboard and a gamepad act once a pie is open.
 28. **Two sounds for one notification.** Closed (maintainer, 2026-12-01: "App defers"): the theme's sound plays and apps defer to it (the `sound` capability); `suppress-sound` still means silence. Built on branch `sound-capability`.
-29. **The app's color.** Rule 6.1 puts the app's icon on "the app's color"; no document or theme names where that color comes from. Placeholder: a hue hashed from the app's key. Waits for tick-tock-themes or the artbook to name a source (maintainer, 2026-12-01). Recommended when it is: the dominant color of the app's icon, cached per app, the hash as fallback.
+29. **The app's color.** Decided (maintainer, 2026-12-01): the dominant color of the app's icon, cached per app, the hashed hue as fallback; a theme may override it later. Built on branch `app-colors`.
 
 ## Interface needs
 

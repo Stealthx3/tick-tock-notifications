@@ -375,12 +375,13 @@ QVariantMap NotificationCenter::row(uint id, int slot, bool docking, const QPoin
     r[u"cx"_s] = at.x();
     r[u"cy"_s] = at.y();
     r[u"appName"_s] = name;
-    // PLACEHOLDER: the bead shows the app's icon on the app's color (rule
-    // 6.1). The icon comes from the host (appIcon, a freedesktop icon name);
-    // the letter stands in when there is none. Until themes give the app's
-    // color, a color made from the app's key.
+    // The bead shows the app's icon on the app's color (rule 6.1). The icon
+    // comes from the host (appIcon, a freedesktop icon name); the letter
+    // stands in when there is none. The color is the icon's dominant color,
+    // sampled once per app, else a hue made from the app's key (decided
+    // 2026-12-01).
     r[u"letter"_s] = name.isEmpty() ? u"?"_s : name.left(1).toUpper();
-    r[u"color"_s] = QColor::fromHsv(int(qHash(app) % 360), 120, 185).name();
+    r[u"color"_s] = m_appColors.colorFor(app, r.value(u"appIcon"_s).toString()).name();
     r[u"kind"_s] = QString::fromLatin1(tn::kindName(e ? e->kind : tn::Kind::Plain));
     r[u"phase"_s] = QString::fromLatin1(tn::phaseName(e ? e->phase : tn::Phase::Docked));
     r[u"progress"_s] = e ? e->progress : -1.0;
