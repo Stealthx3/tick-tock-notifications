@@ -63,7 +63,13 @@ send() {
 start() {
     # The hide delay comes from settings (shell settings list), in the
     # shell's one ticktockrc; the migrate case starts from the old file.
-    if [ "$TT_CASE" = migrate ]; then
+    # The speed case reads [Animation] AllEffects; the others run with no
+    # animation.
+    motionarg="--motion 0"
+    if [ "$TT_CASE" = speed ]; then
+        motionarg=""
+        printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    elif [ "$TT_CASE" = migrate ]; then
         printf '[General]\nHideDelay=7\n\n[Applications][Quiet]\nMute=true\n' >"$XDG_CONFIG_HOME/tick-tock-notificationsrc"
     else
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
@@ -74,7 +80,7 @@ start() {
         waitname org.ticktock.Timepiece
     fi
     QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="org.ticktock.notifications.*.debug=true" \
-        TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 "$TT_APP" --motion 0 >"$h/app.log" 2>&1 &
+        TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 "$TT_APP" $motionarg >"$h/app.log" 2>&1 &
     waitname org.ticktock.Notifications
     waitname org.freedesktop.Notifications
     sleep 1
@@ -309,6 +315,14 @@ stall)
     else
         info "no Timepiece: nothing to stall"
     fi
+    ;;
+speed)
+    # The shell's animation speed, read from ticktockrc and reread.
+    check slower-from-settings "double 2" "$(prop MotionScale)"
+    printf '[Animation]\nAllEffects=off\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    sleep 1
+    check off-when-changed "double 0" "$(prop MotionScale)"
+    checkmatch never-written "*AllEffects=off*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
     ;;
 migrate)
     # Only the old tick-tock-notificationsrc: copied into ticktockrc once.

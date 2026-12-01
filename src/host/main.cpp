@@ -55,6 +55,7 @@
 #include <LayerShellQt/Window>
 
 #include "notificationssettings.h"
+#include <motion.h>
 
 #ifdef TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE
 #include <qpa/qplatformnativeinterface.h>
@@ -133,6 +134,8 @@ class NotificationsHost : public QObject
     Q_PROPERTY(bool RecallOpen READ recallOpen)
     Q_PROPERTY(bool DoNotDisturb READ doNotDisturb)
     Q_PROPERTY(int HideDelay READ hideDelay)
+    /// The effects' speed in use: 1 standard, 0 off (tests).
+    Q_PROPERTY(double MotionScale READ motionScale)
     Q_PROPERTY(QString State READ state)
     Q_PROPERTY(QString Beads READ beadsText)
     Q_PROPERTY(QString RecallList READ recallText)
@@ -152,12 +155,15 @@ class NotificationsHost : public QObject
     Q_PROPERTY(QString Anchor READ anchorText)
 
 public:
-    NotificationsHost(QQuickWindow *window)
+    /// `fixedMotion`: the --motion option, which wins over the settings
+    /// (tests run with 0).
+    NotificationsHost(QQuickWindow *window, std::optional<double> fixedMotion)
         : m_window(window)
         , m_center(window->property("center").value<QObject *>())
         , m_layer(window->property("layer").value<QQuickItem *>())
         , m_pie(m_layer->property("pie").value<QObject *>())
     {
+        m_fixedMotion = fixedMotion;
         connect(m_layer, SIGNAL(regionChanged()), this, SLOT(scheduleRegion()));
         connect(m_layer, SIGNAL(wantsKeyboardChanged()), this, SLOT(applyKeyboard()));
         connect(m_center, SIGNAL(changed()), this, SLOT(onChanged()));
@@ -240,6 +246,7 @@ public:
     /// "key:ids:cx,cy:docking:count" per bead row; ids joined by "+".
     QString beadsText() const { return rowsText("beads"); }
     QString recallText() const { return rowsText("recall"); }
+    double motionScale() const { return m_layer->property("motionScale").toDouble(); }
     int recallOlder() const { return m_center->property("recallOlder").toInt(); }
     double recallOffset() const { return m_center->property("recallOffset").toDouble(); }
 
@@ -326,6 +333,20 @@ public Q_SLOTS:
         }
         m_center->setProperty("appHideDelays", appDelays);
         m_center->setProperty("mutedApps", muted);
+        // The shell's animation speed: read, never written (it belongs to
+        // the shell's settings). Standard is today's look.
+        double motion = 1;
+        if (m_fixedMotion) {
+            motion = *m_fixedMotion;
+        } else {
+            const QByteArray speed = m_config->group(u"Animation"_s).readEntry("AllEffects", QString()).toUtf8();
+            if (const auto s = ticktock::notifications::parseAnimationSpeed(std::string_view(speed.constData(), size_t(speed.size())))) {
+                motion = *s;
+            } else if (!speed.trimmed().isEmpty()) {
+                qCWarning(lcHost) << "settings: unreadable [Animation] AllEffects" << speed << "; standard";
+            }
+        }
+        m_layer->setProperty("motionScale", motion);
         qCInfo(lcHost) << "settings: hide delay" << hideDelay() << "ms, per app" << appDelays << "muted" << muted << "dnd" << doNotDisturb();
     }
 
@@ -549,6 +570,7 @@ private:
     QObject *m_center;
     QQuickItem *m_layer;
     QObject *m_pie;
+    std::optional<double> m_fixedMotion;
     NotificationsSettings m_settings;
     KSharedConfig::Ptr m_config;
     KConfigWatcher::Ptr m_watcher;
@@ -572,7 +594,7 @@ int main(int argc, char **argv)
 
     QCommandLineParser parser;
     parser.addHelpOption();
-    QCommandLineOption motion(u"motion"_s, u"Effects speed: 1 is the default half-speed look, 0 no animation."_s, u"scale"_s, u"1"_s);
+    QCommandLineOption motion(u"motion"_s, u"Effects speed, over the settings' [Animation] AllEffects: 1 is standard (the half-speed look), 0 no animation."_s, u"scale"_s);
     parser.addOptions({motion});
     parser.process(app);
 
@@ -583,7 +605,10 @@ int main(int argc, char **argv)
         return 1;
     }
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    window->property("layer").value<QQuickItem *>()->setProperty("motionScale", parser.value(motion).toDouble());
+    std::optional<double> fixedMotion;
+    if (parser.isSet(motion)) {
+        fixedMotion = parser.value(motion).toDouble();
+    }
 
     QScreen *screen = QGuiApplication::primaryScreen();
     window->setScreen(screen);
@@ -597,7 +622,7 @@ int main(int argc, char **argv)
     layer->setScope(u"tick-tock-notifications"_s);
 
     auto *center = window->property("center").value<QObject *>();
-    NotificationsHost host(window);
+    NotificationsHost host(window, fixedMotion);
     NotificationSource source(center);
     source.setWindow(window);
 

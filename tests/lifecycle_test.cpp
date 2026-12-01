@@ -7,6 +7,7 @@
 #include <QTest>
 
 #include <lifecycle.h>
+#include <motion.h>
 
 using namespace ticktock::notifications;
 
@@ -20,6 +21,19 @@ class LifecycleTest : public QObject
     }
 
 private Q_SLOTS:
+    void animationSpeeds()
+    {
+        // ticktockrc [Animation] AllEffects; standard is today's look.
+        QCOMPARE(*parseAnimationSpeed("off"), 0.0);
+        QCOMPARE(*parseAnimationSpeed("faster"), 0.5);
+        QCOMPARE(*parseAnimationSpeed("fast"), 0.75);
+        QCOMPARE(*parseAnimationSpeed(" Standard "), 1.0);
+        QCOMPARE(*parseAnimationSpeed("slow"), 1.5);
+        QCOMPARE(*parseAnimationSpeed("SLOWER"), 2.0);
+        QVERIFY(!parseAnimationSpeed("").has_value());
+        QVERIFY(!parseAnimationSpeed("ludicrous").has_value());
+    }
+
     void beadsAreCappedAndTheOldestFoldsEarly()
     {
         Lifecycle l;

@@ -6,6 +6,7 @@ add_library(tick_tock_notifications_core STATIC
     lifecycle.cpp lifecycle.h
     listgeometry.cpp listgeometry.h
     menus.cpp menus.h
+    motion.cpp motion.h
 )
 add_library(TickTock::NotificationsCore ALIAS tick_tock_notifications_core)
 set_target_properties(tick_tock_notifications_core PROPERTIES
@@ -25,6 +26,7 @@ install(FILES
     lifecycle.h
     listgeometry.h
     menus.h
+    motion.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_notifications_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/Notifications"
 )
