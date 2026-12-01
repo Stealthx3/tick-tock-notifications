@@ -39,6 +39,10 @@ waitmatch() { # property pattern [tenths of a second]
     done
     return 1
 }
+tcall() { # method [args...] on The Timepiece
+    m="$1"; shift
+    dbus-send --session --print-reply=literal --dest=org.ticktock.Timepiece /Timepiece "org.ticktock.Timepiece.$m" "$@" 2>/dev/null | sed 's/^ *//; s/ *$//'
+}
 xof() { echo "$1" | cut -d, -f1; }
 yof() { echo "$1" | cut -d, -f2; }
 signals() { cat "$h/signals.log" 2>/dev/null; }
@@ -140,9 +144,12 @@ pie)
     checkmatch arc-waits-while-open "$id:Chat:showing" "$(prop State)"
     "$TT_FAKE" key 1 sleep 500
     check esc-closes "boolean false" "$(prop PieOpen)"
-    # Dismiss, at the far right of the fan on the pill's top edge.
+    # Dismiss, at the far right of the fan on the pill's top edge. On the
+    # bottom edge the pill grows upward while its pie is open, so the top
+    # edge is read from the pill as drawn.
     "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 150 click right sleep 600
-    ax=$(xof "$pill"); ay=$(( $(yof "$pill") - 20 ))
+    pr=$(call ItemRect string:pill); info "open pill at $pr"
+    ax=$(xof "$pill"); ay=$(yof "$pr")
     "$TT_FAKE" move $((ax + 118)) $((ay - 23)) sleep 200 click left sleep 600
     check dismissed "dismiss:$id" "$(prop LastAction)"
     check gone "" "$(prop State)"
@@ -153,8 +160,16 @@ quickreply)
     id=$(send "Chat" "Ann" "Lunch?" '["yes","Yes","no","No"]')
     waitmatch Beads "*:$id:*" 20
     pill=$(call ItemCenter string:pill)
+    folded=$(call ItemRect string:pill)
     "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 4000
     checkmatch hover-holds-the-arc "$id:Chat:showing" "$(prop State)"
+    # On the bottom edge the pill expands upward: its bottom stays on the
+    # bead's row and its top climbs (maintainer's decision, 2026-11-30).
+    grown=$(call ItemRect string:pill); info "pill $folded, expanded $grown"
+    fb=$(( $(yof "$folded") + $(echo "$folded" | cut -d, -f4) ))
+    gb=$(( $(yof "$grown") + $(echo "$grown" | cut -d, -f4) ))
+    check expands-up-keeps-its-row "$fb" "$gb"
+    check expands-up-top-climbs yes "$([ "$(yof "$grown")" -lt "$(yof "$folded")" ] && echo yes || echo no)"
     yes=$(call ItemCenter string:quick-yes); info "quick reply Yes at $yes"
     checkmatch expanded-with-quick-replies "*,*" "$yes"
     call Snapshot "string:$h/expanded.png" >/dev/null
@@ -198,6 +213,48 @@ kinds)
     waitmatch Beads "*download:1:0.6*" 30
     checkmatch download-fills "*download:1:0.6*" "$(prop Beads)"
     call Snapshot "string:$h/kinds.png" >/dev/null
+    ;;
+edges)
+    # The expanded pill grows away from the edge at every placement The
+    # Timepiece has (maintainer's decision, 2026-11-30): it stays on screen,
+    # keeps its first line on the bead's row, and grows up on the bottom
+    # edge and the bottom corners of the side edges, down on the others.
+    # Without The Timepiece, only the fallback (bottom center).
+    if [ -n "$TT_TIMEPIECE" ] && [ -n "$(tprop RecallRect)" ]; then
+        places="bottom-center bottom-left bottom-right top-center top-left top-right left-top left-bottom right-top right-bottom"
+    else
+        places="fallback"
+    fi
+    body="A longer message, so the expanded pill is tall: it runs over several lines and carries two quick replies below it, as a chat message would."
+    n=0
+    for p in $places; do
+        n=$((n + 1))
+        if [ "$p" != fallback ]; then
+            check "$p-placed" "boolean true" "$(tcall SetDefaultPlacement "string:$p")"
+            waitmatch Anchor "${p%%-*} *" 30
+            sleep 0.5
+        fi
+        info "$p: $(prop Anchor)"
+        id=$(send "App$n" "Edge $p" "$body" '["yes","Yes","no","No"]')
+        waitmatch Beads "*:$id:*" 20
+        pill=$(call ItemCenter string:pill)
+        folded=$(call ItemRect string:pill)
+        "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 800
+        grown=$(call ItemRect string:pill); info "$p: pill $folded, expanded $grown"
+        call Snapshot "string:$h/edge-$p.png" >/dev/null
+        gx=$(xof "$grown"); gy=$(yof "$grown"); gw=$(echo "$grown" | cut -d, -f3); gh=$(echo "$grown" | cut -d, -f4)
+        fy=$(yof "$folded"); fh=$(echo "$folded" | cut -d, -f4)
+        check "$p-expanded" yes "$([ "$gh" -gt "$fh" ] && echo yes || echo no)"
+        check "$p-on-screen" yes "$([ "$gx" -ge 0 ] && [ "$gy" -ge 0 ] && [ $((gx + gw)) -le 1280 ] && [ $((gy + gh)) -le 800 ] && echo yes || echo no)"
+        case "$p" in
+            top-* | *-top) check "$p-grows-down" "$fy" "$gy" ;;
+            *) check "$p-grows-up" "$((fy + fh))" "$((gy + gh))" ;;
+        esac
+        "$TT_FAKE" move 640 400 sleep 200
+        gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \
+            -m org.freedesktop.Notifications.CloseNotification "$id" >/dev/null
+        waitmatch State "" 20
+    done
     ;;
 history)
     send "Chat" "Ann" "One" >/dev/null; send "Mail" "Invoice" "Two" >/dev/null; send "Chat" "Bob" "Three" >/dev/null

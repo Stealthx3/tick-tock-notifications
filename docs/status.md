@@ -35,7 +35,17 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Ember's look and palette (in review)
+## Pills expand away from the edge (in review)
+
+Branch `recall-expand-away`. The maintainer's decision (2026-11-30, after the Dell run): an expanding pill grows away from the screen edge, so it is never cut off. On the bottom edge it grows up, on the top edge down. On a side edge it grows away from the corner The Timepiece is aligned to (its clock sits at the corner end, so this is the way the list grows).
+
+- Core: `ListGeometry::growY` and `expandedPillRect()`. Renderer: `NotificationCenter::pillGrowth`.
+- BeadPill: the first line (title, time, Answer and Decline) stays on the bead's row whichever way the pill grows, so nothing moves under the pointer. Growing up, the body, preview and quick replies stack above it, in the same order.
+- The notification pie's fan sits on the pill's edge away from the screen edge: its top edge, facing up, except on the top edge and the top corners of the side edges, where it sits on the bottom edge, facing down. Rule 6.5 says "top edge"; this applies the same never-cut-off reasoning. To confirm (open point 22).
+- Tests: `listgeometry` `expandsAwayFromTheEdge` (all ten placements of rule 4.8, the newest pill and three older ones fully expanded, on screen and clear of The Timepiece), `center` `pillsGrowAwayFromTheEdge`, and the new e2e case `edges`. With The Timepiece, `edges` moves it to each of the ten placements (`SetDefaultPlacement`), expands a pill and checks it. `quickreply` checks the upward growth on the bottom edge, and `pie` reads the open pill's top edge. The host has a new test method, `ItemRect`.
+- Lab, 2026-11-30: `arch-plasma` 12 of 12, `edges` with The Timepiece at all ten placements. Dell (Ubuntu 26.10, Plasma 6.7.5, Qt 6.11; native build against the installed pie engine, themes and Timepiece; headless nested KWin): 12 of 12, and the snapshots show the expansion at each placement.
+
+## Ember's look and palette (merged)
 
 Branch `ember-theme-palette`, after tick-tock-themes#7 (`ActiveTheme`, `ThemePalette`). On real hardware the notification pies and pills showed the desktop's blue accent where Ember's amber belongs. Now the notification and history pies draw in `ActiveTheme.look`, and BeadPill and the recall buttons take their colors from `ThemePalette` (`id: themePalette`, since every Qt 6 Item has its own `palette`) instead of `SystemPalette`. The renderer module depends on `org.ticktock.themes`; the e2e tests need it on the import path (`TICKTOCK_THEMES_QML_DIR`, or tick-tock-themes in the same build). The amber's own shade in BeadPill stays a placeholder until the theme gives it a token.
 
@@ -118,7 +128,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `ember-theme-palette`; tick-tock-shell then moves the pin.
+- Review and merge `recall-expand-away`; tick-tock-shell then moves the pin.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app icons and app colors (the look and palette come from the active theme now).
@@ -149,6 +159,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 19. **Toolchain minimums** (CMake 3.24, Qt 6.8, KDE Frameworks 6.13), as at M0.
 20. **Upstream packaging bug:** `LibNotificationManagerConfig.cmake` (Plasma 6.8.3) links `KF6::ConfigCore` without finding KF6Config. Worked around in `CMakeLists.txt`; to report upstream as a merge request (KDE foundations p. 11).
 21. **App timeouts.** No document covers an app's own `expire_timeout`. Read as Plasma does: the arc runs no longer than the app's timeout, then the notification expires (the app is told, its actions dim) and waits in recall. The timeout runs on the wall clock, not paused by hovering, recall or snoozing. GUESS.
+22. **Where the notification pie's fan sits when the pill grows down.** Rule 6.5 puts the fan on the pill's top edge. Where pills grow down (the top edge, and the top corners of the side edges), it now sits on the pill's bottom edge, facing down, so it is not cut off and does not cover the edge. This follows the maintainer's decision on expanding away from the edge. To confirm, and to route to the artbook.
 
 ## Interface needs
 

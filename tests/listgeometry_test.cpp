@@ -5,6 +5,8 @@
 
 #include <QTest>
 
+#include <algorithm>
+
 #include <listgeometry.h>
 
 using namespace ticktock::notifications;
@@ -89,6 +91,70 @@ private Q_SLOTS:
         QVERIFY(g.first.x > a.footprint.right());
         QVERIFY(g.step.y > 0); // growing down
         QCOMPARE(g.pillSide.x, 1.0);
+    }
+
+    // The expanding pill grows away from the edge, at every placement The
+    // Timepiece has (rule 4.8: centered or aligned on the top and bottom
+    // edges, at either end of a side edge), so it is never cut off
+    // (maintainer's decision, 2026-11-30). The anchors follow The
+    // Timepiece's layout: aligned, [clock][recall] from the corner end;
+    // centered, the recall button just before the clock.
+    void expandsAwayFromTheEdge_data()
+    {
+        QTest::addColumn<int>("edge");
+        QTest::addColumn<double>("clockX");
+        QTest::addColumn<double>("clockY");
+        QTest::addColumn<double>("recallX");
+        QTest::addColumn<double>("recallY");
+        QTest::addColumn<double>("growY");
+        const double W = 1280, H = 800, c = 44, b = 32, mg = 6, bo = (c - b) / 2;
+        // Top and bottom: recall beside the clock, centered on its row.
+        const double bottomClock = H - mg - c, topClock = mg;
+        QTest::newRow("bottom-center") << int(Edge::Bottom) << W / 2 - c / 2 << bottomClock << W / 2 - c / 2 - b << bottomClock + bo << -1.0;
+        QTest::newRow("bottom-left") << int(Edge::Bottom) << mg << bottomClock << mg + c << bottomClock + bo << -1.0;
+        QTest::newRow("bottom-right") << int(Edge::Bottom) << W - mg - c << bottomClock << W - mg - c - b << bottomClock + bo << -1.0;
+        QTest::newRow("top-center") << int(Edge::Top) << W / 2 - c / 2 << topClock << W / 2 - c / 2 - b << topClock + bo << 1.0;
+        QTest::newRow("top-left") << int(Edge::Top) << mg << topClock << mg + c << topClock + bo << 1.0;
+        QTest::newRow("top-right") << int(Edge::Top) << W - mg - c << topClock << W - mg - c - b << topClock + bo << 1.0;
+        // Side edges: upright, the clock at the corner end, recall next to it.
+        const double leftClock = mg, rightClock = W - mg - c;
+        QTest::newRow("left-top") << int(Edge::Left) << leftClock << mg << leftClock + bo << mg + c << 1.0;
+        QTest::newRow("left-bottom") << int(Edge::Left) << leftClock << H - mg - c << leftClock + bo << H - mg - c - b << -1.0;
+        QTest::newRow("right-top") << int(Edge::Right) << rightClock << mg << rightClock + bo << mg + c << 1.0;
+        QTest::newRow("right-bottom") << int(Edge::Right) << rightClock << H - mg - c << rightClock + bo << H - mg - c - b << -1.0;
+    }
+
+    void expandsAwayFromTheEdge()
+    {
+        QFETCH(int, edge);
+        QFETCH(double, clockX);
+        QFETCH(double, clockY);
+        QFETCH(double, recallX);
+        QFETCH(double, recallY);
+        QFETCH(double, growY);
+        const double W = 1280, H = 800;
+        Anchor a;
+        a.edge = Edge(edge);
+        a.clock = {clockX, clockY, 44, 44};
+        a.recall = {recallX, recallY, 32, 32};
+        const double x0 = std::min(a.clock.x, a.recall.x), y0 = std::min(a.clock.y, a.recall.y);
+        a.footprint = {x0, y0, std::max(a.clock.right(), a.recall.right()) - x0, std::max(a.clock.bottom(), a.recall.bottom()) - y0};
+        const ListMetrics m;
+        const ListGeometry g = listGeometry(a, m);
+        QCOMPARE(g.growY, growY);
+        // Fully expanded (a long message, a preview and replies, about the
+        // pill's most), the newest pill and a few older ones stay on screen.
+        const double tall = 260;
+        for (int slot = 0; slot < 4; ++slot) {
+            const Rect r = expandedPillRect(g, slot, tall, m);
+            const Rect row = pillRect(g, slot, m);
+            QVERIFY2(r.y >= 0 && r.bottom() <= H, qPrintable(QStringLiteral("slot %1: %2..%3").arg(slot).arg(r.y).arg(r.bottom())));
+            QVERIFY(r.x >= 0 && r.right() <= W);
+            // The bead's row stays put; the rest grows away from the edge.
+            QCOMPARE(growY > 0 ? r.y : r.bottom(), growY > 0 ? row.y : row.bottom());
+            // And it never covers The Timepiece.
+            QVERIFY(r.bottom() <= a.footprint.y || r.y >= a.footprint.bottom() || r.right() <= a.footprint.x || r.x >= a.footprint.right());
+        }
     }
 
     void fansFaceIntoTheScreen()

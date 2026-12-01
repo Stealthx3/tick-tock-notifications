@@ -253,6 +253,11 @@ int NotificationCenter::pillSide() const
     return geometry().pillSide.x < 0 ? -1 : 1;
 }
 
+int NotificationCenter::pillGrowth() const
+{
+    return geometry().growY < 0 ? -1 : 1;
+}
+
 qreal NotificationCenter::fanStart() const
 {
     return tn::spanStartFor(m_anchor.edge);

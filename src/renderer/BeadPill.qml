@@ -5,7 +5,8 @@
 // color, beside a pill with the title, one line of text and the time (rule
 // 6.1). The amber arc around the bead runs down like a clock hand (6.2); when
 // it runs out the pill folds into the bead and the bead docks on the recall
-// button (6.3). Hovering expands the pill downward: the full message, a
+// button (6.3). Hovering expands the pill away from the screen edge (up on
+// the bottom edge, down on the top edge; center.pillGrowth): the full message, a
 // preview, up to three quick replies (6.4). The kinds share the shape (6.8): a
 // reminder shows the event time, a download fills the bead like glass, a call
 // has a full pulsing ring with Answer and Decline, and several from one app
@@ -56,6 +57,7 @@ Item {
     readonly property real pillLen: center.pillLength
     readonly property real thick: center.pillThickness
     readonly property int side: center.pillSide
+    readonly property int grow: center.pillGrowth // +1 down, -1 up
     readonly property real ms: host.motionScale
     readonly property bool isCall: kind === "call"
     readonly property bool hovered: hover.hovered
@@ -130,7 +132,8 @@ Item {
     }
     MouseArea {
         // Covers the bead and the pill's first line (the quick replies and
-        // the reply field take their own clicks).
+        // the reply field take their own clicks). The first line stays on the
+        // bead's row whichever way the pill grows.
         x: Math.min(pill.x, beadItem.x)
         y: -bp.thick / 2
         width: bp.pillLen + bp.bead
@@ -169,10 +172,14 @@ Item {
         readonly property real open: (bp.docking || bp.landing) ? 0 : 1
         width: bp.pillLen * open
         height: bp.expanded ? Math.max(bp.thick, content.implicitHeight + 12) : bp.thick
-        // On the side away from the clock (or into the screen); it grows
-        // downward from its top (rule 6.4).
+        // On the side away from the clock (or into the screen). Expanding, it
+        // grows away from the screen edge (rule 6.4; maintainer's decision
+        // 2026-11-30). The first line stays on the bead's row, so nothing
+        // moves under the pointer: growing down, the rest stacks below it;
+        // growing up, the same rows stack above it, mirrored, and the first
+        // line is the pill's last.
         x: bp.side < 0 ? -bp.bead / 2 - width : bp.bead / 2
-        y: -bp.thick / 2
+        y: bp.grow > 0 ? -bp.thick / 2 : bp.thick / 2 - height
         radius: bp.thick / 2
         color: themePalette.window
         border.color: themePalette.mid
@@ -187,13 +194,19 @@ Item {
         Item {
             id: content
             x: bp.side < 0 ? 16 : 12
-            y: 4
+            // Growing up, held to the pill's bottom, so the first line stays
+            // put while the pill's height animates.
+            y: bp.grow > 0 ? 4 : pill.height - implicitHeight - 4
             width: bp.pillLen - 28
-            implicitHeight: replyField.y + replyField.height
+            // Everything below (or, growing up, above) the first line.
+            readonly property real restHeight: bodyText.height + preview.height + progressText.height
+                + replies.height + replyField.height
+            implicitHeight: firstLine.height + restHeight
 
             // Title, one line of text and the time.
             Item {
                 id: firstLine
+                y: bp.grow > 0 ? 0 : content.restHeight
                 width: parent.width
                 height: bp.thick - 8
                 Text {
@@ -230,7 +243,7 @@ Item {
             // Expanded: the full message, a preview, up to three quick replies.
             Item {
                 id: bodyText
-                anchors.top: firstLine.bottom
+                anchors.top: bp.grow > 0 ? firstLine.bottom : parent.top
                 width: parent.width
                 visible: bp.expanded
                 height: visible ? bodyLabel.implicitHeight + 4 : 0
@@ -345,7 +358,8 @@ Item {
                 objectName: "call-" + modelData.key
                 visible: !bp.docking
                 x: pill.width - 10 - (2 - index) * 64 - (1 - index) * 6
-                y: (bp.thick - 22) / 2
+                // On the first line, wherever the pill grew.
+                y: (bp.grow > 0 ? 0 : pill.height - bp.thick) + (bp.thick - 22) / 2
                 width: 64; height: 22; radius: 11
                 color: index === 0 ? "#3aa655" : "#d0453a" // PLACEHOLDER colors
                 Text { anchors.centerIn: parent; text: parent.modelData.label; color: "white"; font.pixelSize: 10 }
@@ -457,8 +471,10 @@ Item {
         }
     }
 
-    /// The point on the pill's top edge where its pie's fan sits (rule 6.5).
+    /// The point where its pie's fan sits (rule 6.5): the pill's top edge,
+    /// or its bottom edge when the pill grows down from the top screen edge,
+    /// so the fan faces away from the edge too.
     function pieAnchor() {
-        return pill.mapToItem(host, pill.width / 2, 0)
+        return pill.mapToItem(host, pill.width / 2, grow > 0 ? pill.height : 0)
     }
 }

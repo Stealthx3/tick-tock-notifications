@@ -228,6 +228,17 @@ public Q_SLOTS:
         const QPointF c = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
         return u"%1,%2"_s.arg(qRound(c.x())).arg(qRound(c.y()));
     }
+    /// Tests: the scene rectangle of the first visible item with this
+    /// objectName ("x,y,w,h"), or "" when there is none.
+    QString ItemRect(const QString &objectName)
+    {
+        const QQuickItem *item = findVisible(m_window->contentItem(), objectName);
+        if (!item) {
+            return {};
+        }
+        const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        return u"%1,%2,%3,%4"_s.arg(qRound(r.x())).arg(qRound(r.y())).arg(qRound(r.width())).arg(qRound(r.height()));
+    }
     void ReloadSettings()
     {
         m_config->reparseConfiguration();
