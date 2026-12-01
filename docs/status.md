@@ -35,7 +35,13 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## One pie at a time (merged; e2e case in review)
+## Notification sounds (in review)
+
+Branch `sounds`. The theme's notification sounds (rule 1.18), through tick-tock-themes' `FeedbackSounds` with the active theme: `notificationArrive` when a notification arrives as a bead and pill (new, replaced by its app, or back from a snooze), `notificationFold` when it folds to the recall button (Ember has none yet, so it stays silent). One that goes straight to recall (a muted app, Do not disturb) makes no sound, and Do not disturb mutes them. PLACEHOLDER: the volume and per-sound levels wait for the shared `[Sound]` settings (reserved by tick-tock-themes); until then full volume. The center gains an `arrived(id)` signal; the host a test property `LastSound`.
+
+Tests: `center` `muteAndDoNotDisturb` (arrived only when showing: not muted, not in Do not disturb; again on a replacement), the e2e case `lifecycle` (`notificationArrive` played). Lab `arch-plasma`: 20 of 20.
+
+## One pie at a time (merged)
 
 Branch `pie-closed`, for tick-tock-pie-engine#35: when any pie opens anywhere in the session, every other pie closes with `closed(Dismissed)` and runs nothing. Checked here: the notification pie and the history pie (recall opens no other pie) close through the same `onClosed` path as Esc. It releases the held countdown (`closePieState`), the layer's `wantsKeyboard` and `fullInput` fall, so the host drops the exclusive keyboard and the full-surface input region, and the surface hides when nothing else is on it. The host now also follows the pie's `open` directly, so the surface hides on a close even when nothing else changes. Before this it relied on some other change arriving; in the lab it always did, so this is a safeguard, not a fix of a seen failure.
 
@@ -219,11 +225,10 @@ Also passed:
 
 ## Next
 
-- Review and merge `one-pie-e2e`.
+- Review and merge `sounds`.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app colors (the look, palette and app icons come from the active theme now).
-- Sounds (the freedesktop sound theme, `sound` capability) with tick-tock-themes.
 
 ## Open points
 
@@ -255,6 +260,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 24. **Reporting the packaging bug upstream (open point 20).** Decided (2026-12-01): the maintainer files it. As drafted: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
 25. **More notifications than fit.** Decided (2026-12-01): recall scrolls its older rows and keeps Clear all and Do not disturb on screen; the beads showing are capped and the oldest folds away early. Built on branch `overflow` (wheel scrolling).
 26. **Showing that recall has more.** Decided (2026-12-01): one continuous list, the row where it goes on cut off and faded, each input's own scroll gesture, and an "N more" count beside Clear all. Built on branch `recall-list`. Still placeholders: how much of the cut row shows (half a row), its fade (45 % opacity), and the count's look; they go to tick-tock-themes.
+28. **Two sounds for one notification.** Apps that use KNotification play their own event sound (through the desktop's sound theme, Ember's `org.ticktock.ember` in a Tick-Tock session), and the shell now plays the theme's `notificationArrive` as well, so such a notification can sound twice. Apps can also ask for no sound (the `suppress-sound` hint) or a sound of their own (`sound-file`, `sound-name`). Recommended default: play the theme's arrival sound only when the notification names no sound of its own and does not ask for silence, and advertise the `sound` capability so apps leave the sound to the shell. Needs a decision (rule 1.18 does not say whose sound wins).
 
 ## Interface needs
 

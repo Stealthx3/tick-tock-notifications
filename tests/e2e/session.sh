@@ -109,6 +109,8 @@ lifecycle)
     checkmatch arrives-as-a-pill "$id:Tester:showing" "$(prop State)"
     check mapped "boolean true" "$(prop Mapped)"
     check waiting-before "int32 0" "$(prop Waiting)"
+    # The theme's arrival sound (rule 1.18; audible only with an audio device).
+    checkmatch arrival-sound "notificationArrive *" "$(prop LastSound)"
     # Decision 19: on The Timepiece's screen (a Timepiece with Screen).
     if [ -n "$TT_TIMEPIECE" ] && [ -n "$(tprop Screen)" ]; then
         check on-the-timepieces-screen "$(tprop Screen)" "$(prop Screen)"
