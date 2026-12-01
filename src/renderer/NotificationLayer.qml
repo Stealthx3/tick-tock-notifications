@@ -12,6 +12,7 @@
 // loaded at run time) with the engine's placeholder look.
 
 import QtQuick
+import org.ticktock.input
 import org.ticktock.pieengine
 import org.ticktock.themes
 
@@ -149,19 +150,37 @@ Item {
         z: -1
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: root.center.recallOpen = false
-        // The wheel, and a touchpad's two-finger scroll (in pixels), scroll
-        // the list: toward its far end is older, whichever way it grows.
-        onWheel: (wheel) => root.scrollRecallByWheel(wheel)
     }
 
     /// Recall's scroll gestures, one per input (open point 26, decided
-    /// 2026-12-01). The input matrix has no list-scroll rows yet, so these
-    /// are Qt's own: the wheel and two-finger scroll, a touch or pen drag,
-    /// and the keys. "Older" is toward the list's far end.
-    readonly property real olderSign: center.pillGrowth < 0 ? 1 : -1
-    function scrollRecallByWheel(wheel) {
-        const px = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y / 120 * center.rowStep
-        center.scrollRecallBy(olderSign * px)
+    /// 2026-12-01), from tick-tock-input's matrix (format 7, `when: list`,
+    /// `scroll-list`): the wheel, a touchpad's two-finger scroll, the keys
+    /// and a controller come through `recallInput`; drags through the
+    /// DragHandler below (the matrix's drag rows describe it). "Older" is
+    /// toward the list's far end: up the screen on the bottom edge.
+    readonly property bool olderUp: center.pillGrowth < 0
+    readonly property real olderSign: olderUp ? 1 : -1
+    function scrollRecallBy(amount, unit) {
+        switch (unit) {
+        case "rows": center.scrollRecall(Math.round(amount)); break
+        case "pixels": center.scrollRecallBy(amount); break
+        case "pages": center.scrollRecall(Math.round(amount) * Math.max(1, center.recallFit - 1)); break
+        case "ends":
+            if (amount < 0)
+                center.recallOffset = 0
+            else
+                center.scrollRecall(1000000)
+            break
+        }
+    }
+    // Recall takes the keys while it is open; they go back to the layer when
+    // it closes (Esc and keys with no list row reach the layer either way).
+    readonly property bool recallShown: center.recallOpen
+    onRecallShownChanged: {
+        if (recallShown)
+            recallInput.forceActiveFocus()
+        else if (recallInput.activeFocus)
+            root.forceActiveFocus()
     }
 
     // The rows show inside the band and are cut off at its edges (the cut
@@ -202,9 +221,16 @@ Item {
             onActiveChanged: if (active) from = root.center.recallOffset
             onTranslationChanged: if (active) root.center.recallOffset = from + root.olderSign * translation.y
         }
-        WheelHandler {
-            target: null
-            onWheel: (wheel) => root.scrollRecallByWheel(wheel)
+        // Over the list (takes no presses, touches or hover: the rows and
+        // the drag get them). Not while a pie is open: the pie has the keys.
+        PieInputArea {
+            id: recallInput
+            objectName: "recallInput"
+            anchors.fill: parent
+            z: 10
+            overList: root.center.recallOpen && !pie.open && root.replyingTo === 0
+            listOlderUp: root.olderUp
+            onListScrollRequested: (amount, unit) => root.scrollRecallBy(amount, unit)
         }
     }
 
@@ -288,25 +314,6 @@ Item {
             pie.pointerPressed(mouse.x, mouse.y)
         }
         onReleased: (mouse) => { if (mouse.button === Qt.LeftButton && pie.open) pie.pointerReleased(mouse.x, mouse.y) }
-    }
-
-    Keys.onPressed: (event) => {
-        if (!center.recallOpen || pie.open || replyingTo > 0)
-            return
-        const page = Math.max(1, center.recallFit - 1)
-        // Up and Page Up go toward the top of the screen, whichever end of
-        // the list that is.
-        const up = olderSign > 0 ? 1 : -1
-        switch (event.key) {
-        case Qt.Key_Up: center.scrollRecall(up); break
-        case Qt.Key_Down: center.scrollRecall(-up); break
-        case Qt.Key_PageUp: center.scrollRecall(up * page); break
-        case Qt.Key_PageDown: center.scrollRecall(-up * page); break
-        case Qt.Key_Home: center.recallOffset = 0; break
-        case Qt.Key_End: center.scrollRecall(center.recall.count + center.recallOlder + 1000); break
-        default: return
-        }
-        event.accepted = true
     }
 
     Keys.onEscapePressed: {

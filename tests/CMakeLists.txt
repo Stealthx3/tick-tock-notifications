@@ -30,22 +30,32 @@ endif()
 
 # Milestone M4's exit check, end to end, in a nested kwin_wayland. It needs
 # the host, kwin_wayland, tick-tock-pie-engine's QML module and
-# tick-tock-themes' (in the same build, the tick-tock-shell integration build,
-# or at TICKTOCK_PIEENGINE_QML_DIR and TICKTOCK_THEMES_QML_DIR). With The Timepiece (in the same build, or at
-# TICKTOCK_TIMEPIECE_EXECUTABLE) recall is opened by clicking its recall button.
+# tick-tock-themes' and tick-tock-input's with its matrix data (in the same
+# build, the tick-tock-shell integration build, or at
+# TICKTOCK_PIEENGINE_QML_DIR, TICKTOCK_THEMES_QML_DIR, TICKTOCK_INPUT_QML_DIR
+# and TICKTOCK_INPUT_MATRIX). With The Timepiece (in the same build, or at
+# TICKTOCK_TIMEPIECE_EXECUTABLE) recall is opened by clicking its recall
+# button; The Timepiece also needs tick-tock-controls' modules
+# (TICKTOCK_CONTROLS_QML_DIR).
 set(TICKTOCK_PIEENGINE_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.pieengine QML module, for the end-to-end tests")
 set(TICKTOCK_THEMES_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.themes QML module, for the end-to-end tests")
+set(TICKTOCK_INPUT_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.input QML module, for the end-to-end tests")
+set(TICKTOCK_INPUT_MATRIX "" CACHE FILEPATH "tick-tock-input's data/desktop-release1.json, for the end-to-end tests")
+if(NOT TICKTOCK_INPUT_MATRIX AND ticktockinput_SOURCE_DIR)
+    set(TICKTOCK_INPUT_MATRIX "${ticktockinput_SOURCE_DIR}/data/desktop-release1.json")
+endif()
+set(TICKTOCK_CONTROLS_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.controls QML modules, for The Timepiece in the end-to-end tests")
 set(TICKTOCK_TIMEPIECE_EXECUTABLE "" CACHE FILEPATH "tick-tock-timepiece, for the end-to-end tests (optional)")
 set(_qml_path "${CMAKE_BINARY_DIR}/bin")
-if(TICKTOCK_PIEENGINE_QML_DIR)
-    set(_qml_path "${_qml_path}:${TICKTOCK_PIEENGINE_QML_DIR}")
-endif()
-if(TICKTOCK_THEMES_QML_DIR)
-    set(_qml_path "${_qml_path}:${TICKTOCK_THEMES_QML_DIR}")
-endif()
+foreach(_dir TICKTOCK_PIEENGINE_QML_DIR TICKTOCK_THEMES_QML_DIR TICKTOCK_INPUT_QML_DIR TICKTOCK_CONTROLS_QML_DIR)
+    if(${_dir})
+        set(_qml_path "${_qml_path}:${${_dir}}")
+    endif()
+endforeach()
 set(_have_engine_qml OFF)
 if((TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR)
-   AND (TARGET TickTockThemesQml OR TICKTOCK_THEMES_QML_DIR))
+   AND (TARGET TickTockThemesQml OR TICKTOCK_THEMES_QML_DIR)
+   AND (TARGET TickTockInputQml OR TICKTOCK_INPUT_QML_DIR) AND TICKTOCK_INPUT_MATRIX)
     set(_have_engine_qml ON)
 endif()
 set(_timepiece "${TICKTOCK_TIMEPIECE_EXECUTABLE}")
@@ -85,8 +95,9 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
                 $<TARGET_FILE:tick-tock-notifications> "${_qml_path}"
                 $<TARGET_FILE:notifications-fake-input> $<TARGET_FILE:notifications-job-client>
                 "${CMAKE_CURRENT_SOURCE_DIR}/e2e" "${_timepiece}")
-        set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180)
+        set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
+            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX}")
     endforeach()
 else()
-    message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland and the org.ticktock.pieengine and org.ticktock.themes QML modules; skipped")
+    message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland, the org.ticktock.pieengine, org.ticktock.themes and org.ticktock.input QML modules and tick-tock-input's matrix; skipped")
 endif()

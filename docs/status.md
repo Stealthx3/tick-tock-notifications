@@ -35,7 +35,17 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Following The Timepiece's screen (in review)
+## Recall's scroll gestures from the input matrix (in review)
+
+Branch `recall-input`. Recall's scroll gestures now come from tick-tock-input's matrix, format 7 (tick-tock-input#19, agreed with the input thread): `when: list` and the `scroll-list` intent.
+
+- A `PieInputArea` (`overList`, `listOlderUp` when recall grows up) lies over recall's band. It takes no presses, touches or hover, so rows and the drag still get them. Its `listScrollRequested(amount, unit)` drives the center: `rows` → `scrollRecall`, `pixels` → `scrollRecallBy`, `pages` → rows times a page, `ends` → the newest or the oldest. Positive is toward older.
+- The wheel, a touchpad's two-finger scroll, Up, Down, Page Up, Page Down, Home and End (and a controller, from the release 2 draft) come through it; this project's own wheel and key handling is gone. Drags stay in recall's DragHandler, which the matrix's drag rows describe. Keys the matrix has no list row for (Esc) still reach the layer, so Esc closes recall. Recall takes the keyboard focus while open and gives it back when it closes.
+- New dependency: tick-tock-input's QML module (`org.ticktock.input`) and its matrix (`TICKTOCK_INPUT_MATRIX`, or installed). The e2e tests take `TICKTOCK_INPUT_QML_DIR` and `TICKTOCK_INPUT_MATRIX`, and `TICKTOCK_CONTROLS_QML_DIR` for The Timepiece, whose main now needs tick-tock-controls.
+
+Tests: the e2e case `overflow` (Home, a wheel notch, Up a row, a drag, Esc closes) through the matrix. With The Timepiece at main, `lifecycle` now checks the surface is on The Timepiece's screen (`Virtual-0`). Lab `arch-plasma`, every dependency at main: 19 of 19.
+
+## Following The Timepiece's screen (merged)
 
 Branch `follow-screen`, the maintainer's decision 19 of 2026-12-01 (open point 23): notifications follow The Timepiece's screen. The Timepiece reports the output it is on as `Screen` (`s`, `QScreen::name()`, empty while unknown) and `ScreenChanged(s)`, from tick-tock-timepiece#49; the host already reads its properties every 500 ms, so it follows a change within that.
 
@@ -203,8 +213,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `follow-screen`.
-- Recall's scroll gestures through tick-tock-input's matrix format 7 (`scroll-list`, `when: list`, with a `listOlderUp` flag from the host), once that is on tick-tock-input main (tick-tock-input#19).
+- Review and merge `recall-input`.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app colors (the look, palette and app icons come from the active theme now).
@@ -249,6 +258,5 @@ Questions the design documents do not answer; each has a marked placeholder in c
 - **tick-tock-shell (session):** Plasma's notification plasmoid must not run in a Tick-Tock session, so that `tick-tock-notifications` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer`, and the session starts `tick-tock-notifications`: in tick-tock-shell#7.
 - **tick-tock-shell (images):** `libnotify` (Arch) and `libnotify-bin` (Ubuntu) in `ci/install-deps.sh` (being added by the integration session), so the e2e tests use `notify-send` itself. The integration build should pass `TICKTOCK_PIEENGINE_QML_DIR` and `TICKTOCK_THEMES_QML_DIR`, or build the engine and tick-tock-themes first, so the e2e tests run there. With the Timepiece in the same build, they click its real recall button.
 - **tick-tock-shell (standing rules):** the host now also needs layer-shell-qt and wayland-client. Qt's private Gui headers are optional, for the e2e tests only. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
-- **tick-tock-input (matrix):** no rows bind scrolling a list. Recall uses Qt's own gestures (wheel, two-finger scroll, drag, the arrow, Page, Home and End keys). Recommended: a `scroll-list` intent for each input's scroll gesture, including a controller's stick or D-pad, so recall follows the matrix like the pies do.
 - **tick-tock-input:** a way for components other than the summoned pie to route an open pie's input through `PieInputArea` (as The Timepiece asked).
 - **tick-tock-themes:** the bead and pill look, the amber, app icons and colors; the countdown is a duration, not an animation (shell settings list).

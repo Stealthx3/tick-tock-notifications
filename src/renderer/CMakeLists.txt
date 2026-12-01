@@ -3,7 +3,7 @@
 
 # Renderer layer: QML module org.ticktock.notifications. Depends on Qt and the core, never on Plasma.
 ecm_add_qml_module(TickTockNotificationsQml URI "org.ticktock.notifications" VERSION 0.1 GENERATE_PLUGIN_SOURCE
-    DEPENDENCIES "QtQuick" "org.ticktock.themes")
+    DEPENDENCIES "QtQuick" "org.ticktock.themes" "org.ticktock.input")
 target_sources(TickTockNotificationsQml PRIVATE
     moduleinfo.cpp moduleinfo.h
     keyedlistmodel.cpp keyedlistmodel.h
