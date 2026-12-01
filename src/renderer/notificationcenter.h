@@ -52,6 +52,8 @@ class NotificationCenter : public QObject
     Q_PROPERTY(QPointF dockPoint READ dockPoint NOTIFY anchorChanged)
     /// -1: pills open to the left of their beads; +1: to the right.
     Q_PROPERTY(int pillSide READ pillSide NOTIFY anchorChanged)
+    /// +1: an expanding pill grows down; -1: up (away from the edge).
+    Q_PROPERTY(int pillGrowth READ pillGrowth NOTIFY anchorChanged)
     /// The first angle of a fan opening off The Timepiece's edge (the history pie).
     Q_PROPERTY(qreal fanStart READ fanStart NOTIFY anchorChanged)
 
@@ -101,6 +103,7 @@ public:
     void setRecallRect(const QRectF &r);
     QPointF dockPoint() const;
     int pillSide() const;
+    int pillGrowth() const;
     qreal fanStart() const;
     /// Uses the fallback anchor (bottom center) for a screen of this size.
     Q_INVOKABLE void useFallbackAnchor(qreal screenWidth, qreal screenHeight);

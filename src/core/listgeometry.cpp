@@ -39,6 +39,7 @@ ListGeometry listGeometry(const Anchor &a, const ListMetrics &m)
         break;
     }
     }
+    g.growY = g.step.y < 0 ? -1 : 1;
     return g;
 }
 
@@ -55,6 +56,18 @@ Rect pillRect(const ListGeometry &g, int index, const ListMetrics &m)
         return {c.x - m.bead / 2 - m.pillLength, y, m.pillLength, m.pillThickness};
     }
     return {c.x + m.bead / 2, y, m.pillLength, m.pillThickness};
+}
+
+Rect expandedPillRect(const ListGeometry &g, int index, double height, const ListMetrics &m)
+{
+    Rect r = pillRect(g, index, m);
+    if (height > r.h) {
+        if (g.growY < 0) {
+            r.y -= height - r.h;
+        }
+        r.h = height;
+    }
+    return r;
 }
 
 Anchor fallbackAnchor(double w, double h)

@@ -11,6 +11,10 @@
 // - On a side edge: The Timepiece stands upright; the beads line up along
 //   that edge right beside it, the newest level with the recall button, and
 //   the list grows away from the clock. The pills open into the screen.
+// - An expanding pill grows the way the list grows: away from the screen
+//   edge (up on the bottom edge, down on the top edge) and, on a side edge,
+//   away from the corner The Timepiece is aligned to (its clock sits at the
+//   corner end, so the list grows away from it). It is never cut off.
 //
 // GUESS: arrivals use the recall list's column (no document says where a
 // notification arrives; the lifecycle strip, p. 132, shows it docking with a
@@ -63,6 +67,10 @@ struct ListGeometry {
     /// left. Always across the column on the top and bottom edges, into the
     /// screen on a side edge.
     Point pillSide;
+    /// Which way an expanding pill grows from its first line: +1 down, -1
+    /// up. Away from the edge, the same way the list grows (maintainer's
+    /// decision, 2026-11-30).
+    double growY = 1;
     Point dock; ///< the recall button's center: where a bead docks
 };
 
@@ -72,6 +80,9 @@ ListGeometry listGeometry(const Anchor &anchor, const ListMetrics &m = {});
 Point beadCenter(const ListGeometry &g, int index);
 /// The collapsed pill beside the bead in slot `index`.
 Rect pillRect(const ListGeometry &g, int index, const ListMetrics &m = {});
+/// The pill in slot `index` expanded to `height`: its bead's row stays put
+/// and the rest grows by `growY`, away from the edge.
+Rect expandedPillRect(const ListGeometry &g, int index, double height, const ListMetrics &m = {});
 
 /// The fallback when The Timepiece does not report itself: bottom center of
 /// `screen`, with The Timepiece's placeholder sizes (clock 44, buttons 32,

@@ -171,6 +171,30 @@ private Q_SLOTS:
         QCOMPARE(action.last().at(1).toString(), u"default"_s);
     }
 
+    void pillsGrowAwayFromTheEdge()
+    {
+        // The renderer's pillGrowth follows the core (listgeometry_test has
+        // every placement): up on the bottom edge, down on the top edge, and
+        // on a side edge away from the corner the clock sits in.
+        NotificationCenter c;
+        c.useFallbackAnchor(1280, 800); // bottom center
+        QCOMPARE(c.pillGrowth(), -1);
+        c.setEdge(u"top"_s);
+        c.setClockRect({618, 6, 44, 44});
+        c.setRecallRect({586, 12, 32, 32});
+        c.setFootprint({586, 6, 76, 44});
+        QCOMPARE(c.pillGrowth(), 1);
+        c.setEdge(u"right"_s);
+        c.setClockRect({1230, 750, 44, 44});
+        c.setRecallRect({1236, 718, 32, 32});
+        c.setFootprint({1230, 718, 44, 76});
+        QCOMPARE(c.pillGrowth(), -1); // the bottom corner
+        c.setClockRect({1230, 6, 44, 44});
+        c.setRecallRect({1236, 50, 32, 32});
+        c.setFootprint({1230, 6, 44, 76});
+        QCOMPARE(c.pillGrowth(), 1); // the top corner
+    }
+
     void menusFromTheCenter()
     {
         NotificationCenter c;

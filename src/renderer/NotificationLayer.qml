@@ -72,7 +72,8 @@ Item {
     }
 
     /// Rule 6.5: a fan on the top edge of the notification's pill, its hub
-    /// naming the sender; the arc waits while it is open.
+    /// naming the sender; the arc waits while it is open. Where pills grow
+    /// down (the top edge), on the bottom edge, facing down.
     function openNotificationPie(id, item, held) {
         if (pie.open)
             pie.dismiss()
@@ -80,7 +81,7 @@ Item {
         pieFor = id
         openPie = "notification"
         center.hold(id, true)
-        if (!summonFan(center.notificationMenu(id), at.x, at.y, 270, held)) {
+        if (!summonFan(center.notificationMenu(id), at.x, at.y, center.pillGrowth > 0 ? 90 : 270, held)) {
             console.warn("notifications: the notification pie was refused:", pie.lastError)
             closePieState()
             return false
