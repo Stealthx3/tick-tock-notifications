@@ -3,6 +3,8 @@
 
 #include "listgeometry.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace ticktock::notifications
@@ -46,6 +48,21 @@ ListGeometry listGeometry(const Anchor &a, const ListMetrics &m)
 Point beadCenter(const ListGeometry &g, int index)
 {
     return {g.first.x + g.step.x * index, g.first.y + g.step.y * index};
+}
+
+int rowsThatFit(const ListGeometry &g, double screenHeight, double beyond)
+{
+    const double row = std::abs(g.step.y);
+    if (row <= 0 || screenHeight <= 0) {
+        return 1;
+    }
+    // Room from the newest bead's center to the far edge, less what must show
+    // past the last row.
+    const double room = (g.step.y < 0 ? g.first.y : screenHeight - g.first.y) - beyond;
+    if (room < 0) {
+        return 1;
+    }
+    return std::max(1, int(std::floor(room / row)) + 1);
 }
 
 Rect pillRect(const ListGeometry &g, int index, const ListMetrics &m)

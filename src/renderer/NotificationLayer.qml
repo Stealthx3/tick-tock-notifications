@@ -41,6 +41,9 @@ Item {
     /// A choice made in one of its pies (for the host's log and tests).
     signal activated(string pieName, var path, string actionType, var args)
 
+    // The rows that fit: beads are capped and recall scrolls (2026-12-01).
+    Binding { target: root.center; property: "screenSize"; value: Qt.size(root.width, root.height) }
+
     onReplyingToChanged: regionChanged()
     onFullInputChanged: regionChanged()
 
@@ -144,6 +147,12 @@ Item {
         z: -1
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: root.center.recallOpen = false
+        // The wheel scrolls the older rows in: toward the far end of the
+        // list is older, whichever way the list grows.
+        onWheel: (wheel) => {
+            const notches = Math.round(wheel.angleDelta.y / 120) || Math.sign(wheel.angleDelta.y)
+            root.center.scrollRecall(root.center.pillGrowth < 0 ? notches : -notches)
+        }
     }
 
     Repeater {

@@ -305,6 +305,29 @@ stall)
         info "no Timepiece: nothing to stall"
     fi
     ;;
+overflow)
+    # More than fit: the beads are capped (the oldest fold early), recall
+    # scrolls and keeps Clear all and Do not disturb on screen.
+    i=1
+    while [ "$i" -le 24 ]; do send "App$i" "n$i" "b" >/dev/null; i=$((i + 1)); done
+    sleep 0.5
+    beads=$(prop Beads | tr '|' '\n' | grep -v ':docking:' | grep -c .)
+    info "beads showing: $beads"
+    checkmatch beads-capped "yes" "$([ "$beads" -ge 1 ] && [ "$beads" -lt 24 ] && echo yes || echo "no ($beads)")"
+    top=$(prop Beads | tr '|' '\n' | grep -v ':docking:' | cut -d: -f3 | cut -d, -f2 | sort -n | head -1)
+    checkmatch beads-on-screen "yes" "$([ "${top:-0}" -ge 0 ] && echo yes || echo "no ($top)")"
+    call ToggleRecall >/dev/null; sleep 0.5
+    older=$(prop RecallOlder | sed 's/int32 //')
+    info "recall rows: $(prop RecallList | tr '|' '\n' | grep -c .), older: $older"
+    checkmatch recall-has-more "yes" "$([ "$older" -gt 0 ] && echo yes || echo "no ($older)")"
+    cy=$(call ItemRect string:recall-clearAll | cut -d, -f2)
+    checkmatch controls-on-screen "yes" "$([ -n "$cy" ] && [ "$cy" -ge 0 ] && echo yes || echo "no ($cy)")"
+    call ScrollRecall int32:100 >/dev/null; sleep 0.3
+    check scrolled-to-the-oldest "int32 0" "$(prop RecallOlder)"
+    checkmatch oldest-in-view "*r1:1:*" "$(prop RecallList)"
+    cy=$(call ItemRect string:recall-clearAll | cut -d, -f2)
+    checkmatch controls-still-on-screen "yes" "$([ -n "$cy" ] && [ "$cy" -ge 0 ] && echo yes || echo "no ($cy)")"
+    ;;
 dnd)
     dbus-monitor --session "type=signal,interface=org.ticktock.Notifications,member=DoNotDisturbChanged" >"$h/dnd.log" 2>&1 &
     sleep 0.3

@@ -84,6 +84,13 @@ Rect pillRect(const ListGeometry &g, int index, const ListMetrics &m = {});
 /// and the rest grows by `growY`, away from the edge.
 Rect expandedPillRect(const ListGeometry &g, int index, double height, const ListMetrics &m = {});
 
+/// How many rows of the column fit on a screen `screenHeight` tall, counting
+/// from the newest (slot 0): a row fits when its bead's center plus `beyond`
+/// (toward the older end) is still on screen. At least 1. For the beads,
+/// `beyond` is half a row; for recall, it also holds Clear all and Do not
+/// disturb past the oldest row (maintainer's decision, 2026-12-01).
+int rowsThatFit(const ListGeometry &g, double screenHeight, double beyond);
+
 /// The fallback when The Timepiece does not report itself: bottom center of
 /// `screen`, with The Timepiece's placeholder sizes (clock 44, buttons 32,
 /// edge margin 6) and the recall button just left of the clock.
