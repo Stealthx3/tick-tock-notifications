@@ -35,7 +35,15 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Reading The Timepiece without blocking (in review)
+## Do not disturb signal (in review)
+
+Branch `dnd-signal`. The D-Bus interface `org.ticktock.Notifications` now sends `DoNotDisturbChanged(bool on)` whenever Do not disturb turns on or off, whatever turned it (the recall list's button, `SetDoNotDisturb`, or the settings file). It is sent once per real change, never for a write of the same value. The Table can listen for it instead of polling the `DoNotDisturb` property every 5 s.
+
+Test: the new e2e case `dnd` turns it on twice and off once, and checks that exactly two signals arrive (true, then false).
+
+Also: the plasma-workspace merge request text for open point 24 is now in the repository, at `docs/upstream/plasma-workspace-mr.md`.
+
+## Reading The Timepiece without blocking (merged)
 
 Branch `timepiece-async`. Two robustness fixes in how the host follows The Timepiece:
 
@@ -109,7 +117,7 @@ What this project adds:
   - **Surface:** a full-screen, top-layer layer-shell surface with no exclusive zone. Its input region is the beads and pills; while a pie or recall is open it is the whole screen, minus The Timepiece, so the recall button still closes recall. With nothing to show it is unmapped.
   - **Settings:** `tick-tock-notificationsrc` (KConfig), reread when it changes. `[General] HideDelay` (seconds, or `until-dismissed`) and `DoNotDisturb`; `[Applications][<app>] HideDelay` and `Mute`.
   - **Where The Timepiece is:** read from `org.ticktock.Timepiece` (`Placement`, `Footprint`, `ClockRect`, and `RecallRect` from tick-tock-timepiece#4).
-  - **D-Bus:** `org.ticktock.Notifications` at `/Notifications`. `Waiting` and its `WaitingChanged` signal give the recall button's count; `ToggleRecall()` and `OpenHistory()` are its click and right-click. It also reports the state for tests.
+  - **D-Bus:** `org.ticktock.Notifications` at `/Notifications`. `Waiting` and its `WaitingChanged` signal give the recall button's count; `ToggleRecall()` and `OpenHistory()` are its click and right-click. `DoNotDisturb`, with its `DoNotDisturbChanged` signal and `SetDoNotDisturb()`, is the Do not disturb switch. It also reports the state for tests.
 - **The recall button:** [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4) makes it show the count with an amber ring, call `ToggleRecall` and `OpenHistory`, and report `RecallRect` and `RecallCount`.
 - **Tests:**
   - core: `lifecycle`, `listgeometry`, `menus`;
@@ -182,7 +190,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 21. **App timeouts.** No document covers an app's own `expire_timeout`. Read as Plasma does: the arc runs no longer than the app's timeout, then the notification expires (the app is told, its actions dim) and waits in recall. The timeout runs on the wall clock, not paused by hovering, recall or snoozing. GUESS.
 22. **Where the notification pie's fan sits when the pill grows down.** Rule 6.5 puts the fan on the pill's top edge. Where pills grow down (the top edge, and the top corners of the side edges), it now sits on the pill's bottom edge, facing down, so it is not cut off and does not cover the edge. This follows the maintainer's decision on expanding away from the edge. Confirmed by the integration session (2026-11-30) as part of that decision; open only for the artbook to reword rule 6.5.
 23. **More than one screen.** The surface covers the primary screen only. The Timepiece reports its place in its own screen's coordinates and does not say which screen that is. So if it were on another screen, the beads would line up against the right shape on the wrong screen. Recommended default: notifications follow The Timepiece's screen. That needs The Timepiece to report its screen (for example a `Screen` property with the output's name) and this host to put its surface on that output. Needs a decision: the plan names multi-monitor handling as a release 1 risk (case study p. 19), and no rule says where notifications go with two screens.
-24. **Reporting the packaging bug upstream (open point 20).** Filing a KDE merge request is outward-facing, so it waits for the maintainer's go-ahead. Recommended: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it.
+24. **Reporting the packaging bug upstream (open point 20).** Filing a KDE merge request is outward-facing, so it waits for the maintainer's go-ahead. Recommended: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
 25. **More notifications than fit.** Nothing limits the column. Rows are 48 px apart (the placeholder sizes), so on an 800 px screen with The Timepiece at the bottom, about 15 rows fit. Past that, recall's older rows, and showing beads from many apps, run off the far edge. Clear all and Do not disturb sit past the oldest row, so they go off-screen first. Recommended default: recall shows as many rows as fit, keeps Clear all and Do not disturb on screen, and scrolls the older rows (wheel, drag, or aiming past the end). Showing beads are capped at the rows that fit, and the oldest one folds early to make room. Needs a decision: no plate shows a long list (pp. 136 and 137 show a few rows).
 
 ## Interface needs
