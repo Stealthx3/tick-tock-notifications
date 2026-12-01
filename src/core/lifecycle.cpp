@@ -4,6 +4,7 @@
 #include "lifecycle.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace ticktock::notifications
 {
@@ -47,15 +48,68 @@ const char *phaseName(Phase phase)
     return "showing";
 }
 
+Ms clampHideDelay(Ms delay)
+{
+    if (delay < 0) {
+        return untilDismissed;
+    }
+    return std::clamp(delay, minHideDelay, maxHideDelay);
+}
+
+std::optional<Ms> parseHideDelay(std::string_view text)
+{
+    std::string s;
+    for (const char c : text) {
+        if (!std::isspace(static_cast<unsigned char>(c))) {
+            s += char(std::tolower(static_cast<unsigned char>(c)));
+        }
+    }
+    if (s == "until-dismissed" || s == "never") {
+        return untilDismissed;
+    }
+    if (!s.empty() && s.back() == 's') {
+        s.pop_back();
+    }
+    if (s.empty()) {
+        return std::nullopt;
+    }
+    // Digits with at most one point; no signs, exponents or locales.
+    double whole = 0, scale = 0;
+    for (const char c : s) {
+        if (c == '.') {
+            if (scale > 0) {
+                return std::nullopt;
+            }
+            scale = 1;
+        } else if (c >= '0' && c <= '9') {
+            if (scale > 0) {
+                scale /= 10;
+                whole += (c - '0') * scale;
+            } else {
+                whole = whole * 10 + (c - '0');
+            }
+        } else {
+            return std::nullopt;
+        }
+        if (whole > 1e9) {
+            return std::nullopt;
+        }
+    }
+    if (s == ".") {
+        return std::nullopt;
+    }
+    return clampHideDelay(Ms(whole * 1000 + 0.5));
+}
+
 void Lifecycle::setHideDelay(Ms delay)
 {
-    m_hideDelay = delay < 0 ? untilDismissed : delay;
+    m_hideDelay = clampHideDelay(delay);
 }
 
 void Lifecycle::setAppHideDelay(const std::string &app, std::optional<Ms> delay)
 {
     if (delay) {
-        m_appDelay[app] = *delay < 0 ? untilDismissed : *delay;
+        m_appDelay[app] = clampHideDelay(*delay);
     } else {
         m_appDelay.erase(app);
     }

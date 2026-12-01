@@ -24,6 +24,8 @@
 
 #include "notificationsource.h"
 
+#include <lifecycle.h>
+
 #include <QClipboard>
 #include <QCommandLineParser>
 #include <QDBusConnection>
@@ -41,6 +43,9 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QTimer>
+
+#include <optional>
+#include <string_view>
 
 #include <KConfigGroup>
 #include <KConfigWatcher>
@@ -70,19 +75,16 @@ QRectF parseRect(const QString &s)
     }
     return {p[0].toDouble(), p[1].toDouble(), p[2].toDouble(), p[3].toDouble()};
 }
-// "5", "5s", "until-dismissed": seconds, or -1 for Until dismissed.
-int delayMs(const QString &v, int fallback)
+// "5", "5s", "until-dismissed": the core reads it and keeps it within 3 s to
+// 1 min (shell settings list); unreadable gives std::nullopt.
+std::optional<qint64> readDelay(const KConfigGroup &group)
 {
-    const QString s = v.trimmed().toLower();
-    if (s.isEmpty()) {
-        return fallback;
+    const QByteArray text = group.readEntry("HideDelay", QString()).toUtf8();
+    const auto ms = ticktock::notifications::parseHideDelay(std::string_view(text.constData(), size_t(text.size())));
+    if (!ms && !text.trimmed().isEmpty()) {
+        qCWarning(lcHost) << "settings: unreadable HideDelay" << text << "in" << group.name() << "; ignored";
     }
-    if (s == u"until-dismissed"_s || s == u"never"_s) {
-        return -1;
-    }
-    bool ok = false;
-    const double sec = QString(s).remove(u's').toDouble(&ok);
-    return ok && sec > 0 ? int(sec * 1000) : fallback;
+    return ms;
 }
 } // namespace
 
@@ -249,15 +251,17 @@ public Q_SLOTS:
         m_config->reparseConfiguration();
         const KConfigGroup general = m_config->group(u"General"_s);
         // GUESS 5 s by default (shell settings list).
-        m_center->setProperty("hideDelay", delayMs(general.readEntry("HideDelay", QString()), 5000));
+        m_center->setProperty("hideDelay", int(readDelay(general).value_or(ticktock::notifications::defaultHideDelay)));
         m_center->setProperty("doNotDisturb", general.readEntry("DoNotDisturb", false));
         QVariantMap appDelays;
         QStringList muted;
         const KConfigGroup apps = m_config->group(u"Applications"_s);
         for (const QString &app : apps.groupList()) {
             const KConfigGroup g = apps.group(app);
-            if (g.hasKey("HideDelay")) {
-                appDelays[app] = delayMs(g.readEntry("HideDelay", QString()), 5000);
+            // An unreadable override is no override: the app keeps the
+            // general delay.
+            if (const auto ms = readDelay(g)) {
+                appDelays[app] = int(*ms);
             }
             if (g.readEntry("Mute", false)) {
                 muted << app;
