@@ -148,6 +148,10 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
         // default, which here is the hide delay).
         {u"expireTimeout"_s, n.timeout() > 0 ? n.timeout() : 0},
         {u"resident"_s, n.resident()},
+        // The app asks for no sound (spec hint suppress-sound): the theme's
+        // arrival sound stays silent too. Apps otherwise defer to the theme's
+        // sound: the server advertises "sound" (open point 28, decided).
+        {u"silent"_s, n.hints().value(u"suppress-sound"_s).toBool()},
         {u"launchable"_s, launchable(n.desktopEntry(), n.urls())},
         {u"actions"_s, actions},
         {u"hasDefault"_s, n.hasDefaultAction()},
