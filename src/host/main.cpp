@@ -141,6 +141,8 @@ class NotificationsHost : public QObject
     Q_PROPERTY(QString RecallList READ recallText)
     /// Recall's rows past the far end, still to scroll in (tests).
     Q_PROPERTY(int RecallOlder READ recallOlder)
+    /// Recall's scroll, in pixels toward the older end (tests).
+    Q_PROPERTY(double RecallOffset READ recallOffset)
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(bool PieOpen READ pieOpen)
     Q_PROPERTY(QString OpenPie READ openPie)
@@ -246,6 +248,7 @@ public:
     QString recallText() const { return rowsText("recall"); }
     double motionScale() const { return m_layer->property("motionScale").toDouble(); }
     int recallOlder() const { return m_center->property("recallOlder").toInt(); }
+    double recallOffset() const { return m_center->property("recallOffset").toDouble(); }
 
 public Q_SLOTS:
     /// The recall button's click (rule 6.6).
@@ -257,6 +260,11 @@ public Q_SLOTS:
     void ScrollRecall(int rows)
     {
         QMetaObject::invokeMethod(m_center, "scrollRecall", Q_ARG(int, rows));
+    }
+    /// Recall's scroll in whole rows (tests).
+    int RecallScrollRows() const
+    {
+        return m_center->property("recallScroll").toInt();
     }
     /// The recall button's right-click: the history pie (rule 6.7).
     bool OpenHistory()

@@ -357,6 +357,25 @@ overflow)
     checkmatch oldest-in-view "*r1:1:*" "$(prop RecallList)"
     cy=$(call ItemRect string:recall-clearAll | cut -d, -f2)
     checkmatch controls-still-on-screen "yes" "$([ -n "$cy" ] && [ "$cy" -ge 0 ] && echo yes || echo "no ($cy)")"
+    # One continuous list, scrolled by each input's own gesture (open point
+    # 26): keys (Home 102, Up 103), the wheel, a drag.
+    "$TT_FAKE" key 102 sleep 300
+    check home-back-to-the-newest "double 0" "$(prop RecallOffset)"
+    checkmatch more-count-shown "*,*,*,*" "$(call ItemRect string:recall-more)"
+    more=$(call ItemRect string:recall-more | cut -d, -f2)
+    row=$(prop RecallList | cut -d'|' -f2 | cut -d: -f3); info "a row at $row, the count at y $more"
+    "$TT_FAKE" move "$(xof "$row")" "$(yof "$row")" sleep 150 scroll -15 sleep 300
+    off=$(prop RecallOffset | sed 's/double //'); info "after one notch: $off"
+    checkmatch wheel-scrolls-older "yes" "$(awk -v o="$off" 'BEGIN { print (o > 0 ? "yes" : "no (" o ")") }')"
+    "$TT_FAKE" key 102 sleep 300
+    "$TT_FAKE" key 103 sleep 300
+    check up-key-scrolls-a-row "int32 1" "$(call RecallScrollRows)"
+    "$TT_FAKE" key 102 sleep 300
+    "$TT_FAKE" move "$(xof "$row")" "$(yof "$row")" sleep 150 down left sleep 100 \
+        move "$(xof "$row")" "$(( $(yof "$row") + 40 ))" sleep 50 move "$(xof "$row")" "$(( $(yof "$row") + 70 ))" sleep 100 up left sleep 300
+    off=$(prop RecallOffset | sed 's/double //'); info "after a 70 px drag: $off"
+    checkmatch drag-scrolls-continuously "yes" "$(awk -v o="$off" 'BEGIN { print (o > 20 && o < 120 ? "yes" : "no (" o ")") }')"
+    check still-open-after-drag "boolean true" "$(prop RecallOpen)"
     ;;
 dnd)
     dbus-monitor --session "type=signal,interface=org.ticktock.Notifications,member=DoNotDisturbChanged" >"$h/dnd.log" 2>&1 &

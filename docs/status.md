@@ -41,6 +41,17 @@ Branch `animation-speed`. The bead and pill motion follows the shell's speed, `t
 
 Tests: `lifecycle` `animationSpeeds` (`parseAnimationSpeed` in the core's `motion.h`), and the e2e case `speed` (`slower` from the file, then `off` when it changes, and the file left as written). Lab `arch-plasma`: 18 of 18.
 
+## Recall as one continuous list (merged)
+
+Branch `recall-list`, the maintainer's decision on open point 26 (2026-12-01): recall is one continuous list. Where it goes on past the visible area, the row there shows cut off and faded. Each input scrolls it with its own gesture, an "N more" count sits beside Clear all, and Clear all and Do not disturb stay on screen.
+
+- **Continuous scroll.** The center keeps a pixel offset (`recallOffset`), not a row index. Rows move with it and are cut off at the edges of the band where recall shows (`recallBand`); each row carries how much is cut (`cut`). Half a row (PLACEHOLDER) of the next one shows at the far edge while the list goes on. The offset stops when the oldest is the last whole row. Recall opens on the newest.
+- **Cut off and faded.** The rows sit in a clipping viewport over the band, and a cut row is drawn at 45 % opacity (PLACEHOLDER: tick-tock-themes owns the look).
+- **"N more"** (`recallOlder`: rows past the far end not wholly shown) sits between Clear all and Do not disturb while there are any. Clicking it pages on. The controls sit past the band's far edge (`recallControlsAt`) and stay on screen.
+- **Gestures.** The wheel moves one row per notch; a touchpad's two-finger scroll moves by its pixels; a touch, pen or mouse drag moves the list with the pointer (a tap still reaches the row); Up and Down move a row, Page Up and Page Down a page, Home goes to the newest and End to the oldest (Up is toward the top of the screen). Recall takes the keyboard on demand while open, so Esc closes it too.
+
+Tests: `center` `overflowCapsBeadsAndScrollsRecall` (seven rows, the seventh cut; pixel offsets; clamps), the e2e case `overflow` (Home, the "N more" count, a wheel notch, Up a row, a 70 px drag scrolls 70 px and keeps recall open). The fake-input driver gains `scroll`. Lab `arch-plasma`: 17 of 17.
+
 ## Settings in ticktockrc (merged)
 
 Branch `settings-kcfg`, the maintainer's decision 18 of 2026-12-01: KConfigXT-generated classes, all in one `~/.config/ticktockrc`, one group per component.
@@ -182,7 +193,8 @@ Also passed:
 
 ## Next
 
-- Review and merge `recall-list` and `animation-speed`.
+- Review and merge `animation-speed`.
+- Recall's scroll gestures through tick-tock-input's matrix format 7 (`scroll-list`, `when: list`, with a `listOlderUp` flag from the host), once that is on tick-tock-input main.
 - Notifications follow The Timepiece's screen (decision of 2026-12-01 on open point 23), on its `Screen` property (`s`, the output's name) and `ScreenChanged(s)`, agreed with the Timepiece thread; built once that is on tick-tock-timepiece main.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
@@ -218,7 +230,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 23. **More than one screen.** The surface covers the primary screen only. The Timepiece reports its place in its own screen's coordinates and does not say which screen that is. So if it were on another screen, the beads would line up against the right shape on the wrong screen. Recommended default: notifications follow The Timepiece's screen. That needs The Timepiece to report its screen (for example a `Screen` property with the output's name) and this host to put its surface on that output. Decided (2026-12-01): notifications follow The Timepiece's screen; The Timepiece adds a `Screen` property.
 24. **Reporting the packaging bug upstream (open point 20).** Decided (2026-12-01): the maintainer files it. As drafted: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
 25. **More notifications than fit.** Decided (2026-12-01): recall scrolls its older rows and keeps Clear all and Do not disturb on screen; the beads showing are capped and the oldest folds away early. Built on branch `overflow` (wheel scrolling).
-26. **Showing that recall has more.** Nothing on screen says that older rows are past the far end, and only the wheel scrolls them in. Recommended default: a small count ("12 more") beside Clear all while rows are hidden, and aiming or dragging past the last row scrolls too. Needs the artbook (no plate shows a long list, pp. 136 and 137). PLACEHOLDER until then: the wheel only, no cue.
+26. **Showing that recall has more.** Decided (2026-12-01): one continuous list, the row where it goes on cut off and faded, each input's own scroll gesture, and an "N more" count beside Clear all. Built on branch `recall-list`. Still placeholders: how much of the cut row shows (half a row), its fade (45 % opacity), and the count's look; they go to tick-tock-themes.
 
 ## Interface needs
 
@@ -228,5 +240,6 @@ Questions the design documents do not answer; each has a marked placeholder in c
 - **tick-tock-shell (session):** Plasma's notification plasmoid must not run in a Tick-Tock session, so that `tick-tock-notifications` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer`, and the session starts `tick-tock-notifications`: in tick-tock-shell#7.
 - **tick-tock-shell (images):** `libnotify` (Arch) and `libnotify-bin` (Ubuntu) in `ci/install-deps.sh` (being added by the integration session), so the e2e tests use `notify-send` itself. The integration build should pass `TICKTOCK_PIEENGINE_QML_DIR` and `TICKTOCK_THEMES_QML_DIR`, or build the engine and tick-tock-themes first, so the e2e tests run there. With the Timepiece in the same build, they click its real recall button.
 - **tick-tock-shell (standing rules):** the host now also needs layer-shell-qt and wayland-client. Qt's private Gui headers are optional, for the e2e tests only. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
+- **tick-tock-input (matrix):** no rows bind scrolling a list. Recall uses Qt's own gestures (wheel, two-finger scroll, drag, the arrow, Page, Home and End keys). Recommended: a `scroll-list` intent for each input's scroll gesture, including a controller's stick or D-pad, so recall follows the matrix like the pies do.
 - **tick-tock-input:** a way for components other than the summoned pie to route an open pie's input through `PieInputArea` (as The Timepiece asked).
 - **tick-tock-themes:** the bead and pill look, the amber, app icons and colors; the countdown is a duration, not an animation (shell settings list).

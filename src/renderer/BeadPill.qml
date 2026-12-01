@@ -51,6 +51,9 @@ Item {
     required property var expired
     required property var hasReply
     required property var image
+    /// In recall: how much of the row is cut off at the band's edge (0 to
+    /// 1). A cut-off row is faded: the list goes on (open point 26).
+    required property real cut
     property bool inRecall: false
 
     readonly property var center: host.center
@@ -71,9 +74,11 @@ Item {
     x: landing ? center.dockPoint.x : cx
     y: landing ? center.dockPoint.y : cy
     z: expanded ? 3 : 1
-    Behavior on x { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
-    Behavior on y { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
-    opacity: landing ? 0 : 1
+    // Recall rows follow the scroll directly.
+    Behavior on x { enabled: bp.ms > 0 && !bp.inRecall; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
+    Behavior on y { enabled: bp.ms > 0 && !bp.inRecall; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
+    // PLACEHOLDER fade for a cut-off row (tick-tock-themes owns the look).
+    opacity: landing ? 0 : (cut > 0.001 ? 0.45 : 1)
     Behavior on opacity { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms } }
 
     // The fold, then the dock (GUESS timings, notificationcenter.cpp).
