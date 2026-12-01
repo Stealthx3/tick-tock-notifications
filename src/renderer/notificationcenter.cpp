@@ -3,6 +3,9 @@
 
 #include "notificationcenter.h"
 
+#include <algorithm>
+#include <limits>
+
 #include <QColor>
 #include <QDateTime>
 #include <QLocale>
@@ -242,14 +245,73 @@ void NotificationCenter::setAnchor(const QString &edge, const QRectF &footprint,
     }
     m_anchor = a;
     Q_EMIT anchorChanged();
-    rebuild();
+    applyFit();
 }
 
 void NotificationCenter::useFallbackAnchor(qreal w, qreal h)
 {
     m_anchor = tn::fallbackAnchor(w, h);
     Q_EMIT anchorChanged();
+    applyFit();
+}
+
+// PLACEHOLDER: Clear all and Do not disturb are 26 px tall (NotificationLayer.qml).
+static constexpr double kControlsHeight = 26;
+
+void NotificationCenter::setScreenSize(const QSizeF &size)
+{
+    if (size == m_screen) {
+        return;
+    }
+    m_screen = size;
+    Q_EMIT anchorChanged();
+    applyFit();
+}
+
+int NotificationCenter::recallFit() const
+{
+    if (m_screen.isEmpty()) {
+        return std::numeric_limits<int>::max();
+    }
+    // Past the oldest row: a gap, then Clear all and Do not disturb, whole.
+    const double beyond = m_metrics.pillThickness + m_metrics.gap + kControlsHeight / 2 + m_metrics.gap / 2;
+    return tn::rowsThatFit(geometry(), m_screen.height(), beyond);
+}
+
+int NotificationCenter::recallOlder() const
+{
+    if (!m_life.recallOpen()) {
+        return 0;
+    }
+    return std::max(0, int(m_life.recallList().size()) - m_recallScroll - recallFit());
+}
+
+void NotificationCenter::scrollRecall(int rows)
+{
+    const int total = int(m_life.recallList().size());
+    const int fit = recallFit();
+    const int to = std::clamp(m_recallScroll + rows, 0, std::max(0, total - fit));
+    if (to == m_recallScroll) {
+        return;
+    }
+    m_recallScroll = to;
     rebuild();
+}
+
+void NotificationCenter::applyFit()
+{
+    m_life.setMaxBeads(m_screen.isEmpty() ? 0 : std::size_t(tn::rowsThatFit(geometry(), m_screen.height(), m_metrics.pillThickness / 2)));
+    settle();
+}
+
+void NotificationCenter::settle()
+{
+    if (m_life.overCap()) {
+        step(); // folds the oldest at once, from where its bead stands
+        return;
+    }
+    rebuild();
+    schedule();
 }
 
 tn::ListGeometry NotificationCenter::geometry() const
@@ -374,12 +436,18 @@ void NotificationCenter::rebuild()
 
     QList<QVariantMap> recallRows;
     if (m_life.recallOpen()) {
+        // A window of the rows that fit; the older ones scroll in
+        // (maintainer's decision, 2026-12-01).
         const auto list = m_life.recallList();
-        for (int slot = 0; slot < int(list.size()); ++slot) {
+        const int fit = recallFit();
+        m_recallScroll = std::clamp(m_recallScroll, 0, std::max(0, int(list.size()) - fit));
+        const int end = int(std::min<qint64>(list.size(), qint64(m_recallScroll) + fit));
+        for (int i = m_recallScroll; i < end; ++i) {
+            const int slot = i - m_recallScroll;
             const tn::Point c = tn::beadCenter(g, slot);
-            QVariantMap r = row(list[slot], slot, false, {c.x, c.y});
-            r[u"key"_s] = u"r%1"_s.arg(list[slot]);
-            r[u"ids"_s] = QVariantList{list[slot]};
+            QVariantMap r = row(list[i], slot, false, {c.x, c.y});
+            r[u"key"_s] = u"r%1"_s.arg(list[i]);
+            r[u"ids"_s] = QVariantList{list[i]};
             r[u"count"_s] = 1;
             recallRows << r;
         }
@@ -489,8 +557,7 @@ void NotificationCenter::add(const QVariantMap &n)
     }
     m_data[id] = data;
     m_life.add(incoming(data), now());
-    rebuild();
-    schedule();
+    settle();
 }
 
 void NotificationCenter::update(const QVariantMap &n)
@@ -506,8 +573,7 @@ void NotificationCenter::update(const QVariantMap &n)
     }
     data.remove(u"expired"_s); // a replacement is live again
     m_life.replace(incoming(data), now());
-    rebuild();
-    schedule();
+    settle();
 }
 
 void NotificationCenter::setFields(uint id, const QVariantMap &fields)
@@ -588,6 +654,7 @@ void NotificationCenter::setRecallOpen(bool open)
         return;
     }
     m_life.setRecallOpen(open, now());
+    m_recallScroll = 0; // opens on the newest
     note(open ? u"recall-open"_s : u"recall-close"_s);
     rebuild();
     schedule();

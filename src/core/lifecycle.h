@@ -122,6 +122,14 @@ public:
     /// Plasma lets critical ones through).
     void setDoNotDisturb(bool on) { m_dnd = on; }
     bool doNotDisturb() const { return m_dnd; }
+    /// At most this many beads show at once (the rows that fit on screen;
+    /// 0: no cap). Past it, the oldest bead folds early to make room
+    /// (maintainer's decision, 2026-12-01), on the next tick. A call, or a
+    /// bead that is held (hovered, aimed, its pie open), never folds early.
+    void setMaxBeads(std::size_t count) { m_maxBeads = count; }
+    std::size_t maxBeads() const { return m_maxBeads; }
+    /// More beads show than the cap allows, and one of them can fold.
+    bool overCap() const;
 
     // ---- What the source reports -------------------------------------------
     /// A new notification. Returns its phase: Showing, or Docked when it went
@@ -183,6 +191,8 @@ private:
     void settle(Entry &e, Ms now); ///< measures `remaining` at `now`
     void arrive(Entry &e, Ms now);
     std::vector<Entry *> sameBead(const Entry &e);
+    /// The ids of the oldest bead that may fold early, or none.
+    std::vector<Id> earlyFold() const;
 
     std::map<Id, Entry> m_entries;
     std::map<Id, int> m_holds;
@@ -190,6 +200,7 @@ private:
     std::set<std::string> m_muted;
     Ms m_hideDelay = defaultHideDelay;
     bool m_dnd = false;
+    std::size_t m_maxBeads = 0;
     bool m_recallOpen = false;
     std::uint64_t m_order = 0;
 };

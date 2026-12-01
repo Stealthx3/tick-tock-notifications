@@ -16,6 +16,24 @@ class ListGeometryTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void rowsThatFitTheScreen()
+    {
+        // Bottom center of 1280 x 800: the newest bead at y 722, rows 48 apart
+        // going up. Half a row past the last one: 15 rows.
+        const ListGeometry g = listGeometry(fallbackAnchor(1280, 800));
+        QCOMPARE(g.first.y, 722.0);
+        QCOMPARE(rowsThatFit(g, 800, 20), 15);
+        // More room needed past the last row: fewer rows.
+        QCOMPARE(rowsThatFit(g, 800, 65), 14);
+        // The top edge, mirrored: the list grows down toward y 800.
+        ListGeometry top = g;
+        top.first.y = 800 - 722;
+        top.step.y = 48;
+        QCOMPARE(rowsThatFit(top, 800, 20), 15);
+        // Never fewer than one.
+        QCOMPARE(rowsThatFit(g, 800, 5000), 1);
+    }
+
     void centeredOnTheBottom()
     {
         // Plate p. 136: the clock just right of the button; the beads stand

@@ -334,12 +334,57 @@ std::vector<Event> Lifecycle::tick(Ms now)
             events.push_back({Event::Folded, id});
         }
     }
+    // Too many beads for the screen: the oldest that may fold goes early.
+    for (auto ids = earlyFold(); !ids.empty(); ids = earlyFold()) {
+        for (Id id : ids) {
+            Entry &e = m_entries[id];
+            e.remaining = 0;
+            e.since = now;
+            e.phase = Phase::Docked;
+            m_holds.erase(id);
+            events.push_back({Event::Folded, id});
+        }
+    }
     return events;
+}
+
+std::vector<Id> Lifecycle::earlyFold() const
+{
+    if (m_maxBeads == 0) {
+        return {};
+    }
+    const auto all = beads();
+    if (all.size() <= m_maxBeads) {
+        return {};
+    }
+    // Oldest first; the newest bead never folds early.
+    for (std::size_t b = all.size() - 1; b > 0; --b) {
+        bool canFold = true;
+        for (Id id : all[b]) {
+            const Entry &e = m_entries.at(id);
+            if (e.kind == Kind::Call || isHeld(id)) {
+                canFold = false;
+                break;
+            }
+        }
+        if (canFold) {
+            return all[b];
+        }
+    }
+    return {};
+}
+
+bool Lifecycle::overCap() const
+{
+    return !earlyFold().empty();
 }
 
 std::optional<Ms> Lifecycle::nextDue(Ms now) const
 {
     std::optional<Ms> next;
+    if (overCap()) {
+        return now;
+    }
     auto consider = [&next](Ms at) {
         if (!next || at < *next) {
             next = at;
