@@ -169,6 +169,10 @@ public:
         connect(m_layer, SIGNAL(regionChanged()), this, SLOT(scheduleRegion()));
         connect(m_layer, SIGNAL(wantsKeyboardChanged()), this, SLOT(applyKeyboard()));
         connect(m_center, SIGNAL(changed()), this, SLOT(onChanged()));
+        // A pie closing on its own (Esc, or dismissed because another pie
+        // opened anywhere in the session: one pie at a time) hides the
+        // surface when nothing else is on it.
+        connect(m_pie, SIGNAL(changed()), this, SLOT(onPieChanged()));
         connect(m_center, SIGNAL(copyRequested(QString)), this, SLOT(onCopy(QString)));
         connect(m_center, SIGNAL(muteChanged(QString, bool)), this, SLOT(onMute(QString, bool)));
         connect(m_center, SIGNAL(doNotDisturbChanged(bool)), this, SLOT(onDoNotDisturb(bool)));
@@ -373,6 +377,14 @@ Q_SIGNALS:
     void DoNotDisturbChanged(bool on);
 
 private Q_SLOTS:
+    void onPieChanged()
+    {
+        const bool open = pieOpen();
+        if (open != m_pieWasOpen) {
+            m_pieWasOpen = open;
+            onChanged();
+        }
+    }
     void onChanged()
     {
         const int w = waiting();
@@ -618,6 +630,7 @@ private:
     QObject *m_center;
     QQuickItem *m_layer;
     QObject *m_pie;
+    bool m_pieWasOpen = false;
     QString m_wantScreen; ///< what The Timepiece last reported
     std::optional<double> m_fixedMotion;
     NotificationsSettings m_settings;
