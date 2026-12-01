@@ -155,6 +155,8 @@ class NotificationsHost : public QObject
     Q_PROPERTY(QString Anchor READ anchorText)
     /// The output the surface is on (decision 19: The Timepiece's).
     Q_PROPERTY(QString Screen READ screenName)
+    /// The last notification sound played or muted (tests): "event audible".
+    Q_PROPERTY(QString LastSound READ lastSound)
 
 public:
     /// `fixedMotion`: the --motion option, which wins over the settings
@@ -258,6 +260,7 @@ public:
     /// "key:ids:cx,cy:docking:count" per bead row; ids joined by "+".
     QString beadsText() const { return rowsText("beads"); }
     QString recallText() const { return rowsText("recall"); }
+    QString lastSound() const { return m_layer->property("lastSound").toString(); }
     QString screenName() const { return m_window->screen() ? m_window->screen()->name() : QString(); }
     double motionScale() const { return m_layer->property("motionScale").toDouble(); }
     int recallOlder() const { return m_center->property("recallOlder").toInt(); }

@@ -221,6 +221,9 @@ Q_SIGNALS:
     // To QML.
     void replyFieldRequested(uint id);
     void folded(uint id);
+    /// It arrived as a bead and pill: new, replaced by its app, or back from
+    /// a snooze (not one that went straight to recall). For its sound.
+    void arrived(uint id);
 
 private:
     using Ms = ticktock::notifications::Ms;
