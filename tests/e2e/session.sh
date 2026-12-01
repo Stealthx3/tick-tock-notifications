@@ -421,6 +421,15 @@ history)
     call Snapshot "string:$h/history.png" >/dev/null
     "$TT_FAKE" key 1 sleep 500
     check esc-closes "boolean false" "$(prop PieOpen)"
+    # With nothing else showing, a closed pie leaves nothing mapped (a pie
+    # closed from outside, one pie at a time, does the same).
+    waitmatch Beads "" 60
+    check all-docked "" "$(prop Beads)"
+    check opens-again "boolean true" "$(call OpenHistory)"
+    check mapped-for-the-pie "boolean true" "$(prop Mapped)"
+    "$TT_FAKE" key 1 sleep 500
+    check closed-again "boolean false" "$(prop PieOpen)"
+    check unmapped-after-the-pie "boolean false" "$(prop Mapped)"
     ;;
 esac
 echo done >>"$r"

@@ -35,7 +35,13 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Recall's scroll gestures from the input matrix (in review)
+## One pie at a time (in review)
+
+Branch `pie-closed`, for tick-tock-pie-engine#35: when any pie opens anywhere in the session, every other pie closes with `closed(Dismissed)` and runs nothing. Checked here: the notification pie and the history pie (recall opens no other pie) close through the same `onClosed` path as Esc. It releases the held countdown (`closePieState`), the layer's `wantsKeyboard` and `fullInput` fall, so the host drops the exclusive keyboard and the full-surface input region, and the surface hides when nothing else is on it. The host now also follows the pie's `open` directly, so the surface hides on a close even when nothing else changes. Before this it relied on some other change arriving; in the lab it always did, so this is a safeguard, not a fix of a seen failure.
+
+Test: the e2e case `history` now waits for every notification to dock, opens the history pie (mapped), closes it, and checks the surface is unmapped. A cross-process case (open a notification pie, then a home or context pie in another process) follows once #35 is on main.
+
+## Recall's scroll gestures from the input matrix (merged)
 
 Branch `recall-input`. Recall's scroll gestures now come from tick-tock-input's matrix, format 7 (tick-tock-input#19, agreed with the input thread): `when: list` and the `scroll-list` intent.
 
@@ -213,7 +219,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `recall-input`.
+- Review and merge `pie-closed`; once tick-tock-pie-engine#35 is on main, an e2e case for a pie opened in another process closing the notification pie.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app colors (the look, palette and app icons come from the active theme now).
