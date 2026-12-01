@@ -6,7 +6,7 @@ Bead and pill, the amber countdown, expanding, the notification pie, recall, the
 
 | | |
 |---|---|
-| Depends on | tick-tock-pie-engine (the pies), tick-tock-themes (the active look, palette and icons), tick-tock-timepiece (recall button). |
+| Depends on | tick-tock-pie-engine (the pies), tick-tock-themes (the active look, palette and icons), tick-tock-input (recall's scroll gestures, matrix format 7), tick-tock-timepiece (recall button). |
 | Builds on | libnotificationmanager, including `inline-reply` and `org.kde.JobViewServer`. |
 | First prototype | Bead and pill for real notifications, with the countdown and the dock on the recall button. |
 | Done when | Apps send notifications unchanged, every kind matches its plate, and the hide delay comes from settings. |

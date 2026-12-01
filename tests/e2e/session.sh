@@ -397,6 +397,9 @@ overflow)
     off=$(prop RecallOffset | sed 's/double //'); info "after a 70 px drag: $off"
     checkmatch drag-scrolls-continuously "yes" "$(awk -v o="$off" 'BEGIN { print (o > 20 && o < 120 ? "yes" : "no (" o ")") }')"
     check still-open-after-drag "boolean true" "$(prop RecallOpen)"
+    # Keys the matrix has no list row for reach the layer: Esc closes recall.
+    "$TT_FAKE" key 1 sleep 400
+    check esc-closes-recall "boolean false" "$(prop RecallOpen)"
     ;;
 dnd)
     dbus-monitor --session "type=signal,interface=org.ticktock.Notifications,member=DoNotDisturbChanged" >"$h/dnd.log" 2>&1 &
