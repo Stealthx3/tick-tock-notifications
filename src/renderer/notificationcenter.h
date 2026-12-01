@@ -176,6 +176,8 @@ public:
     Q_INVOKABLE qreal fraction(uint id, qint64 clock) const;
     Q_INVOKABLE QVariantMap notification(uint id) const;
     Q_INVOKABLE QString phase(uint id) const;
+    /// The app asked for no sound (suppress-sound): no theme sound for it.
+    Q_INVOKABLE bool silent(uint id) const;
     Q_INVOKABLE void toggleRecall();
     Q_INVOKABLE QString notificationMenu(uint id) const;
     Q_INVOKABLE QString historyMenu() const;

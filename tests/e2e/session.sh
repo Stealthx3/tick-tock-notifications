@@ -339,6 +339,18 @@ screens)
     check unknown-name-goes-to-the-primary "$first" "$(prop Screen)"
     check still-shown "boolean true" "$(prop Mapped)"
     ;;
+sound)
+    # Apps defer to the theme's sound: the server advertises "sound" (open
+    # point 28, decided), and suppress-sound still means silence.
+    caps=$(gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetCapabilities)
+    checkmatch sound-capability "*'sound'*" "$caps"
+    id=$(send "Quiet" "Hush" "no sound" "$noactions" "@a{sv} {'suppress-sound': <true>}")
+    waitmatch Beads "*:$id:*" 20
+    check suppressed-is-silent "" "$(prop LastSound)"
+    id=$(send "Loud" "Hello" "a sound")
+    waitmatch Beads "*:$id:*" 20
+    checkmatch theme-sound-plays "notificationArrive *" "$(prop LastSound)"
+    ;;
 speed)
     # The shell's animation speed, read from ticktockrc and reread.
     check slower-from-settings "double 2" "$(prop MotionScale)"

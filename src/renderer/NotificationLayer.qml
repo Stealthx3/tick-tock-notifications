@@ -56,8 +56,10 @@ Item {
         // The theme's notification sounds (rule 1.18): arriving as a bead
         // and pill, and folding to the recall button (Ember has no fold
         // sound yet: it stays silent).
-        function onArrived(id) { sounds.play("notificationArrive") }
-        function onFolded(id) { sounds.play("notificationFold") }
+        // Apps defer to these (the server advertises "sound"; open point 28,
+        // decided), except one that asks for no sound at all.
+        function onArrived(id) { if (!root.center.silent(id)) sounds.play("notificationArrive") }
+        function onFolded(id) { if (!root.center.silent(id)) sounds.play("notificationFold") }
     }
 
     /// The last sound played, or that would have played (tests): "event

@@ -689,6 +689,11 @@ QVariantMap NotificationCenter::notification(uint id) const
     return m_data.contains(id) ? row(id, -1, false, {}) : QVariantMap{};
 }
 
+bool NotificationCenter::silent(uint id) const
+{
+    return m_data.value(id).value(u"silent"_s).toBool();
+}
+
 QString NotificationCenter::phase(uint id) const
 {
     const tn::Entry *e = m_life.find(id);
