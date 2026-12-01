@@ -13,7 +13,7 @@
 // share a bead with a count.
 //
 // PLACEHOLDER LOOK (milestone M4): plain shapes in the system palette, a
-// letter for the app's icon, a color made from the app's key. The look
+// letter when the app has no icon, a color made from the app's key. The look
 // belongs to tick-tock-themes; do not design here. The amber's shade is a
 // placeholder too, and so is how the countdown is drawn (decision log
 // "Countdown color: amber everywhere, or the app's own color" is open).
@@ -36,6 +36,7 @@ Item {
     required property int slot
     required property string appName
     required property string letter
+    required property var appIcon // a freedesktop icon name, or empty
     required property string color
     required property string title
     required property string text
@@ -404,8 +405,20 @@ Item {
                 ctx.fillRect(0, height - h, width, h)
             }
         }
+        // The app's icon (rule 6.1), full color; the letter when the icon
+        // theme has none. PLACEHOLDER size: no document sets it.
+        ThemeIcon {
+            id: appIconItem
+            objectName: "app-icon"
+            anchors.centerIn: parent
+            width: Math.round(parent.width * 0.6)
+            height: width
+            name: bp.appIcon || ""
+            visible: valid
+        }
         Text {
             anchors.centerIn: parent
+            visible: !appIconItem.valid
             text: bp.letter
             font.pixelSize: 16
             font.bold: true

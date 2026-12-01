@@ -59,7 +59,7 @@ class NotificationCenter : public QObject
 
     // ---- What to draw -------------------------------------------------------
     /// One row per bead showing, and per bead docking: key, ids, count, id
-    /// (the pill shown), app, appName, letter, color, title, text, body, time,
+    /// (the pill shown), app, appName, appIcon (an icon name), letter, color, title, text, body, time,
     /// kind, progress, running, docking, cx, cy (the bead's center), expired,
     /// actions, hasReply, replyLabel, replyPlaceholder, replySubmit,
     /// hasDefault, image.
