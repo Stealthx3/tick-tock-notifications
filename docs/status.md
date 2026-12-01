@@ -35,7 +35,17 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Do not disturb signal (in review)
+## Settings in ticktockrc (in review)
+
+Branch `settings-kcfg`, the maintainer's decision 18 of 2026-12-01: KConfigXT-generated classes, all in one `~/.config/ticktockrc`, one group per component.
+
+- `src/host/notificationssettings.kcfg` generates `NotificationsSettings`: `[Notifications] HideDelay` and `DoNotDisturb`. Do not disturb is written with KConfig's notify flag, so other parts of the shell hear it change.
+- Per-app rules are keyed by app id, which KConfigXT cannot express, so they sit in `[Notifications][Applications][<app>]` and are read with KConfigGroup (the hybrid).
+- **Migration:** while `[Notifications]` is empty, an older `tick-tock-notificationsrc` is copied in once (its `[General]` entries and `[Applications]` rules). The old file is left in place.
+
+Test: the new e2e case `migrate` (from the old file only: the hide delay and a mute rule come across, and Do not disturb is written to `ticktockrc`). The other cases now seed `ticktockrc`. Lab `arch-plasma`: 16 of 16.
+
+## Do not disturb signal (merged)
 
 Branch `dnd-signal`. The D-Bus interface `org.ticktock.Notifications` now sends `DoNotDisturbChanged(bool on)` whenever Do not disturb turns on or off, whatever turned it (the recall list's button, `SetDoNotDisturb`, or the settings file). It is sent once per real change, never for a write of the same value. The Table can listen for it instead of polling the `DoNotDisturb` property every 5 s.
 
@@ -115,7 +125,7 @@ What this project adds:
 - **Host** (`tick-tock-notifications`, a program):
   - **Notifications:** `NotificationSource` owns `org.freedesktop.Notifications` and `org.kde.JobViewServer` through libnotificationmanager, and maps everything as in "Check first" above.
   - **Surface:** a full-screen, top-layer layer-shell surface with no exclusive zone. Its input region is the beads and pills; while a pie or recall is open it is the whole screen, minus The Timepiece, so the recall button still closes recall. With nothing to show it is unmapped.
-  - **Settings:** `tick-tock-notificationsrc` (KConfig), reread when it changes. `[General] HideDelay` (seconds, or `until-dismissed`) and `DoNotDisturb`; `[Applications][<app>] HideDelay` and `Mute`.
+  - **Settings:** the shell's one `~/.config/ticktockrc`, group `[Notifications]` (decision 18, 2026-12-01), reread when it changes. `HideDelay` (seconds, or `until-dismissed`) and `DoNotDisturb` through the KConfigXT class `NotificationsSettings` (`src/host/notificationssettings.kcfg`); per-app rules in `[Notifications][Applications][<app>]` (`HideDelay`, `Mute`), keyed by app, read with KConfigGroup.
   - **Where The Timepiece is:** read from `org.ticktock.Timepiece` (`Placement`, `Footprint`, `ClockRect`, and `RecallRect` from tick-tock-timepiece#4).
   - **D-Bus:** `org.ticktock.Notifications` at `/Notifications`. `Waiting` and its `WaitingChanged` signal give the recall button's count; `ToggleRecall()` and `OpenHistory()` are its click and right-click. `DoNotDisturb`, with its `DoNotDisturbChanged` signal and `SetDoNotDisturb()`, is the Do not disturb switch. It also reports the state for tests.
 - **The recall button:** [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4) makes it show the count with an amber ring, call `ToggleRecall` and `OpenHistory`, and report `RecallRect` and `RecallCount`.
@@ -157,7 +167,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `timepiece-async`; tick-tock-shell then moves the pin.
+- Review and merge `settings-kcfg`.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app colors (the look, palette and app icons come from the active theme now).
@@ -167,7 +177,7 @@ Also passed:
 
 Questions the design documents do not answer; each has a marked placeholder in code (`PLACEHOLDER` or `GUESS` comments).
 
-1. **The hide delay's default, 5 s,** is the shell settings list's guess (its range, 3 s to 1 min or Until dismissed, is enforced). Its storage is this project's `tick-tock-notificationsrc` until the settings storage is chosen (plan section 10).
+1. **The hide delay's default, 5 s,** is the shell settings list's guess (its range, 3 s to 1 min or Until dismissed, is enforced). Stored in `ticktockrc` `[Notifications]` (decision 18, 2026-12-01).
 2. **Quick replies** (rule 6.4, "up to three"): read as Reply first, when the app has inline reply, then the app's actions in its order. Canned texts ("OK", "On my way") are not built.
 3. **Where a notification arrives:** in the recall list's column, newest nearest the recall button, so the dock is a short move. No plate shows arrival on the desktop.
 4. **Timings:** the fold, 320 ms, and the dock, 320 ms. The brief has only the bead's fade at the button, 160 ms authored. The call's pulse is 1 s shown (motion guesses, notifkinds). Press and hold is 500 ms.

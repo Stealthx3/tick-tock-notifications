@@ -23,12 +23,14 @@ add_executable(tick-tock-notifications
     main.cpp
     notificationsource.cpp notificationsource.h
 )
+# Settings: KConfigXT, in the shell's one ticktockrc (decision 18).
+kconfig_add_kcfg_files(tick-tock-notifications notificationssettings.kcfgc)
 qt6_add_resources(tick-tock-notifications notificationshost_qml
     PREFIX "/qt/qml/org/ticktock/notificationshost"
     FILES NotificationsSurface.qml)
 target_link_libraries(tick-tock-notifications PRIVATE
     TickTock::NotificationsCore Qt6::Gui Qt6::Quick Qt6::Qml Qt6::DBus
-    PW::LibNotificationManager KF6::ConfigCore KF6::WindowSystem KF6::KIOGui KF6::Service
+    PW::LibNotificationManager KF6::ConfigCore KF6::ConfigGui KF6::WindowSystem KF6::KIOGui KF6::Service
     LayerShellQt::Interface Wayland::Client)
 if(TARGET Qt6::GuiPrivate)
     target_link_libraries(tick-tock-notifications PRIVATE Qt6::GuiPrivate)

@@ -11,9 +11,10 @@
 //   and takes the pointer only on the beads and pills; the whole screen while
 //   a pie or recall is open (minus The Timepiece, so its recall button still
 //   closes recall). With nothing to show it is unmapped.
-// - Settings come from tick-tock-notificationsrc (KConfig) and are reread
-//   when it changes: the hide delay (shell settings list), per-app rules,
-//   Do not disturb.
+// - Settings come from the shell's one settings file, ticktockrc, group
+//   [Notifications] (KConfigXT, decision 18), and are reread when it changes:
+//   the hide delay (shell settings list), per-app rules, Do not disturb. An
+//   older tick-tock-notificationsrc is copied in once.
 // - Where The Timepiece is comes from its D-Bus object, org.ticktock.Timepiece.
 // - A D-Bus object, org.ticktock.Notifications at /Notifications, is what The
 //   Timepiece's recall button reads (Waiting, WaitingChanged) and calls
@@ -53,6 +54,8 @@
 #include <KSharedConfig>
 #include <LayerShellQt/Window>
 
+#include "notificationssettings.h"
+
 #ifdef TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE
 #include <qpa/qplatformnativeinterface.h>
 #include <wayland-client-protocol.h>
@@ -78,14 +81,47 @@ QRectF parseRect(const QString &s)
 }
 // "5", "5s", "until-dismissed": the core reads it and keeps it within 3 s to
 // 1 min (shell settings list); unreadable gives std::nullopt.
-std::optional<qint64> readDelay(const KConfigGroup &group)
+std::optional<qint64> readDelay(const QString &value, const QString &where)
 {
-    const QByteArray text = group.readEntry("HideDelay", QString()).toUtf8();
+    const QByteArray text = value.toUtf8();
     const auto ms = ticktock::notifications::parseHideDelay(std::string_view(text.constData(), size_t(text.size())));
     if (!ms && !text.trimmed().isEmpty()) {
-        qCWarning(lcHost) << "settings: unreadable HideDelay" << text << "in" << group.name() << "; ignored";
+        qCWarning(lcHost) << "settings: unreadable HideDelay" << text << "in" << where << "; ignored";
     }
     return ms;
+}
+
+// Before decision 18 the settings had a file of their own. Copied into
+// ticktockrc [Notifications] once, when that group is still empty; the old
+// file is left as it is.
+void migrateOldSettings(const KSharedConfig::Ptr &config)
+{
+    KConfigGroup mine = config->group(u"Notifications"_s);
+    if (mine.exists()) {
+        return;
+    }
+    const QString file = QStandardPaths::locate(QStandardPaths::GenericConfigLocation, u"tick-tock-notificationsrc"_s);
+    if (file.isEmpty()) {
+        return;
+    }
+    const KSharedConfig::Ptr old = KSharedConfig::openConfig(file, KConfig::SimpleConfig);
+    const KConfigGroup general = old->group(u"General"_s);
+    for (const char *key : {"HideDelay", "DoNotDisturb"}) {
+        if (general.hasKey(key)) {
+            mine.writeEntry(key, general.readEntry(key, QString()));
+        }
+    }
+    const KConfigGroup apps = old->group(u"Applications"_s);
+    KConfigGroup newApps = mine.group(u"Applications"_s);
+    for (const QString &app : apps.groupList()) {
+        KConfigGroup to = newApps.group(app);
+        apps.group(app).copyTo(&to);
+    }
+    if (!mine.exists()) {
+        mine.writeEntry("DoNotDisturb", false); // marks it done
+    }
+    config->sync();
+    qCInfo(lcHost) << "settings: copied" << file << "into ticktockrc [Notifications]";
 }
 } // namespace
 
@@ -129,10 +165,13 @@ public:
         connect(&m_regionTimer, &QTimer::timeout, this, &NotificationsHost::applyRegion);
 
         // Settings, reread when the file changes.
-        m_config = KSharedConfig::openConfig(u"tick-tock-notificationsrc"_s);
+        m_config = m_settings.sharedConfig();
+        // Other parts of the shell hear Do not disturb change (KConfigWatcher).
+        m_settings.doNotDisturbItem()->setWriteFlags(KConfigBase::Notify);
+        migrateOldSettings(m_config);
         m_watcher = KConfigWatcher::create(m_config);
         connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &NotificationsHost::ReloadSettings);
-        const QString file = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/tick-tock-notificationsrc"_s;
+        const QString file = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/ticktockrc"_s;
         m_files.addPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
         if (QFile::exists(file)) {
             m_files.addPath(file);
@@ -251,19 +290,18 @@ public Q_SLOTS:
     }
     void ReloadSettings()
     {
-        m_config->reparseConfiguration();
-        const KConfigGroup general = m_config->group(u"General"_s);
+        m_settings.load(); // rereads the file
         // GUESS 5 s by default (shell settings list).
-        m_center->setProperty("hideDelay", int(readDelay(general).value_or(ticktock::notifications::defaultHideDelay)));
-        m_center->setProperty("doNotDisturb", general.readEntry("DoNotDisturb", false));
+        m_center->setProperty("hideDelay", int(readDelay(m_settings.hideDelay(), u"[Notifications]"_s).value_or(ticktock::notifications::defaultHideDelay)));
+        m_center->setProperty("doNotDisturb", m_settings.doNotDisturb());
         QVariantMap appDelays;
         QStringList muted;
-        const KConfigGroup apps = m_config->group(u"Applications"_s);
+        const KConfigGroup apps = m_config->group(u"Notifications"_s).group(u"Applications"_s);
         for (const QString &app : apps.groupList()) {
             const KConfigGroup g = apps.group(app);
             // An unreadable override is no override: the app keeps the
             // general delay.
-            if (const auto ms = readDelay(g)) {
+            if (const auto ms = readDelay(g.readEntry("HideDelay", QString()), app)) {
                 appDelays[app] = int(*ms);
             }
             if (g.readEntry("Mute", false)) {
@@ -362,14 +400,17 @@ private Q_SLOTS:
     }
     void onMute(const QString &app, bool muted)
     {
-        m_config->group(u"Applications"_s).group(app).writeEntry("Mute", muted, KConfig::Notify);
+        m_config->group(u"Notifications"_s).group(u"Applications"_s).group(app).writeEntry("Mute", muted, KConfig::Notify);
         m_config->sync();
     }
     void onDoNotDisturb(bool on)
     {
         Q_EMIT DoNotDisturbChanged(on);
-        m_config->group(u"General"_s).writeEntry("DoNotDisturb", on, KConfig::Notify);
-        m_config->sync();
+        if (m_settings.doNotDisturb() == on) {
+            return; // read from the file: nothing to write
+        }
+        m_settings.setDoNotDisturb(on);
+        m_settings.save();
     }
     void readTimepiece()
     {
@@ -492,6 +533,7 @@ private:
     QObject *m_center;
     QQuickItem *m_layer;
     QObject *m_pie;
+    NotificationsSettings m_settings;
     KSharedConfig::Ptr m_config;
     KConfigWatcher::Ptr m_watcher;
     QFileSystemWatcher m_files;

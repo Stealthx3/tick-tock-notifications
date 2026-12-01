@@ -61,8 +61,13 @@ send() {
 }
 
 start() {
-    # The hide delay comes from settings (shell settings list).
-    printf '[General]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/tick-tock-notificationsrc"
+    # The hide delay comes from settings (shell settings list), in the
+    # shell's one ticktockrc; the migrate case starts from the old file.
+    if [ "$TT_CASE" = migrate ]; then
+        printf '[General]\nHideDelay=7\n\n[Applications][Quiet]\nMute=true\n' >"$XDG_CONFIG_HOME/tick-tock-notificationsrc"
+    else
+        printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    fi
     if [ -n "$TT_TIMEPIECE" ]; then
         QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 TICKTOCK_TIMEPIECE_COMMIT_STATE=1 \
             "$TT_TIMEPIECE" --motion 0 >"$h/timepiece.log" 2>&1 &
@@ -132,7 +137,7 @@ lifecycle)
     check still-waiting "int32 1" "$(prop Waiting)"
     ;;
 pie)
-    printf '[Pie][Zoom]\nnotification=1.5\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    printf '[Notifications]\nHideDelay=3\n\n[Pie][Zoom]\nnotification=1.5\n' >"$XDG_CONFIG_HOME/ticktockrc"
     id=$(send "Chat" "Ann" "Lunch?" '["yes","Yes","no","No"]')
     waitmatch Beads "*:$id:*" 20
     pill=$(call ItemCenter string:pill); info "pill at $pill"
@@ -151,7 +156,7 @@ pie)
     check esc-closes "boolean false" "$(prop PieOpen)"
     # Back to the theme's size (summons reread the file), so the slice
     # offsets below hold.
-    : >"$XDG_CONFIG_HOME/ticktockrc"
+    printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     # Dismiss, at the far right of the fan on the pill's top edge. On the
     # bottom edge the pill grows upward while its pie is open, so the top
     # edge is read from the pill as drawn.
@@ -304,6 +309,17 @@ stall)
     else
         info "no Timepiece: nothing to stall"
     fi
+    ;;
+migrate)
+    # Only the old tick-tock-notificationsrc: copied into ticktockrc once.
+    check old-hide-delay-read "int32 7000" "$(prop HideDelay)"
+    checkmatch copied-into-ticktockrc "*HideDelay=7*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
+    checkmatch per-app-rule-copied "*Applications*Quiet*Mute=true*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
+    id=$(send "Quiet" "Hush" "muted")
+    sleep 0.5
+    check muted-app-straight-to-recall "int32 1" "$(prop Waiting)"
+    call SetDoNotDisturb boolean:true >/dev/null; sleep 0.3
+    checkmatch dnd-written-to-ticktockrc "*DoNotDisturb=true*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
     ;;
 dnd)
     dbus-monitor --session "type=signal,interface=org.ticktock.Notifications,member=DoNotDisturbChanged" >"$h/dnd.log" 2>&1 &
