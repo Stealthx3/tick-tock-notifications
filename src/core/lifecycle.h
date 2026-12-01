@@ -18,6 +18,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ticktock::notifications
@@ -28,6 +29,16 @@ using Id = std::uint32_t;
 
 /// Until dismissed: a hide delay with no countdown.
 inline constexpr Ms untilDismissed = -1;
+/// The hide delay's range: 3 s to 1 min, or Until dismissed (shell settings
+/// list, "Notification hide delay"; plan section 5.7).
+inline constexpr Ms minHideDelay = 3000;
+inline constexpr Ms maxHideDelay = 60000;
+/// Into the range: negative is Until dismissed; anything else is clamped.
+Ms clampHideDelay(Ms delay);
+/// A hide delay as the settings file writes it: seconds ("5", "5s", "2.5"),
+/// or "until-dismissed" ("never" too), any case, clamped. std::nullopt when
+/// it cannot be read (the caller keeps its fallback).
+std::optional<Ms> parseHideDelay(std::string_view text);
 
 /// GUESS 5 s (shell settings list, "Notification hide delay": matching Plasma).
 inline constexpr Ms defaultHideDelay = 5000;
@@ -94,10 +105,11 @@ class Lifecycle
 {
 public:
     // ---- Settings (shell settings list, "Notification hide delay") --------
-    /// For every app: 3 to 60 s, or untilDismissed. Applies to new arrivals.
+    /// For every app: 3 to 60 s, or untilDismissed (clamped into that
+    /// range). Applies to new arrivals.
     void setHideDelay(Ms delay);
     Ms hideDelay() const { return m_hideDelay; }
-    /// A per-app override; std::nullopt removes it.
+    /// A per-app override, clamped the same way; std::nullopt removes it.
     void setAppHideDelay(const std::string &app, std::optional<Ms> delay);
     /// The delay a new notification from `app` gets.
     Ms delayFor(const std::string &app) const;

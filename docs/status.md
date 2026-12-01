@@ -35,7 +35,11 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## The notification pie's remembered zoom (in review)
+## The hide delay's range (in review)
+
+Branch `hide-delay-range`. The plan (section 5.7) and the shell settings list give the hide delay a range of 3 s to 1 min, or Until dismissed. It was not enforced: a settings file with `HideDelay=1` gave a 1 s arc, and `600` gave ten minutes. The core now clamps every hide delay, general or per app, into the range (`clampHideDelay`), and reads the settings text itself (`parseHideDelay`, unit-tested). An unreadable per-app `HideDelay` used to become 5 s; now it is ignored and the app keeps the general delay, with a warning in the log. Test: `lifecycle` `hideDelayRangeAndParsing`.
+
+## The notification pie's remembered zoom (merged)
 
 Branch `notification-zoom-key`, after tick-tock-pie-engine#10. Every pie remembers its own zoom, an accessibility setting (maintainer's decision; pie engine `docs/zoom.md`). The notification pie is summoned with the zoom key `notification`. The history pie passes `history` (the pie engine adds it to the key table in `docs/zoom.md`). The host has two new test properties, `PieZoomKey` and `PieZoom`. The e2e case `pie` seeds `ticktockrc` `[Pie][Zoom] notification=1.5` and checks that the open pie uses that key and size; `history` checks its key.
 
@@ -132,7 +136,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `notification-zoom-key`; tick-tock-shell then moves the pin.
+- Review and merge `hide-delay-range`; tick-tock-shell then moves the pin.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app icons and app colors (the look and palette come from the active theme now).
@@ -142,7 +146,7 @@ Also passed:
 
 Questions the design documents do not answer; each has a marked placeholder in code (`PLACEHOLDER` or `GUESS` comments).
 
-1. **The hide delay's default, 5 s,** is the shell settings list's guess. Its storage is this project's `tick-tock-notificationsrc` until the settings storage is chosen (plan section 10).
+1. **The hide delay's default, 5 s,** is the shell settings list's guess (its range, 3 s to 1 min or Until dismissed, is enforced). Its storage is this project's `tick-tock-notificationsrc` until the settings storage is chosen (plan section 10).
 2. **Quick replies** (rule 6.4, "up to three"): read as Reply first, when the app has inline reply, then the app's actions in its order. Canned texts ("OK", "On my way") are not built.
 3. **Where a notification arrives:** in the recall list's column, newest nearest the recall button, so the dock is a short move. No plate shows arrival on the desktop.
 4. **Timings:** the fold, 320 ms, and the dock, 320 ms. The brief has only the bead's fade at the button, 160 ms authored. The call's pulse is 1 s shown (motion guesses, notifkinds). Press and hold is 500 ms.

@@ -58,6 +58,38 @@ private Q_SLOTS:
         QCOMPARE(l.fraction(3, 99999), 1.0);
     }
 
+    void hideDelayRangeAndParsing()
+    {
+        // 3 s to 1 min, or Until dismissed (shell settings list; plan 5.7).
+        Lifecycle l;
+        l.setHideDelay(1000);
+        QCOMPARE(l.hideDelay(), minHideDelay);
+        l.setHideDelay(600000);
+        QCOMPARE(l.hideDelay(), maxHideDelay);
+        l.setHideDelay(-5);
+        QCOMPARE(l.hideDelay(), untilDismissed);
+        l.setAppHideDelay("a", 0);
+        QCOMPARE(l.delayFor("a"), minHideDelay);
+        l.setAppHideDelay("a", 120000);
+        QCOMPARE(l.delayFor("a"), maxHideDelay);
+
+        QCOMPARE(parseHideDelay("5"), std::optional<Ms>(5000));
+        QCOMPARE(parseHideDelay(" 10s "), std::optional<Ms>(10000));
+        QCOMPARE(parseHideDelay("2.5"), std::optional<Ms>(3000)); // clamped up
+        QCOMPARE(parseHideDelay("7.5S"), std::optional<Ms>(7500));
+        QCOMPARE(parseHideDelay("90"), std::optional<Ms>(60000)); // clamped down
+        QCOMPARE(parseHideDelay("Until-Dismissed"), std::optional<Ms>(untilDismissed));
+        QCOMPARE(parseHideDelay("never"), std::optional<Ms>(untilDismissed));
+        QVERIFY(!parseHideDelay(""));
+        QVERIFY(!parseHideDelay("s"));
+        QVERIFY(!parseHideDelay("."));
+        QVERIFY(!parseHideDelay("-5"));
+        QVERIFY(!parseHideDelay("five"));
+        QVERIFY(!parseHideDelay("1.2.3"));
+        QVERIFY(!parseHideDelay("1e3"));
+        QVERIFY(!parseHideDelay("99999999999999"));
+    }
+
     void hoverAimAndPiePause()
     {
         Lifecycle l;
