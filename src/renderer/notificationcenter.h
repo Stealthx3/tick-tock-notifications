@@ -72,13 +72,25 @@ class NotificationCenter : public QObject
     /// that fit, and recall scrolls (maintainer's decision, 2026-12-01).
     /// Empty: no cap, no scrolling.
     Q_PROPERTY(QSizeF screenSize READ screenSize WRITE setScreenSize NOTIFY anchorChanged)
-    /// Recall shows this many rows at most, and keeps Clear all and Do not
-    /// disturb on screen past the last one.
+    /// Recall is one continuous list (maintainer's decision on open point 26,
+    /// 2026-12-01). This many rows show whole; where the list goes on, the
+    /// next row shows cut off at the band's far edge, and Clear all and Do
+    /// not disturb stay on screen past it.
     Q_PROPERTY(int recallFit READ recallFit NOTIFY anchorChanged)
-    /// How many of the newest rows recall has scrolled past (0: the newest
-    /// sits on the button), and how many older rows are past the far end.
+    /// How far recall has scrolled, in pixels toward the older end (0: the
+    /// newest sits on the button). Clamped so the oldest stops at the last
+    /// whole row.
+    Q_PROPERTY(qreal recallOffset READ recallOffset WRITE setRecallOffset NOTIFY changed)
+    /// The offset in whole rows (tests).
     Q_PROPERTY(int recallScroll READ recallScroll NOTIFY changed)
+    /// The older rows past the far end, not wholly shown: the "N more" count.
     Q_PROPERTY(int recallOlder READ recallOlder NOTIFY changed)
+    /// Where recall's rows show (full width; rows are cut at its edges), and
+    /// the center of Clear all and Do not disturb, past its far edge.
+    Q_PROPERTY(QRectF recallBand READ recallBand NOTIFY changed)
+    Q_PROPERTY(QPointF recallControlsAt READ recallControlsAt NOTIFY changed)
+    /// One row's step along the list, in pixels (scrolling by rows).
+    Q_PROPERTY(qreal rowStep READ rowStep CONSTANT)
     /// How many are waiting on the recall button (rule 6.3).
     Q_PROPERTY(int waitingCount READ waitingCount NOTIFY changed)
     /// Steady milliseconds; ticks while an arc runs, for the arcs to redraw.
@@ -126,10 +138,17 @@ public:
     QSizeF screenSize() const { return m_screen; }
     void setScreenSize(const QSizeF &size);
     int recallFit() const;
-    int recallScroll() const { return m_recallScroll; }
-    int recallOlder() const;
+    qreal recallOffset() const { return m_recallOffset; }
+    void setRecallOffset(qreal offset);
+    int recallScroll() const;
+    int recallOlder() const { return m_recallMore; }
+    QRectF recallBand() const { return m_recallBand; }
+    QPointF recallControlsAt() const { return m_recallControls; }
+    qreal rowStep() const { return m_metrics.pillThickness + m_metrics.gap; }
     /// Scrolls recall by `rows`: positive toward the older end.
     Q_INVOKABLE void scrollRecall(int rows);
+    /// Scrolls recall by `pixels`: positive toward the older end.
+    Q_INVOKABLE void scrollRecallBy(qreal pixels);
 
     KeyedListModel *beads() { return &m_beads; }
     KeyedListModel *recall() { return &m_recall; }
@@ -222,7 +241,11 @@ private:
     ticktock::notifications::ListMetrics m_metrics;
     QHash<uint, QVariantMap> m_data;
     QSizeF m_screen;
-    int m_recallScroll = 0;
+    qreal m_recallOffset = 0;
+    int m_recallMore = 0;
+    QRectF m_recallBand;
+    QPointF m_recallControls;
+    qreal maxRecallOffset() const;
     struct Docking {
         uint id;
         QList<uint> ids;

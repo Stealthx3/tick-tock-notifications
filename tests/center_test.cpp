@@ -247,14 +247,26 @@ private Q_SLOTS:
         QCOMPARE(c.phase(3), u"docked"_s); // the three oldest folded early
         QCOMPARE(c.phase(4), u"showing"_s);
         c.setRecallOpen(true);
-        QCOMPARE(c.recall()->count(), 6);
+        // One continuous list: six whole rows, and the seventh cut off and
+        // faded at the band's far edge, where the list goes on.
+        QCOMPARE(c.recall()->count(), 7);
         QCOMPARE(c.recallOlder(), 4);
         QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 10u);
-        const QVariantMap last = c.recall()->get(5);
-        QVERIFY(last.value(u"cy"_s).toReal() - 40 - 8 - 13 >= 0); // the controls stay on screen
+        QCOMPARE(c.recall()->get(5).value(u"cut"_s).toReal(), 0.0);
+        QVERIFY(c.recall()->get(6).value(u"cut"_s).toReal() > 0.3);
+        QVERIFY(c.recallControlsAt().y() - 13 >= 0); // the controls stay on screen
+        QVERIFY(c.recallBand().top() > c.recallControlsAt().y());
+        // Scrolled by pixels, not rows: the newest is cut at the near edge.
+        c.setRecallOffset(30);
+        QCOMPARE(c.recallOffset(), 30.0);
+        QVERIFY(c.recall()->get(0).value(u"cut"_s).toReal() > 0.2);
+        c.setRecallOffset(-50);
+        QCOMPARE(c.recallOffset(), 0.0);
         c.scrollRecall(100); // clamped to the oldest
         QCOMPARE(c.recallScroll(), 4);
+        QCOMPARE(c.recallOffset(), 4 * 48.0);
         QCOMPARE(c.recallOlder(), 0);
+        QCOMPARE(c.recall()->count(), 6); // the oldest is whole: nothing cut
         QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 6u);
         QCOMPARE(c.recall()->get(0).value(u"cy"_s).toReal(), c.beads()->get(0).value(u"cy"_s).toReal());
         c.scrollRecall(-1);

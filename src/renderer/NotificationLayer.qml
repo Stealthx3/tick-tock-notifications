@@ -31,7 +31,9 @@ Item {
     property int pieFor: 0
     /// The notification whose reply field is open.
     property int replyingTo: 0
-    readonly property bool wantsKeyboard: pie.open || replyingTo > 0
+    // Recall takes the keyboard on demand too: Esc closes it, and the arrow,
+    // Page, Home and End keys scroll it.
+    readonly property bool wantsKeyboard: pie.open || replyingTo > 0 || center.recallOpen
     /// The whole surface takes the pointer: a pie is open (targets reach the
     /// screen edge, rule 1.12) or recall is open (a click elsewhere closes it).
     readonly property bool fullInput: pie.open || center.recallOpen
@@ -147,20 +149,62 @@ Item {
         z: -1
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: root.center.recallOpen = false
-        // The wheel scrolls the older rows in: toward the far end of the
-        // list is older, whichever way the list grows.
-        onWheel: (wheel) => {
-            const notches = Math.round(wheel.angleDelta.y / 120) || Math.sign(wheel.angleDelta.y)
-            root.center.scrollRecall(root.center.pillGrowth < 0 ? notches : -notches)
-        }
+        // The wheel, and a touchpad's two-finger scroll (in pixels), scroll
+        // the list: toward its far end is older, whichever way it grows.
+        onWheel: (wheel) => root.scrollRecallByWheel(wheel)
     }
 
-    Repeater {
-        id: recallRepeater
-        model: root.center.recall
-        delegate: BeadPill {
-            host: root
-            inRecall: true
+    /// Recall's scroll gestures, one per input (open point 26, decided
+    /// 2026-12-01). The input matrix has no list-scroll rows yet, so these
+    /// are Qt's own: the wheel and two-finger scroll, a touch or pen drag,
+    /// and the keys. "Older" is toward the list's far end.
+    readonly property real olderSign: center.pillGrowth < 0 ? 1 : -1
+    function scrollRecallByWheel(wheel) {
+        const px = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y / 120 * center.rowStep
+        center.scrollRecallBy(olderSign * px)
+    }
+
+    // The rows show inside the band and are cut off at its edges (the cut
+    // row is faded). The inner item keeps the rows in surface coordinates.
+    Item {
+        id: recallViewport
+        objectName: "recallViewport"
+        visible: root.center.recallOpen
+        clip: true
+        x: root.center.recallBand.x
+        y: root.center.recallBand.y
+        width: Math.min(root.width, root.center.recallBand.width)
+        height: root.center.recallBand.height
+
+        Item {
+            x: -recallViewport.x
+            y: -recallViewport.y
+            width: root.width
+            height: root.height
+            Repeater {
+                id: recallRepeater
+                model: root.center.recall
+                delegate: BeadPill {
+                    host: root
+                    inRecall: true
+                }
+            }
+        }
+
+        // A touch or pen drag (and a mouse drag) moves the list with the
+        // finger; a tap still reaches the row.
+        DragHandler {
+            id: recallDrag
+            target: null
+            xAxis.enabled: false
+            grabPermissions: PointerHandler.CanTakeOverFromItems
+            property real from: 0
+            onActiveChanged: if (active) from = root.center.recallOffset
+            onTranslationChanged: if (active) root.center.recallOffset = from + root.olderSign * translation.y
+        }
+        WheelHandler {
+            target: null
+            onWheel: (wheel) => root.scrollRecallByWheel(wheel)
         }
     }
 
@@ -172,38 +216,41 @@ Item {
         id: recallControls
         objectName: "recallControls"
         visible: root.center.recallOpen
-        width: 228
+        // Clear all, the "N more" count beside it (open point 26), Do not disturb.
+        width: 300
         height: 26
-        readonly property real slotX: root.center.recall.count > 0
-            ? root.center.recall.get(root.center.recall.count - 1).cx : root.center.dockPoint.x
-        readonly property real slotY: root.center.recall.count > 0
-            ? root.center.recall.get(root.center.recall.count - 1).cy : root.center.dockPoint.y
-        readonly property real stepY: root.center.edge === "top" || (root.center.edge !== "bottom" && root.center.clockRect.y < root.center.recallRect.y) ? 1 : -1
+        // Past the band's far edge (the center keeps it on screen).
+        readonly property real slotX: root.center.recallControlsAt.x
         x: root.center.pillSide < 0 ? slotX - width + root.center.beadSize / 2 : slotX - root.center.beadSize / 2
-        y: slotY + stepY * (root.center.pillThickness + 8) - height / 2
+        y: root.center.recallControlsAt.y - height / 2
 
         ThemePalette { id: themePalette }
         Repeater {
             model: [
-                { id: "clearAll", label: "Clear all" },
-                { id: "dnd", label: "Do not disturb" }
+                { id: "clearAll", label: "Clear all", at: 0, w: 90 },
+                { id: "more", label: "", at: 98, w: 64 },
+                { id: "dnd", label: "Do not disturb", at: 170, w: 130 }
             ]
             delegate: Rectangle {
                 required property var modelData
                 required property int index
                 objectName: "recall-" + modelData.id
                 readonly property bool on: modelData.id === "dnd" && root.center.doNotDisturb
-                x: index * 98
-                width: index === 0 ? 90 : 130
+                x: modelData.at
+                width: modelData.w
+                visible: modelData.id !== "more" || root.center.recallOlder > 0
                 height: 26
                 radius: 13
                 color: on ? "#f2a516" : themePalette.button // PLACEHOLDER
                 border.color: themePalette.mid
-                Text { id: label; anchors.centerIn: parent; text: parent.modelData.label; font.pixelSize: 11; color: themePalette.buttonText }
+                Text { id: label; anchors.centerIn: parent; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: 11; color: themePalette.buttonText }
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {
-                        if (parent.modelData.id === "clearAll") {
+                        if (parent.modelData.id === "more") {
+                            // The next page of older rows.
+                            root.center.scrollRecall(Math.max(1, root.center.recallFit - 1))
+                        } else if (parent.modelData.id === "clearAll") {
                             root.center.clearAll()
                             root.center.recallOpen = false
                         } else {
@@ -241,6 +288,25 @@ Item {
             pie.pointerPressed(mouse.x, mouse.y)
         }
         onReleased: (mouse) => { if (mouse.button === Qt.LeftButton && pie.open) pie.pointerReleased(mouse.x, mouse.y) }
+    }
+
+    Keys.onPressed: (event) => {
+        if (!center.recallOpen || pie.open || replyingTo > 0)
+            return
+        const page = Math.max(1, center.recallFit - 1)
+        // Up and Page Up go toward the top of the screen, whichever end of
+        // the list that is.
+        const up = olderSign > 0 ? 1 : -1
+        switch (event.key) {
+        case Qt.Key_Up: center.scrollRecall(up); break
+        case Qt.Key_Down: center.scrollRecall(-up); break
+        case Qt.Key_PageUp: center.scrollRecall(up * page); break
+        case Qt.Key_PageDown: center.scrollRecall(-up * page); break
+        case Qt.Key_Home: center.recallOffset = 0; break
+        case Qt.Key_End: center.scrollRecall(center.recall.count + center.recallOlder + 1000); break
+        default: return
+        }
+        event.accepted = true
     }
 
     Keys.onEscapePressed: {
