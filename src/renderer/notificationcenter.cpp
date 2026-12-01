@@ -15,7 +15,7 @@ namespace tn = ticktock::notifications;
 namespace
 {
 const QStringList kRoles{u"key"_s, u"nid"_s, u"id"_s,       u"ids"_s,      u"count"_s,      u"slot"_s,         u"app"_s,
-                         u"appName"_s,   u"letter"_s,   u"color"_s,    u"title"_s,      u"text"_s,         u"body"_s,
+                         u"appName"_s,   u"appIcon"_s,  u"letter"_s,   u"color"_s,    u"title"_s,      u"text"_s,         u"body"_s,
                          u"time"_s,      u"kind"_s,     u"phase"_s,    u"progress"_s,   u"running"_s,      u"docking"_s,
                          u"cx"_s,        u"cy"_s,        u"expired"_s,  u"actions"_s,    u"hasReply"_s,     u"replyLabel"_s,
                          u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s};
@@ -279,8 +279,9 @@ QVariantMap NotificationCenter::row(uint id, int slot, bool docking, const QPoin
     r[u"cy"_s] = at.y();
     r[u"appName"_s] = name;
     // PLACEHOLDER: the bead shows the app's icon on the app's color (rule
-    // 6.1). Until themes and icons come in, a letter on a color made from the
-    // app's key.
+    // 6.1). The icon comes from the host (appIcon, a freedesktop icon name);
+    // the letter stands in when there is none. Until themes give the app's
+    // color, a color made from the app's key.
     r[u"letter"_s] = name.isEmpty() ? u"?"_s : name.left(1).toUpper();
     r[u"color"_s] = QColor::fromHsv(int(qHash(app) % 360), 120, 185).name();
     r[u"kind"_s] = QString::fromLatin1(tn::kindName(e ? e->kind : tn::Kind::Plain));

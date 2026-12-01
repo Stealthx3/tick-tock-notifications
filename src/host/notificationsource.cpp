@@ -124,13 +124,20 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
     const QString appName = n.applicationName();
     const QString key = n.desktopEntry().isEmpty() ? appName : n.desktopEntry();
     QString image;
+    QString iconName;
     if (n.icon().startsWith(u'/') || n.icon().startsWith(u"file:"_s)) {
         image = QUrl::fromUserInput(n.icon()).toString();
+    } else {
+        iconName = n.icon();
     }
+    // The bead shows the app's icon (rule 6.1): the app's own (from its
+    // desktop entry), else the icon name the notification carries.
+    const QString appIcon = n.applicationIconName().isEmpty() ? iconName : n.applicationIconName();
     return {
         {u"id"_s, n.id()},
         {u"app"_s, key},
         {u"appName"_s, appName.isEmpty() ? key : appName},
+        {u"appIcon"_s, appIcon},
         {u"title"_s, n.summary()},
         {u"text"_s, plainOneLine(n.rawBody().isEmpty() ? n.body() : n.rawBody())},
         {u"body"_s, unwrap(n.body())},
@@ -345,6 +352,7 @@ QVariantMap NotificationSource::jobMap(const QModelIndex &idx) const
     return {
         {u"app"_s, app.isEmpty() ? name : app},
         {u"appName"_s, name.isEmpty() ? app : name},
+        {u"appIcon"_s, idx.data(Notifications::ApplicationIconNameRole).toString()},
         {u"title"_s, idx.data(Notifications::SummaryRole).toString()},
         {u"text"_s, idx.data(Notifications::BodyRole).toString()},
         {u"kind"_s, u"download"_s},

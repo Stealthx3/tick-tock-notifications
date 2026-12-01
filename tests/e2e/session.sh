@@ -57,7 +57,7 @@ send() {
         return
     fi
     gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.Notify \
-        "$1" 0 "" "$2" "$3" "${4:-$noactions}" "${5:-$nohints}" "int32 ${6:--1}" | sed -E 's/^\(uint32 ([0-9]+),\)$/\1/'
+        "$1" 0 "${TT_ICON:-}" "$2" "$3" "${4:-$noactions}" "${5:-$nohints}" "int32 ${6:--1}" | sed -E 's/^\(uint32 ([0-9]+),\)$/\1/'
 }
 
 start() {
@@ -263,6 +263,19 @@ edges)
             -m org.freedesktop.Notifications.CloseNotification "$id" >/dev/null
         waitmatch State "" 20
     done
+    ;;
+icon)
+    # The bead shows the app's icon (rule 6.1); the letter only without one.
+    id=$(TT_ICON=dialog-information send "Notes" "With an icon" "Body" "$noactions")
+    waitmatch Beads "*:$id:*" 20
+    checkmatch has-the-icon "*,*" "$(call ItemCenter string:app-icon)"
+    call Snapshot "string:$h/icon.png" >/dev/null
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \
+        -m org.freedesktop.Notifications.CloseNotification "$id" >/dev/null
+    waitmatch State "" 20
+    id=$(TT_ICON=no-such-icon-anywhere send "Notes" "No icon" "Body" "$noactions")
+    waitmatch Beads "*:$id:*" 20
+    check letter-without-one "" "$(call ItemCenter string:app-icon)"
     ;;
 history)
     send "Chat" "Ann" "One" >/dev/null; send "Mail" "Invoice" "Two" >/dev/null; send "Chat" "Bob" "Three" >/dev/null

@@ -51,6 +51,11 @@ private Q_SLOTS:
         const QVariantMap row = c.beads()->get(0);
         QCOMPARE(row.value(u"title"_s).toString(), u"Ann"_s);
         QCOMPARE(row.value(u"time"_s).toString(), u"now"_s);
+        QVERIFY(row.contains(u"appIcon"_s)); // empty: the bead shows the letter
+        QCOMPARE(row.value(u"letter"_s).toString(), u"C"_s);
+        c.add(note(2, u"Mail"_s, u"Bob"_s, {{u"appIcon"_s, u"mail-message"_s}}));
+        QCOMPARE(c.beads()->get(0).value(u"appIcon"_s).toString(), u"mail-message"_s);
+        c.remove(2);
         QCOMPARE(row.value(u"cx"_s).toReal(), c.recallRect().center().x()); // over the recall button
         QVERIFY(row.value(u"cy"_s).toReal() < c.footprint().y());
         QCOMPARE(c.waitingCount(), 0);

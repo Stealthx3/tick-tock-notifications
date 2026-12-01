@@ -35,7 +35,11 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## The hide delay's range (in review)
+## The app's icon on the bead (in review)
+
+Branch `bead-app-icon`. Rule 6.1 says the bead shows the app's icon; it showed a letter. The host now passes `appIcon` (the app's icon from its desktop entry, else the icon name the notification carries; for a download, the job's app icon). The bead draws it with tick-tock-themes' `ThemeIcon`, full color, at 60 % of the bead (PLACEHOLDER size). The letter stays as the fallback when the icon theme has no such icon. The app's color is still a placeholder (tick-tock-themes). Tests: `center` checks that the role passes through. The new e2e case `icon` checks that `dialog-information` draws and that an unknown name falls back to the letter.
+
+## The hide delay's range (merged)
 
 Branch `hide-delay-range`. The plan (section 5.7) and the shell settings list give the hide delay a range of 3 s to 1 min, or Until dismissed. It was not enforced: a settings file with `HideDelay=1` gave a 1 s arc, and `600` gave ten minutes. The core now clamps every hide delay, general or per app, into the range (`clampHideDelay`), and reads the settings text itself (`parseHideDelay`, unit-tested). An unreadable per-app `HideDelay` used to become 5 s; now it is ignored and the app keeps the general delay, with a warning in the log. Test: `lifecycle` `hideDelayRangeAndParsing`.
 
@@ -136,10 +140,10 @@ Also passed:
 
 ## Next
 
-- Review and merge `hide-delay-range`; tick-tock-shell then moves the pin.
+- Review and merge `bead-app-icon`; tick-tock-shell then moves the pin.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
-- Themes: app icons and app colors (the look and palette come from the active theme now).
+- Themes: app colors (the look, palette and app icons come from the active theme now).
 - Sounds (the freedesktop sound theme, `sound` capability) with tick-tock-themes.
 
 ## Open points
@@ -162,7 +166,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 14. **A click on a pill** runs Open, its default action. With no default action (or once expired), Open starts the app, opens the URL the notification carries, or opens a download's result. Plasma does nothing there; rule 6.5 only says Open "opens the app". GUESS.
 15. **Countdown color** stays amber, as the rules say. Whether it should be the app's own color is open (decision log).
 16. **The history pie** opens from the recall button as a fan with a hub showing the total. Choosing a notification in it runs Open.
-17. **The bead's icon and color:** a letter, and a color made from the app's key (placeholders until themes and icons come in).
+17. **The bead's icon and color:** the app's icon (a letter when the icon theme has none), on a color made from the app's key (a placeholder until themes give app colors).
 18. **Placeholder names** chosen at M0: CMake package `TickTockNotifications`, QML URI `org.ticktock.notifications`. Now also the program `tick-tock-notifications`, its desktop file `org.ticktock.Notifications.desktop`, and the D-Bus name `org.ticktock.Notifications`.
 19. **Toolchain minimums** (CMake 3.24, Qt 6.8, KDE Frameworks 6.13), as at M0.
 20. **Upstream packaging bug:** `LibNotificationManagerConfig.cmake` (Plasma 6.8.3) links `KF6::ConfigCore` without finding KF6Config. Worked around in `CMakeLists.txt`; to report upstream as a merge request (KDE foundations p. 11).
