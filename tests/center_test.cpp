@@ -297,6 +297,9 @@ private Q_SLOTS:
         QCOMPARE(arrived.count(), 2);
         c.update(note(4, u"Other"_s, u"d replaced"_s)); // arrives again
         QCOMPARE(arrived.count(), 3);
+        c.add(note(5, u"Quiet"_s, u"e"_s, {{u"silent"_s, true}}));
+        QVERIFY(c.silent(5)); // suppress-sound: the layer plays nothing
+        QVERIFY(!c.silent(4));
         c.clearAll();
         QCOMPARE(c.describe(), QString());
     }

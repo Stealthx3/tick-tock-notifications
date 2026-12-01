@@ -44,6 +44,12 @@ Branch `app-colors`, the maintainer's decision of 2026-12-01: the bead's color (
 
 Tests: `core.appcolor` (the dominant color wins; neutral, empty, transparent and nearly grey icons give none), `renderer.appcolors` (a teal icon file of a known color samples as teal; cached per app; no icon gives the hashed hue). Lab `arch-plasma`: 22 of 22.
 
+## Apps defer to the theme's sound (merged)
+
+Branch `sound-capability`, the maintainer's decision on open point 28 (2026-12-01): Tick-Tock plays the theme's sound and apps defer to it. The server advertises the `sound` capability, so KNotification-based apps leave the sound to it and play none of their own: libnotificationmanager's `GetCapabilities` already lists `sound` (Plasma 6.6 and master), and an e2e test now holds that. A notification that asks for silence (`suppress-sound`) still gets no theme sound, on arrival or fold.
+
+Test: the e2e case `sound` (`sound` in the capabilities; `suppress-sound` plays nothing; a plain one plays `notificationArrive`), `center` (`silent`). Lab `arch-plasma`: 21 of 21.
+
 ## Notification sounds (merged)
 
 Branch `sounds`. The theme's notification sounds (rule 1.18), through tick-tock-themes' `FeedbackSounds` with the active theme: `notificationArrive` when a notification arrives as a bead and pill (new, replaced by its app, or back from a snooze), `notificationFold` when it folds to the recall button (Ember has none yet, so it stays silent). One that goes straight to recall (a muted app, Do not disturb) makes no sound, and Do not disturb mutes them. PLACEHOLDER: the volume and per-sound levels wait for the shared `[Sound]` settings (reserved by tick-tock-themes); until then full volume. The center gains an `arrived(id)` signal; the host a test property `LastSound`.
@@ -268,7 +274,8 @@ Questions the design documents do not answer; each has a marked placeholder in c
 24. **Reporting the packaging bug upstream (open point 20).** Decided (2026-12-01): the maintainer files it. As drafted: file it against plasma-workspace (`LibNotificationManagerConfig.cmake.in`, which has `find_dependency` lines for Qt6Core, Qt6Gui, Qt6Quick and KF6ItemModels but none for KF6Config: add one), and keep the workaround until the Plasma range has it. The merge request text, ready to file: `docs/upstream/plasma-workspace-mr.md`.
 25. **More notifications than fit.** Decided (2026-12-01): recall scrolls its older rows and keeps Clear all and Do not disturb on screen; the beads showing are capped and the oldest folds away early. Built on branch `overflow` (wheel scrolling).
 26. **Showing that recall has more.** Decided (2026-12-01): one continuous list, the row where it goes on cut off and faded, each input's own scroll gesture, and an "N more" count beside Clear all. Built on branch `recall-list`. Still placeholders: how much of the cut row shows (half a row), its fade (45 % opacity), and the count's look; they go to tick-tock-themes.
-28. **Two sounds for one notification.** Apps that use KNotification play their own event sound (through the desktop's sound theme, Ember's `org.ticktock.ember` in a Tick-Tock session), and the shell now plays the theme's `notificationArrive` as well, so such a notification can sound twice. Apps can also ask for no sound (the `suppress-sound` hint) or a sound of their own (`sound-file`, `sound-name`). Recommended default: play the theme's arrival sound only when the notification names no sound of its own and does not ask for silence, and advertise the `sound` capability so apps leave the sound to the shell. Needs a decision (rule 1.18 does not say whose sound wins).
+28. **Two sounds for one notification.** Closed (maintainer, 2026-12-01: "App defers"): the theme's sound plays and apps defer to it (the `sound` capability); `suppress-sound` still means silence. Built on branch `sound-capability`.
+29. **The app's color.** Decided (maintainer, 2026-12-01): the dominant color of the app's icon, cached per app, the hashed hue as fallback; a theme may override it later. Built on branch `app-colors`.
 
 ## Interface needs
 
