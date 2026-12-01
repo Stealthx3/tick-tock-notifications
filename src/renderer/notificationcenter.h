@@ -107,6 +107,9 @@ public:
     qreal fanStart() const;
     /// Uses the fallback anchor (bottom center) for a screen of this size.
     Q_INVOKABLE void useFallbackAnchor(qreal screenWidth, qreal screenHeight);
+    /// Where The Timepiece is, all at once: one anchorChanged and one
+    /// layout, never a mix of the old place and the new.
+    Q_INVOKABLE void setAnchor(const QString &edge, const QRectF &footprint, const QRectF &clock, const QRectF &recall);
 
     KeyedListModel *beads() { return &m_beads; }
     KeyedListModel *recall() { return &m_recall; }

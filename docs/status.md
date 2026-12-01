@@ -35,7 +35,16 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## The app's icon on the bead (in review)
+## Reading The Timepiece without blocking (in review)
+
+Branch `timepiece-async`. Two robustness fixes in how the host follows The Timepiece:
+
+- **No blocking.** It read The Timepiece every 500 ms with a blocking D-Bus call on the UI thread. A Timepiece that stalled (stopped, or busy) froze the notifications for up to D-Bus's 25 s timeout. Now one call at a time goes out asynchronously, with a 400 ms timeout. While The Timepiece is there but does not answer, the last place is kept. The fallback (bottom center) is only for a Timepiece that is gone.
+- **One step.** A move was applied as four property writes (edge, footprint, clock, recall button). Each one laid the beads out again, against a mix of the old place and the new. `NotificationCenter::setAnchor` now applies it whole: one change and one layout.
+
+Tests: `center` `theAnchorMovesInOneStep`. The new e2e case `stall` moves The Timepiece to the top, stops it (SIGSTOP), and checks that a notification still arrives at once (93 ms in the lab) and that the anchor stays at the top.
+
+## The app's icon on the bead (merged)
 
 Branch `bead-app-icon`. Rule 6.1 says the bead shows the app's icon; it showed a letter. The host now passes `appIcon` (the app's icon from its desktop entry, else the icon name the notification carries; for a download, the job's app icon). The bead draws it with tick-tock-themes' `ThemeIcon`, full color, at 60 % of the bead (PLACEHOLDER size). The letter stays as the fallback when the icon theme has no such icon. The app's color is still a placeholder (tick-tock-themes). Tests: `center` checks that the role passes through. The new e2e case `icon` checks that `dialog-information` draws and that an unknown name falls back to the letter.
 
@@ -140,7 +149,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `bead-app-icon`; tick-tock-shell then moves the pin.
+- Review and merge `timepiece-async`; tick-tock-shell then moves the pin.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app colors (the look, palette and app icons come from the active theme now).

@@ -277,6 +277,34 @@ icon)
     waitmatch Beads "*:$id:*" 20
     check letter-without-one "" "$(call ItemCenter string:app-icon)"
     ;;
+stall)
+    # A Timepiece that stops answering must not stall the notifications:
+    # the host asks it without blocking, and keeps its last place while it
+    # does not answer (the fallback is only for a Timepiece that is gone).
+    # The Timepiece moves to the top first, so a fallback would show.
+    if [ -n "$TT_TIMEPIECE" ] && [ -n "$(tprop RecallRect)" ]; then
+        tp=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+            string:org.ticktock.Timepiece 2>/dev/null | awk '{print $2}')
+        info "timepiece pid $tp"
+        tcall SetDefaultPlacement string:top-center >/dev/null
+        waitmatch Anchor "top *" 30
+        kill -STOP "$tp"
+        sleep 1
+        t0=$(date +%s%N)
+        id=$(send "Chat" "Ann" "While The Timepiece is stopped" "$noactions")
+        waitmatch Beads "*:$id:*" 20
+        t1=$(date +%s%N)
+        checkmatch arrives-while-it-stalls "*:$id:*" "$(prop Beads)"
+        checkmatch keeps-its-place "top *" "$(prop Anchor)"
+        check answers-at-once yes "$([ $(( (t1 - t0) / 1000000 )) -lt 1500 ] && echo yes || echo no)"
+        info "arrived in $(( (t1 - t0) / 1000000 )) ms"
+        kill -CONT "$tp"
+        sleep 1
+        checkmatch still-there "top *" "$(prop Anchor)"
+    else
+        info "no Timepiece: nothing to stall"
+    fi
+    ;;
 history)
     send "Chat" "Ann" "One" >/dev/null; send "Mail" "Invoice" "Two" >/dev/null; send "Chat" "Bob" "Three" >/dev/null
     sleep 0.5
