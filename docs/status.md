@@ -41,7 +41,7 @@ Branch `recall-expand-away`. The maintainer's decision (2026-11-30, after the De
 
 - Core: `ListGeometry::growY` and `expandedPillRect()`. Renderer: `NotificationCenter::pillGrowth`.
 - BeadPill: the first line (title, time, Answer and Decline) stays on the bead's row whichever way the pill grows, so nothing moves under the pointer. Growing up, the body, preview and quick replies stack above it, in the same order.
-- The notification pie's fan sits on the pill's edge away from the screen edge: its top edge, facing up, except on the top edge and the top corners of the side edges, where it sits on the bottom edge, facing down. Rule 6.5 says "top edge"; this applies the same never-cut-off reasoning. To confirm (open point 22).
+- The notification pie's fan sits on the pill's edge away from the screen edge: its top edge, facing up, except on the top edge and the top corners of the side edges, where it sits on the bottom edge, facing down. Rule 6.5 says "top edge"; this applies the same never-cut-off reasoning, confirmed (open point 22, for the artbook to reword).
 - Tests: `listgeometry` `expandsAwayFromTheEdge` (all ten placements of rule 4.8, the newest pill and three older ones fully expanded, on screen and clear of The Timepiece), `center` `pillsGrowAwayFromTheEdge`, and the new e2e case `edges`. With The Timepiece, `edges` moves it to each of the ten placements (`SetDefaultPlacement`), expands a pill and checks it. `quickreply` checks the upward growth on the bottom edge, and `pie` reads the open pill's top edge. The host has a new test method, `ItemRect`.
 - Lab, 2026-11-30: `arch-plasma` 11 of 11, then `edges` on its own, with The Timepiece at all ten placements. Dell (Ubuntu 26.10, Plasma 6.7.5, Qt 6.11; native build against the installed pie engine, themes and Timepiece; headless nested KWin): 12 of 12, and the snapshots show the expansion at each placement.
 
@@ -159,7 +159,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 19. **Toolchain minimums** (CMake 3.24, Qt 6.8, KDE Frameworks 6.13), as at M0.
 20. **Upstream packaging bug:** `LibNotificationManagerConfig.cmake` (Plasma 6.8.3) links `KF6::ConfigCore` without finding KF6Config. Worked around in `CMakeLists.txt`; to report upstream as a merge request (KDE foundations p. 11).
 21. **App timeouts.** No document covers an app's own `expire_timeout`. Read as Plasma does: the arc runs no longer than the app's timeout, then the notification expires (the app is told, its actions dim) and waits in recall. The timeout runs on the wall clock, not paused by hovering, recall or snoozing. GUESS.
-22. **Where the notification pie's fan sits when the pill grows down.** Rule 6.5 puts the fan on the pill's top edge. Where pills grow down (the top edge, and the top corners of the side edges), it now sits on the pill's bottom edge, facing down, so it is not cut off and does not cover the edge. This follows the maintainer's decision on expanding away from the edge. To confirm, and to route to the artbook.
+22. **Where the notification pie's fan sits when the pill grows down.** Rule 6.5 puts the fan on the pill's top edge. Where pills grow down (the top edge, and the top corners of the side edges), it now sits on the pill's bottom edge, facing down, so it is not cut off and does not cover the edge. This follows the maintainer's decision on expanding away from the edge. Confirmed by the integration session (2026-11-30) as part of that decision; open only for the artbook to reword rule 6.5.
 
 ## Interface needs
 
