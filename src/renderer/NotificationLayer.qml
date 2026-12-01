@@ -9,7 +9,8 @@
 //
 // PLACEHOLDER LOOK (milestone M4): see BeadPill.qml. The pies use
 // tick-tock-pie-engine's PieController and PieView (org.ticktock.pieengine,
-// loaded at run time) with the engine's placeholder look.
+// loaded at run time) with the active theme's look, and take their input
+// through tick-tock-input's PieInputArea.
 
 import QtQuick
 import org.ticktock.input
@@ -318,21 +319,32 @@ Item {
         z: 5
     }
 
-    // While a pie is open the whole surface hands the pointer to the engine.
-    // PLACEHOLDER: straight into the engine's pointer intents until it is
-    // routed through tick-tock-input's PieInputArea.
-    MouseArea {
+    // While a pie is open, tick-tock-input's PieInputArea takes every input
+    // over the whole surface (pointer, touch, pen, keys, the wheel, a
+    // controller) through the matrix rows and drives the pie (rule 1.11).
+    // A press-and-hold stroke that opened the pie from a pill stays with
+    // that pill until it is released, which forwards it (BeadPill.qml).
+    PieInputArea {
+        id: pieInput
+        objectName: "pieInput"
         anchors.fill: parent
         z: 6
         enabled: pie.open
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onPositionChanged: (mouse) => pie.pointerMoved(mouse.x, mouse.y)
-        onPressed: (mouse) => {
-            if (mouse.button === Qt.RightButton) { pie.back(); return }
-            pie.pointerPressed(mouse.x, mouse.y)
-        }
-        onReleased: (mouse) => { if (mouse.button === Qt.LeftButton && pie.open) pie.pointerReleased(mouse.x, mouse.y) }
+        visible: pie.open
+        controller: pie
+    }
+    // The keys follow what is open: the pie, else an open reply field keeps
+    // its own, else recall's list, else the layer.
+    readonly property bool pieShown: pie.open
+    onPieShownChanged: {
+        if (pieShown)
+            pieInput.forceActiveFocus()
+        else if (replyingTo > 0)
+            return
+        else if (recallShown)
+            recallInput.forceActiveFocus()
+        else if (pieInput.activeFocus)
+            root.forceActiveFocus()
     }
 
     Keys.onEscapePressed: {
