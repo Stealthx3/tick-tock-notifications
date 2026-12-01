@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: Tick-Tock contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+-->
+<!-- The notifications' settings (shell settings list, "Notification hide
+     delay" and "Do not disturb hours"), in the shell's one settings file,
+     ~/.config/ticktockrc, group [Notifications] (maintainer's decision 18,
+     2026-12-01). Per-app rules sit under it in [Notifications][Applications]
+     [<app>] (HideDelay, Mute); they are keyed by app, so the host reads them
+     with KConfigGroup. -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name="ticktockrc"/>
+  <group name="Notifications">
+    <entry name="HideDelay" type="String">
+      <label>The hide delay: seconds (3 to 60), or until-dismissed.</label>
+      <!-- GUESS 5 s (shell settings list, matching Plasma). -->
+      <default>5</default>
+    </entry>
+    <entry name="DoNotDisturb" type="Bool">
+      <label>Do not disturb: new notifications go straight to recall.</label>
+      <default>false</default>
+    </entry>
+  </group>
+</kcfg>

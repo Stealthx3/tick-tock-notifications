@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+File=notificationssettings.kcfg
+ClassName=NotificationsSettings
+Mutators=true
+ItemAccessors=true
