@@ -30,8 +30,9 @@
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusError>
-#include <QDBusInterface>
-#include <QDBusReply>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QFile>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
@@ -146,6 +147,8 @@ public:
         ReloadSettings();
 
         // Where The Timepiece is.
+        // Asked without blocking, one question at a time: a Timepiece that
+        // stalls must never stall the notifications.
         m_timepiecePoll.setInterval(500);
         connect(&m_timepiecePoll, &QTimer::timeout, this, &NotificationsHost::readTimepiece);
         m_timepiecePoll.start();
@@ -366,9 +369,28 @@ private Q_SLOTS:
     }
     void readTimepiece()
     {
-        QDBusInterface tp(u"org.ticktock.Timepiece"_s, u"/Timepiece"_s, u"org.freedesktop.DBus.Properties"_s);
-        QDBusReply<QVariantMap> all = tp.call(u"GetAll"_s, u"org.ticktock.Timepiece"_s);
-        if (!all.isValid()) {
+        if (m_timepieceAsking) {
+            return;
+        }
+        m_timepieceAsking = true;
+        QDBusMessage get = QDBusMessage::createMethodCall(u"org.ticktock.Timepiece"_s, u"/Timepiece"_s,
+                                                          u"org.freedesktop.DBus.Properties"_s, u"GetAll"_s);
+        get << u"org.ticktock.Timepiece"_s;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(get, kTimepieceTimeoutMs), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+            w->deleteLater();
+            m_timepieceAsking = false;
+            const QDBusPendingReply<QVariantMap> all = *w;
+            if (all.isError() && all.error().type() == QDBusError::NoReply) {
+                // There but slow (stopped, or busy): keep the last place.
+                return;
+            }
+            onTimepiece(all.isError() ? std::nullopt : std::optional<QVariantMap>(all.value()));
+        });
+    }
+    void onTimepiece(const std::optional<QVariantMap> &all)
+    {
+        if (!all) {
             if (!m_fallback) {
                 const QSize s = m_window->screen()->size();
                 QMetaObject::invokeMethod(m_center, "useFallbackAnchor", Q_ARG(qreal, s.width()), Q_ARG(qreal, s.height()));
@@ -377,7 +399,7 @@ private Q_SLOTS:
             return;
         }
         m_fallback = false;
-        const QVariantMap p = all.value();
+        const QVariantMap p = *all;
         const QString placement = p.value(u"Placement"_s).toString();
         const QString edge = placement.section(u'-', 0, 0);
         const QRectF footprint = parseRect(p.value(u"Footprint"_s).toString());
@@ -394,10 +416,8 @@ private Q_SLOTS:
             recall = vertical ? QRectF(c.x() - 16, before ? clock.top() - 32 : clock.bottom(), 32, 32)
                               : QRectF(before ? clock.left() - 32 : clock.right(), c.y() - 16, 32, 32);
         }
-        m_center->setProperty("edge", edge);
-        m_center->setProperty("footprint", footprint);
-        m_center->setProperty("clockRect", clock);
-        m_center->setProperty("recallRect", recall);
+        QMetaObject::invokeMethod(m_center, "setAnchor", Q_ARG(QString, edge), Q_ARG(QRectF, footprint), Q_ARG(QRectF, clock),
+                                  Q_ARG(QRectF, recall));
     }
 
 private:
@@ -476,6 +496,8 @@ private:
     QString m_regionText;
     int m_lastWaiting = -1;
     bool m_fallback = false;
+    bool m_timepieceAsking = false;
+    static constexpr int kTimepieceTimeoutMs = 400;
     const bool m_commitState = qEnvironmentVariableIntValue("TICKTOCK_NOTIFICATIONS_COMMIT_STATE") == 1;
 };
 

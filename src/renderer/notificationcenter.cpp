@@ -230,6 +230,21 @@ void NotificationCenter::setRecallRect(const QRectF &r)
     rebuild();
 }
 
+void NotificationCenter::setAnchor(const QString &edge, const QRectF &footprint, const QRectF &clock, const QRectF &recall)
+{
+    tn::Anchor a;
+    a.edge = tn::edgeFromName(edge.toLatin1().constData());
+    a.footprint = toRect(footprint);
+    a.clock = toRect(clock);
+    a.recall = toRect(recall);
+    if (a.edge == m_anchor.edge && footprint == this->footprint() && clock == clockRect() && recall == recallRect()) {
+        return;
+    }
+    m_anchor = a;
+    Q_EMIT anchorChanged();
+    rebuild();
+}
+
 void NotificationCenter::useFallbackAnchor(qreal w, qreal h)
 {
     m_anchor = tn::fallbackAnchor(w, h);

@@ -200,6 +200,23 @@ private Q_SLOTS:
         QCOMPARE(c.pillGrowth(), 1); // the top corner
     }
 
+    void theAnchorMovesInOneStep()
+    {
+        // A move of The Timepiece arrives whole: one anchorChanged, and the
+        // beads go straight to the new place (never a mix of old and new).
+        NotificationCenter c;
+        c.useFallbackAnchor(1280, 800);
+        c.advance(0);
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        QSignalSpy moved(&c, &NotificationCenter::anchorChanged);
+        c.setAnchor(u"top"_s, {586, 6, 76, 44}, {618, 6, 44, 44}, {586, 12, 32, 32});
+        QCOMPARE(moved.count(), 1);
+        QCOMPARE(c.pillGrowth(), 1);
+        QVERIFY(c.beads()->get(0).value(u"cy"_s).toReal() > 50); // under The Timepiece
+        c.setAnchor(u"top"_s, {586, 6, 76, 44}, {618, 6, 44, 44}, {586, 12, 32, 32});
+        QCOMPARE(moved.count(), 1); // the same place: nothing
+    }
+
     void menusFromTheCenter()
     {
         NotificationCenter c;
