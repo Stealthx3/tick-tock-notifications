@@ -280,7 +280,9 @@ private Q_SLOTS:
     {
         NotificationCenter c;
         c.advance(0);
+        QSignalSpy arrived(&c, &NotificationCenter::arrived);
         c.add(note(1, u"Noisy"_s, u"a"_s));
+        QCOMPARE(arrived.count(), 1); // showing: its sound
         QSignalSpy mute(&c, &NotificationCenter::muteChanged);
         c.choose(u"notification.mute"_s, {{u"id"_s, u"1"_s}});
         QCOMPARE(mute.count(), 1);
@@ -289,6 +291,15 @@ private Q_SLOTS:
         c.setDoNotDisturb(true);
         c.add(note(3, u"Other"_s, u"c"_s));
         QCOMPARE(c.phase(3), u"docked"_s);
+        QCOMPARE(arrived.count(), 1); // muted and Do not disturb: silent
+        c.setDoNotDisturb(false);
+        c.add(note(4, u"Other"_s, u"d"_s));
+        QCOMPARE(arrived.count(), 2);
+        c.update(note(4, u"Other"_s, u"d replaced"_s)); // arrives again
+        QCOMPARE(arrived.count(), 3);
+        c.add(note(5, u"Quiet"_s, u"e"_s, {{u"silent"_s, true}}));
+        QVERIFY(c.silent(5)); // suppress-sound: the layer plays nothing
+        QVERIFY(!c.silent(4));
         c.clearAll();
         QCOMPARE(c.describe(), QString());
     }

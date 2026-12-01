@@ -536,6 +536,10 @@ void NotificationCenter::step()
             }
             continue;
         }
+        if (ev.type == tn::Event::Woke) {
+            Q_EMIT arrived(ev.id);
+            continue;
+        }
         if (ev.type != tn::Event::Folded) {
             continue;
         }
@@ -598,8 +602,11 @@ void NotificationCenter::add(const QVariantMap &n)
         data[u"created"_s] = QDateTime::currentMSecsSinceEpoch();
     }
     m_data[id] = data;
-    m_life.add(incoming(data), now());
+    const bool showing = m_life.add(incoming(data), now()) == tn::Phase::Showing;
     settle();
+    if (showing && phase(id) == u"showing"_s) {
+        Q_EMIT arrived(id);
+    }
 }
 
 void NotificationCenter::update(const QVariantMap &n)
@@ -616,6 +623,9 @@ void NotificationCenter::update(const QVariantMap &n)
     data.remove(u"expired"_s); // a replacement is live again
     m_life.replace(incoming(data), now());
     settle();
+    if (phase(id) == u"showing"_s) {
+        Q_EMIT arrived(id);
+    }
 }
 
 void NotificationCenter::setFields(uint id, const QVariantMap &fields)
@@ -677,6 +687,11 @@ qreal NotificationCenter::fraction(uint id, qint64) const
 QVariantMap NotificationCenter::notification(uint id) const
 {
     return m_data.contains(id) ? row(id, -1, false, {}) : QVariantMap{};
+}
+
+bool NotificationCenter::silent(uint id) const
+{
+    return m_data.value(id).value(u"silent"_s).toBool();
 }
 
 QString NotificationCenter::phase(uint id) const

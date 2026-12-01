@@ -176,6 +176,8 @@ public:
     Q_INVOKABLE qreal fraction(uint id, qint64 clock) const;
     Q_INVOKABLE QVariantMap notification(uint id) const;
     Q_INVOKABLE QString phase(uint id) const;
+    /// The app asked for no sound (suppress-sound): no theme sound for it.
+    Q_INVOKABLE bool silent(uint id) const;
     Q_INVOKABLE void toggleRecall();
     Q_INVOKABLE QString notificationMenu(uint id) const;
     Q_INVOKABLE QString historyMenu() const;
@@ -221,6 +223,9 @@ Q_SIGNALS:
     // To QML.
     void replyFieldRequested(uint id);
     void folded(uint id);
+    /// It arrived as a bead and pill: new, replaced by its app, or back from
+    /// a snooze (not one that went straight to recall). For its sound.
+    void arrived(uint id);
 
 private:
     using Ms = ticktock::notifications::Ms;

@@ -54,6 +54,25 @@ Item {
     Connections {
         target: root.center
         function onReplyFieldRequested(id) { root.replyingTo = id }
+        // The theme's notification sounds (rule 1.18): arriving as a bead
+        // and pill, and folding to the recall button (Ember has no fold
+        // sound yet: it stays silent).
+        // Apps defer to these (the server advertises "sound"; open point 28,
+        // decided), except one that asks for no sound at all.
+        function onArrived(id) { if (!root.center.silent(id)) sounds.play("notificationArrive") }
+        function onFolded(id) { if (!root.center.silent(id)) sounds.play("notificationFold") }
+    }
+
+    /// The last sound played, or that would have played (tests): "event
+    /// audible|muted|silent".
+    property string lastSound: ""
+    FeedbackSounds {
+        id: sounds
+        theme: ActiveTheme.theme
+        // Do not disturb mutes them (rule 1.18). PLACEHOLDER: volume and
+        // per-sound levels wait for the shared [Sound] settings.
+        muted: root.center.doNotDisturb
+        onPlayed: (event, url, volume, audible) => root.lastSound = event + " " + (audible ? "audible" : "muted")
     }
 
     /// The rectangles that take the pointer when not `fullInput`.

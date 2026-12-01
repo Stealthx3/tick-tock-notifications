@@ -109,6 +109,8 @@ lifecycle)
     checkmatch arrives-as-a-pill "$id:Tester:showing" "$(prop State)"
     check mapped "boolean true" "$(prop Mapped)"
     check waiting-before "int32 0" "$(prop Waiting)"
+    # The theme's arrival sound (rule 1.18; audible only with an audio device).
+    checkmatch arrival-sound "notificationArrive *" "$(prop LastSound)"
     # Decision 19: on The Timepiece's screen (a Timepiece with Screen).
     if [ -n "$TT_TIMEPIECE" ] && [ -n "$(tprop Screen)" ]; then
         check on-the-timepieces-screen "$(tprop Screen)" "$(prop Screen)"
@@ -336,6 +338,18 @@ screens)
     call FollowScreen "string:Nowhere-9" >/dev/null; sleep 0.5
     check unknown-name-goes-to-the-primary "$first" "$(prop Screen)"
     check still-shown "boolean true" "$(prop Mapped)"
+    ;;
+sound)
+    # Apps defer to the theme's sound: the server advertises "sound" (open
+    # point 28, decided), and suppress-sound still means silence.
+    caps=$(gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetCapabilities)
+    checkmatch sound-capability "*'sound'*" "$caps"
+    id=$(send "Quiet" "Hush" "no sound" "$noactions" "@a{sv} {'suppress-sound': <true>}")
+    waitmatch Beads "*:$id:*" 20
+    check suppressed-is-silent "" "$(prop LastSound)"
+    id=$(send "Loud" "Hello" "a sound")
+    waitmatch Beads "*:$id:*" 20
+    checkmatch theme-sound-plays "notificationArrive *" "$(prop LastSound)"
     ;;
 speed)
     # The shell's animation speed, read from ticktockrc and reread.
