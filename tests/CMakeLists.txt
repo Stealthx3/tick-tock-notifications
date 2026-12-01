@@ -75,9 +75,9 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     # commit while the lab's headless nested KWin cannot composite.
     set(_cases lifecycle)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
-        list(APPEND _cases pie quickreply kinds history edges icon stall)
+        list(APPEND _cases pie quickreply kinds history edges icon stall dnd)
     else()
-        message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon and stall need Qt's private Gui headers here; left out")
+        message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall and dnd need Qt's private Gui headers here; left out")
     endif()
     foreach(_case ${_cases})
         add_test(NAME tick-tock-notifications.e2e.${_case}

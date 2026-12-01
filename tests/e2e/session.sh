@@ -305,6 +305,16 @@ stall)
         info "no Timepiece: nothing to stall"
     fi
     ;;
+dnd)
+    dbus-monitor --session "type=signal,interface=org.ticktock.Notifications,member=DoNotDisturbChanged" >"$h/dnd.log" 2>&1 &
+    sleep 0.3
+    call SetDoNotDisturb boolean:true >/dev/null; sleep 0.3
+    call SetDoNotDisturb boolean:true >/dev/null; sleep 0.3
+    call SetDoNotDisturb boolean:false >/dev/null; sleep 0.5
+    check dnd-off-again "boolean false" "$(prop DoNotDisturb)"
+    sig=$(grep -A1 'member=DoNotDisturbChanged' "$h/dnd.log" | grep -o 'boolean [a-z]*' | tr '\n' ' ')
+    check dnd-signal-once-per-change "boolean true boolean false " "$sig"
+    ;;
 history)
     send "Chat" "Ann" "One" >/dev/null; send "Mail" "Invoice" "Two" >/dev/null; send "Chat" "Bob" "Three" >/dev/null
     sleep 0.5

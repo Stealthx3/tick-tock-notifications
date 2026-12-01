@@ -278,6 +278,9 @@ public Q_SLOTS:
 Q_SIGNALS:
     /// The recall button's count changed (rule 6.3).
     void WaitingChanged(int count);
+    /// Do not disturb was turned on or off, from any source: the pie, the
+    /// SetDoNotDisturb call or the settings file.
+    void DoNotDisturbChanged(bool on);
 
 private Q_SLOTS:
     void onChanged()
@@ -364,6 +367,7 @@ private Q_SLOTS:
     }
     void onDoNotDisturb(bool on)
     {
+        Q_EMIT DoNotDisturbChanged(on);
         m_config->group(u"General"_s).writeEntry("DoNotDisturb", on, KConfig::Notify);
         m_config->sync();
     }
