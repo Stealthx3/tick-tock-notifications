@@ -35,7 +35,13 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Settings in ticktockrc (in review)
+## The shell's animation speed (in review)
+
+Branch `animation-speed`. The bead and pill motion follows the shell's speed, `ticktockrc [Animation] AllEffects` (tick-tock-themes `docs/settings-conventions.md`, decided 2026-12-01): `off` (instant), `faster` 0.5×, `fast` 0.75×, `standard` 1×, `slow` 1.5×, `slower` 2×. Standard is today's look (the half-speed timings of 29 November), so the durations here are unchanged. It is read, never written, and reread when the file changes; an unreadable value is standard, with a warning. The hide countdown is a duration and is never scaled. `--motion` still wins (the tests run with 0). No per-effect overrides yet (`[Notifications] <Effect>Speed` would hold them).
+
+Tests: `lifecycle` `animationSpeeds` (`parseAnimationSpeed` in the core's `motion.h`), and the e2e case `speed` (`slower` from the file, then `off` when it changes, and the file left as written). Lab `arch-plasma`: 18 of 18.
+
+## Settings in ticktockrc (merged)
 
 Branch `settings-kcfg`, the maintainer's decision 18 of 2026-12-01: KConfigXT-generated classes, all in one `~/.config/ticktockrc`, one group per component.
 
@@ -176,7 +182,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `settings-kcfg`.
+- Review and merge `recall-list` and `animation-speed`.
 - Notifications follow The Timepiece's screen (decision of 2026-12-01 on open point 23), on its `Screen` property (`s`, the output's name) and `ScreenChanged(s)`, agreed with the Timepiece thread; built once that is on tick-tock-timepiece main.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
