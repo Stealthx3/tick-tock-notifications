@@ -43,7 +43,13 @@ Branch `follow-screen`, the maintainer's decision 19 of 2026-12-01 (open point 2
 - The Timepiece's rectangles are in its own screen's coordinates, so the beads line up against it there. With no Timepiece, the fallback anchor uses the screen the surface is on.
 - D-Bus: `Screen` (the output the surface is on) and, for tests, `FollowScreen(s)`.
 
-Tests: the e2e case `screens` (nested KWin with two outputs, no Timepiece): onto the second, a notification arrives and shows there, then a name not here goes back to the primary. The `lifecycle` case checks the surface is on The Timepiece's screen once The Timepiece reports one. Lab `arch-plasma`: 18 of 18.
+Tests: the e2e case `screens` (nested KWin with two outputs, no Timepiece): onto the second, a notification arrives and shows there, then a name not here goes back to the primary. The `lifecycle` case checks the surface is on The Timepiece's screen once The Timepiece reports one. Lab `arch-plasma`, merged with main: 19 of 19.
+
+## The shell's animation speed (merged)
+
+Branch `animation-speed`. The bead and pill motion follows the shell's speed, `ticktockrc [Animation] AllEffects` (tick-tock-themes `docs/settings-conventions.md`, decided 2026-12-01): `off` (instant), `faster` 0.5×, `fast` 0.75×, `standard` 1×, `slow` 1.5×, `slower` 2×. Standard is today's look (the half-speed timings of 29 November), so the durations here are unchanged. It is read, never written, and reread when the file changes; an unreadable value is standard, with a warning. The hide countdown is a duration and is never scaled. `--motion` still wins (the tests run with 0). No per-effect overrides yet (`[Notifications] <Effect>Speed` would hold them).
+
+Tests: `lifecycle` `animationSpeeds` (`parseAnimationSpeed` in the core's `motion.h`), and the e2e case `speed` (`slower` from the file, then `off` when it changes, and the file left as written). Lab `arch-plasma`: 18 of 18.
 
 ## Recall as one continuous list (merged)
 
@@ -198,6 +204,7 @@ Also passed:
 ## Next
 
 - Review and merge `follow-screen`.
+- Recall's scroll gestures through tick-tock-input's matrix format 7 (`scroll-list`, `when: list`, with a `listOlderUp` flag from the host), once that is on tick-tock-input main (tick-tock-input#19).
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 - Route the pies' input through tick-tock-input's `PieInputArea`. Then aiming a notification with the keyboard or a gamepad holds its arc too (rule 6.2, "aiming").
 - Themes: app colors (the look, palette and app icons come from the active theme now).
