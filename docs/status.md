@@ -35,7 +35,11 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## The app's color (in review)
+## The settings schema installed (in review)
+
+Branch `install-kcfg`, for tick-tock-themes (plan task 6.3): `notificationssettings.kcfg` is installed to `${KDE_INSTALL_KCFGDIR}` (`share/config.kcfg/`), so the Tick-Tock modules in System Settings read and write `[Notifications]` through it. Per-app rules (`[Notifications][Applications][<app>]`) stay as they are; the modules use KConfigGroup for them. Checked: `cmake --install` puts it at `share/config.kcfg/notificationssettings.kcfg`.
+
+## The app's color (merged)
 
 Branch `app-colors`, the maintainer's decision of 2026-12-01: the bead's color (rule 6.1, "the app's icon on the app's color") is the dominant color of the app's icon, sampled once per app and cached; the hue hashed from the app's key stays as the fallback when there is no icon. A theme may override it per app later.
 
@@ -246,7 +250,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `app-colors`.
+- Review and merge `install-kcfg`.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 
 ## Open points

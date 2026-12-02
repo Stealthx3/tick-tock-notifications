@@ -25,6 +25,9 @@ add_executable(tick-tock-notifications
 )
 # Settings: KConfigXT, in the shell's one ticktockrc (decision 18).
 kconfig_add_kcfg_files(tick-tock-notifications notificationssettings.kcfgc)
+# The schema too, so the Tick-Tock modules in System Settings read and write
+# [Notifications] through it (tick-tock-themes docs/settings-conventions.md).
+install(FILES notificationssettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
 qt6_add_resources(tick-tock-notifications notificationshost_qml
     PREFIX "/qt/qml/org/ticktock/notificationshost"
     FILES NotificationsSurface.qml)
