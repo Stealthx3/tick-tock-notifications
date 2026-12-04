@@ -49,6 +49,7 @@ struct Item {
     std::string label;
     std::string icon;
     std::string description;
+    std::string badge; ///< at most 4 characters (menu model)
     bool enabled = true;
     std::string type; ///< leaf: the action type
     std::vector<std::pair<std::string, std::string>> args;
@@ -63,6 +64,9 @@ std::string write(const Item &it)
     }
     if (!it.description.empty()) {
         s += ",\"description\":" + jsonString(it.description);
+    }
+    if (!it.badge.empty()) {
+        s += ",\"badge\":" + jsonString(it.badge);
     }
     if (!it.enabled) {
         s += ",\"enabled\":false";
@@ -199,7 +203,8 @@ std::string historyMenu(const std::vector<HistoryApp> &apps)
         Item app;
         app.id = "app:" + a.app;
         app.label = a.label.empty() ? a.app : a.label;
-        app.description = std::to_string(a.notifications.size());
+        // The count on the slice's rim (plate nt-history), at most 4 characters.
+        app.badge = a.notifications.size() > 999 ? "999+" : std::to_string(a.notifications.size());
         app.icon = a.icon; // the app's slice shows its icon (plate nt-history)
         for (const auto &[nid, title] : a.notifications) {
             app.items.push_back(leaf("n" + std::to_string(nid), title.empty() ? app.label : title, {}, "history.open", {{"id", std::to_string(nid)}}));

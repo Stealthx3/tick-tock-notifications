@@ -133,7 +133,7 @@ private Q_SLOTS:
         QCOMPARE(menu.value(u"label").toString(), u"3 notifications"_s); // the hub shows the total
         const QJsonArray items = menu.value(u"items").toArray();
         QCOMPARE(ids(items), (QStringList{u"app:chat"_s, u"app:mail"_s}));
-        QCOMPARE(items[0].toObject().value(u"description").toString(), u"2"_s);
+        QCOMPARE(items[0].toObject().value(u"badge").toString(), u"2"_s); // the count on the rim
         QCOMPARE(ids(items[0].toObject().value(u"items").toArray()), (QStringList{u"n3"_s, u"n1"_s}));
     }
 
