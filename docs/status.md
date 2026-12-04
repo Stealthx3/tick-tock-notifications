@@ -35,7 +35,16 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## Notifications' and recall's own speeds (in review)
+## Do not disturb hours (in review)
+
+Branch `dnd-hours` (check 6.4). `ticktockrc [Notifications] DoNotDisturbHours = HH:MM-HH:MM`, every day; empty is off; a span may cross midnight (integration decision, 2026-12-04). In the installed `.kcfg`.
+
+- Do not disturb is on when its switch (`DoNotDisturb`) is on, or within the hours. The D-Bus `DoNotDisturb` property and `DoNotDisturbChanged` give that effective state; `ticktockrc DoNotDisturb` holds only the switch, so read the state over D-Bus.
+- Turned off by hand within the hours, it stays off until they end (open point 30). Checked every 5 s, so a changed clock or a resume from sleep is caught.
+
+Tests: `lifecycle` `doNotDisturbHours`, the e2e case `dnd`. Lab `arch-plasma`: 23 of 23 (the Dell dropped the connection mid-run).
+
+## Notifications' and recall's own speeds (merged)
 
 Branch `notification-speeds` (check 6.4). `ticktockrc [Notifications] NotificationSpeed` (the beads and pills: arriving, growing, folding, docking) and `RecallSpeed` (the recall list's rows), values as `[Animation] AllEffects`; absent or unknown follows it. Both are in the installed `.kcfg`, read live, never written. The pies keep `AllEffects` (the pie engine owns their speeds). `--motion` wins over all three.
 
@@ -294,6 +303,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 27. **Aiming a notification without a pointer.** Closed (maintainer, 2026-12-01): nothing in release 1. The pointer's hover holds the arc (rule 6.2); the keyboard and a gamepad act once a pie is open.
 28. **Two sounds for one notification.** Closed (maintainer, 2026-12-01: "App defers"): the theme's sound plays and apps defer to it (the `sound` capability); `suppress-sound` still means silence. Built on branch `sound-capability`.
 29. **The app's color.** Decided (maintainer, 2026-12-01): the dominant color of the app's icon, cached per app, the hashed hue as fallback; a theme may override it later. Built on branch `app-colors`.
+30. **Turning Do not disturb off during its hours.** Nothing says what the switch does then. Built: off until the current span ends, then the hours apply again. PLACEHOLDER.
 
 ## Interface needs
 
