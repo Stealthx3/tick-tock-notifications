@@ -290,7 +290,7 @@ int NotificationCenter::recallFit() const
     }
     // Past the last whole row: the cut-off row's peek, a gap, then Clear all
     // and Do not disturb, whole.
-    const double beyond = m_metrics.pillThickness / 2 + peekOf(rowStep()) + m_metrics.gap + kControlsHeight + m_metrics.gap / 2;
+    const double beyond = std::max(m_metrics.bead, m_metrics.pillThickness) / 2 + peekOf(rowStep()) + m_metrics.gap + kControlsHeight + m_metrics.gap / 2;
     return tn::rowsThatFit(geometry(), m_screen.height(), beyond);
 }
 
@@ -329,7 +329,7 @@ void NotificationCenter::scrollRecall(int rows)
 
 void NotificationCenter::applyFit()
 {
-    m_life.setMaxBeads(m_screen.isEmpty() ? 0 : std::size_t(tn::rowsThatFit(geometry(), m_screen.height(), m_metrics.pillThickness / 2)));
+    m_life.setMaxBeads(m_screen.isEmpty() ? 0 : std::size_t(tn::rowsThatFit(geometry(), m_screen.height(), std::max(m_metrics.bead, m_metrics.pillThickness) / 2)));
     settle();
 }
 
@@ -491,7 +491,7 @@ void NotificationCenter::rebuild()
         const int fit = recallFit();
         const double rowPx = rowStep();
         const double sign = g.step.y < 0 ? -1 : 1;
-        const double half = m_metrics.pillThickness / 2;
+        const double half = std::max(m_metrics.bead, m_metrics.pillThickness) / 2; // the bead is the taller
         const bool more = total > fit;
         m_recallOffset = std::clamp<qreal>(m_recallOffset, 0, maxRecallOffset());
         const int shown = std::max(1, std::min(total, fit));

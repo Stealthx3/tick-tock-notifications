@@ -59,6 +59,9 @@ Item {
     readonly property var center: host.center
     readonly property real bead: center.beadSize
     readonly property real pillLen: center.pillLength
+    // Expanded, the pill is 1.3 times as wide (plates nt-anatomy and
+    // nt-expanded: 400 and 520).
+    readonly property real fullLen: expanded ? Math.round(pillLen * 1.3) : pillLen
     readonly property real thick: center.pillThickness
     readonly property int side: center.pillSide
     readonly property real gap: 6 // bead to pill (plate nt-recall: 12 of 74)
@@ -176,7 +179,7 @@ Item {
         z: 10
         x: Math.min(pill.x, beadItem.x)
         y: Math.min(pill.y, beadItem.y)
-        width: bp.pillLen + bp.bead + bp.gap
+        width: pill.width + bp.bead + bp.gap
         height: Math.max(pill.y + pill.height, beadItem.y + beadItem.height) - y
         HoverHandler { id: hover; enabled: !bp.docking }
     }
@@ -186,7 +189,7 @@ Item {
         // bead's row whichever way the pill grows.
         x: Math.min(pill.x, beadItem.x)
         y: -bp.thick / 2
-        width: bp.pillLen + bp.bead + bp.gap
+        width: pill.width + bp.bead + bp.gap
         height: bp.thick
         enabled: !bp.docking
         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -220,7 +223,7 @@ Item {
         id: pill
         objectName: "pill"
         readonly property real open: (bp.docking || bp.landing) ? 0 : 1
-        width: bp.pillLen * open
+        width: bp.fullLen * open
         height: bp.expanded ? Math.max(bp.thick, content.implicitHeight + 12) : bp.thick
         // On the side away from the clock (or into the screen). Expanding, it
         // grows away from the screen edge (rule 6.4; maintainer's decision
@@ -247,7 +250,7 @@ Item {
             // Growing up, held to the pill's bottom, so the first line stays
             // put while the pill's height animates.
             y: bp.grow > 0 ? 4 : pill.height - implicitHeight - 4
-            width: bp.pillLen - 28
+            width: bp.fullLen - 28
             // Everything below (or, growing up, above) the first line.
             readonly property real restHeight: bodyText.height + preview.height + progressText.height
                 + replies.height + replyField.height
@@ -265,7 +268,7 @@ Item {
                     y: bp.expanded ? (parent.height - height) / 2 : (parent.height - height - lineText.height) / 2
                     text: bp.title
                     font.bold: true
-                    font.pixelSize: 12
+                    font.pixelSize: 10
                     elide: Text.ElideRight
                     color: themePalette.windowText
                 }
@@ -274,7 +277,7 @@ Item {
                     anchors.top: titleText.bottom
                     width: titleText.width
                     text: bp.text
-                    font.pixelSize: 11
+                    font.pixelSize: 9
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     color: themePalette.windowText
@@ -285,7 +288,7 @@ Item {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: bp.expanded && bp.appName !== bp.title ? bp.appName + " · " + bp.time : bp.time
-                    font.pixelSize: 10
+                    font.pixelSize: 8
                     font.bold: bp.kind === "reminder"
                     color: bp.kind === "reminder" ? bp.amber : themePalette.placeholderText
                 }
@@ -304,7 +307,7 @@ Item {
                     text: bp.body !== undefined && bp.body !== null && bp.body !== "" ? bp.body : bp.text
                     textFormat: Text.StyledText
                     wrapMode: Text.Wrap
-                    font.pixelSize: 11
+                    font.pixelSize: 9
                     color: themePalette.windowText
                 }
             }
@@ -341,8 +344,8 @@ Item {
                         required property var modelData
                         required property int index
                         objectName: "quick-" + modelData.key
-                        x: index * 90
-                        width: 84
+                        x: index * (width + 6)
+                        width: Math.floor((replies.width - 12) / 3)
                         height: 22
                         radius: 11
                         color: index === 0 ? bp.amber : themePalette.button
@@ -386,7 +389,7 @@ Item {
                     anchors.leftMargin: 10
                     anchors.rightMargin: 10
                     verticalAlignment: TextInput.AlignVCenter
-                    font.pixelSize: 11
+                    font.pixelSize: 9
                     color: themePalette.text
                     focus: bp.replying
                     onVisibleChanged: if (visible) forceActiveFocus()

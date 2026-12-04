@@ -267,7 +267,7 @@ Item {
         objectName: "recallControls"
         visible: root.center.recallOpen
         // Clear all, the "N more" count beside it (open point 26), Do not disturb.
-        width: 300
+        width: root.center.recallOlder > 0 ? 300 : 228
         height: 26
         // Past the band's far edge (the center keeps it on screen).
         readonly property real slotX: root.center.recallControlsAt.x

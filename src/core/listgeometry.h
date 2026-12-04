@@ -52,12 +52,16 @@ struct Anchor {
     Rect recall;
 };
 
-/// PLACEHOLDER sizes: no document sets them (tick-tock-themes owns the look).
+/// Sizes from the artbook's notification plates (nt-recall: bead 74, pill
+/// 420 x 64, rows 92 apart on a screen whose clock is 84), scaled to the
+/// 44 px clock here. No written rule sets them (maintainer's walk rule: then
+/// the plate counts).
 struct ListMetrics {
     double bead = 40; ///< the bead's diameter
-    double pillLength = 300; ///< along the pill, from the bead
-    double pillThickness = 40;
-    double gap = 8; ///< between The Timepiece and the first bead, and between rows
+    double pillLength = 220; ///< along the pill, from the bead
+    double pillThickness = 34;
+    double gap = 8; ///< between The Timepiece and the first bead
+    double row = 48; ///< from one row to the next
 };
 
 struct ListGeometry {
