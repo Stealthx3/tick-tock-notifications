@@ -146,8 +146,8 @@ std::string notificationMenu(const NotificationMenuInput &in)
     root.id = "notification";
     root.label = in.sender;
 
-    root.items.push_back(leaf("copy", "Copy", "edit-copy", "notification.copy", {{"id", id}}));
-    root.items.push_back(leaf("settings", "Settings", "configure", "notification.settings", {{"id", id}}, in.configurable));
+    root.items.push_back(leaf("copy", "Copy", "tt-copy", "notification.copy", {{"id", id}}));
+    root.items.push_back(leaf("settings", "Settings", "tt-settings", "notification.settings", {{"id", id}}, in.configurable));
 
     // App actions: the app's own actions as a ring; with none, dimmed in place.
     Item actions;
@@ -165,8 +165,8 @@ std::string notificationMenu(const NotificationMenuInput &in)
     }
     root.items.push_back(actions);
 
-    root.items.push_back(leaf("open", "Open", "document-open", "notification.open", {{"id", id}}, in.hasOpen));
-    root.items.push_back(leaf("reply", in.replyLabel.empty() ? "Reply" : in.replyLabel, "mail-reply-sender", "notification.reply", {{"id", id}}, in.hasReply && live));
+    root.items.push_back(leaf("open", "Open", "tt-open", "notification.open", {{"id", id}}, in.hasOpen));
+    root.items.push_back(leaf("reply", in.replyLabel.empty() ? "Reply" : in.replyLabel, "tt-reply", "notification.reply", {{"id", id}}, in.hasReply && live));
 
     Item snooze;
     snooze.id = "snooze";
@@ -177,10 +177,10 @@ std::string notificationMenu(const NotificationMenuInput &in)
     }
     root.items.push_back(snooze);
 
-    Item mute = leaf("mute", "Mute app", {}, "notification.mute", {{"id", id}});
+    Item mute = leaf("mute", "Mute app", "tt-mute", "notification.mute", {{"id", id}});
     mute.description = in.app;
     root.items.push_back(mute);
-    root.items.push_back(leaf("dismiss", "Dismiss", "window-close", "notification.dismiss", {{"id", id}}));
+    root.items.push_back(leaf("dismiss", "Dismiss", "tt-close", "notification.dismiss", {{"id", id}}));
     root.items = arrange(root.items, in.layout);
     return document(root);
 }
