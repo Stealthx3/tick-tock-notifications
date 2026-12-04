@@ -136,6 +136,8 @@ class NotificationsHost : public QObject
     Q_PROPERTY(int HideDelay READ hideDelay)
     /// The effects' speed in use: 1 standard, 0 off (tests).
     Q_PROPERTY(double MotionScale READ motionScale)
+    Q_PROPERTY(double NotificationScale READ notificationScale)
+    Q_PROPERTY(double RecallScale READ recallScale)
     Q_PROPERTY(QString State READ state)
     Q_PROPERTY(QString Beads READ beadsText)
     Q_PROPERTY(QString RecallList READ recallText)
@@ -263,6 +265,8 @@ public:
     QString lastSound() const { return m_layer->property("lastSound").toString(); }
     QString screenName() const { return m_window->screen() ? m_window->screen()->name() : QString(); }
     double motionScale() const { return m_layer->property("motionScale").toDouble(); }
+    double notificationScale() const { return m_layer->property("notificationScale").toDouble(); }
+    double recallScale() const { return m_layer->property("recallScale").toDouble(); }
     int recallOlder() const { return m_center->property("recallOlder").toInt(); }
     double recallOffset() const { return m_center->property("recallOffset").toDouble(); }
 
@@ -358,20 +362,25 @@ public Q_SLOTS:
         // The person's arrangement of the notification pie, written by System
         // Settings (docs/pie-layouts.md): read, never written.
         m_center->setProperty("notificationLayout", m_config->group(u"Layouts"_s).readEntry("notification", QStringList()));
-        // The shell's animation speed: read, never written (it belongs to
-        // the shell's settings). Standard is today's look.
-        double motion = 1;
-        if (m_fixedMotion) {
-            motion = *m_fixedMotion;
-        } else {
-            const QByteArray speed = m_config->group(u"Animation"_s).readEntry("AllEffects", QString()).toUtf8();
-            if (const auto s = ticktock::notifications::parseAnimationSpeed(std::string_view(speed.constData(), size_t(speed.size())))) {
-                motion = *s;
-            } else if (!speed.trimmed().isEmpty()) {
-                qCWarning(lcHost) << "settings: unreadable [Animation] AllEffects" << speed << "; standard";
+        // The animation speeds: read, never written. [Animation] AllEffects is
+        // the shell's; [Notifications] NotificationSpeed and RecallSpeed are
+        // this component's own and follow it when absent. Standard is today's
+        // look. --motion wins over all of them.
+        const auto speed = [](const QString &value, const char *key, double fallback) {
+            const QByteArray text = value.toUtf8();
+            if (const auto s = ticktock::notifications::parseAnimationSpeed(std::string_view(text.constData(), size_t(text.size())))) {
+                return *s;
             }
-        }
-        m_layer->setProperty("motionScale", motion);
+            if (!text.trimmed().isEmpty()) {
+                qCWarning(lcHost) << "settings: unreadable" << key << text << "; ignored";
+            }
+            return fallback;
+        };
+        const double all = m_fixedMotion ? *m_fixedMotion
+                                         : speed(m_config->group(u"Animation"_s).readEntry("AllEffects", QString()), "[Animation] AllEffects", 1);
+        m_layer->setProperty("motionScale", all);
+        m_layer->setProperty("notificationScale", m_fixedMotion ? all : speed(m_settings.notificationSpeed(), "NotificationSpeed", all));
+        m_layer->setProperty("recallScale", m_fixedMotion ? all : speed(m_settings.recallSpeed(), "RecallSpeed", all));
         qCInfo(lcHost) << "settings: hide delay" << hideDelay() << "ms, per app" << appDelays << "muted" << muted << "dnd" << doNotDisturb();
     }
 
