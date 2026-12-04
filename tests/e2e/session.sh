@@ -432,6 +432,19 @@ dnd)
     check dnd-off-again "boolean false" "$(prop DoNotDisturb)"
     sig=$(grep -A1 'member=DoNotDisturbChanged' "$h/dnd.log" | grep -o 'boolean [a-z]*' | tr '\n' ' ')
     check dnd-signal-once-per-change "boolean true boolean false " "$sig"
+    # Do not disturb hours: on within them, off outside, the switch untouched.
+    hours() { printf '[Notifications]\nHideDelay=3\nDoNotDisturbHours=%s-%s\n' "$(date -d "$1" +%H:%M)" "$(date -d "$2" +%H:%M)" >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1; }
+    hours '-1 hour' '+1 hour'
+    check on-within-the-hours "boolean true" "$(prop DoNotDisturb)"
+    checkmatch switch-not-written "no" "$(grep -q '^DoNotDisturb=true' "$XDG_CONFIG_HOME/ticktockrc" && echo yes || echo no)"
+    call SetDoNotDisturb boolean:false >/dev/null; sleep 6
+    check off-by-hand-stays-off "boolean false" "$(prop DoNotDisturb)"
+    hours '+2 hours' '+3 hours'
+    check off-outside-the-hours "boolean false" "$(prop DoNotDisturb)"
+    hours '-2 hours' '+2 hours'
+    check new-hours-apply "boolean true" "$(prop DoNotDisturb)"
+    hours '+2 hours' '+3 hours'
+    check off-again "boolean false" "$(prop DoNotDisturb)"
     ;;
 onepie)
     # One pie at a time across the session (tick-tock-pie-engine#35): a pie

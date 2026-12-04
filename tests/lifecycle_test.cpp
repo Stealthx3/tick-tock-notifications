@@ -6,6 +6,7 @@
 
 #include <QTest>
 
+#include <dndhours.h>
 #include <lifecycle.h>
 #include <motion.h>
 
@@ -21,6 +22,25 @@ class LifecycleTest : public QObject
     }
 
 private Q_SLOTS:
+    void doNotDisturbHours()
+    {
+        const auto night = parseDndHours("22:00-07:00");
+        QVERIFY(night.has_value());
+        QVERIFY(night->contains(22 * 60));
+        QVERIFY(night->contains(0));
+        QVERIFY(night->contains(7 * 60 - 1));
+        QVERIFY(!night->contains(7 * 60));
+        QVERIFY(!night->contains(12 * 60));
+        const auto day = parseDndHours(" 9:30 - 17:00 ");
+        QVERIFY(day.has_value());
+        QVERIFY(day->contains(9 * 60 + 30));
+        QVERIFY(!day->contains(9 * 60 + 29));
+        QVERIFY(!day->contains(17 * 60));
+        for (const char *bad : {"", "22:00", "24:00-07:00", "22:60-07:00", "2200-0700", "08:00-08:00", "a-b"}) {
+            QVERIFY2(!parseDndHours(bad).has_value(), bad);
+        }
+    }
+
     void animationSpeeds()
     {
         // ticktockrc [Animation] AllEffects; standard is today's look.

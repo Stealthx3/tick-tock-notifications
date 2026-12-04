@@ -23,6 +23,10 @@ SPDX-License-Identifier: GPL-2.0-or-later
       <label>Do not disturb: new notifications go straight to recall.</label>
       <default>false</default>
     </entry>
+    <entry name="DoNotDisturbHours" type="String">
+      <label>Do not disturb every day between these times, as HH:MM-HH:MM; empty is off.</label>
+      <default></default>
+    </entry>
     <!-- The per-effect speeds (shell settings list, "Animation speed"):
          off, faster, fast, standard, slow or slower; empty follows
          [Animation] AllEffects. -->
