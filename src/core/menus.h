@@ -3,7 +3,7 @@
 
 // The notification pie (rule 6.5, plate p. 138) and the history pie (rule
 // 6.7, plate p. 139) as menu documents in tick-tock-pie-engine's format
-// (docs/menu-model.md, version 1).
+// (docs/menu-model.md, version 2).
 //
 // The notification pie is a fan on the pill's top edge, its slices left to
 // right: Copy, Settings, App actions, Open, Reply, Snooze, Mute app, Dismiss.

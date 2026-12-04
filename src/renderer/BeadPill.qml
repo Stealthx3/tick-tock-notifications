@@ -207,13 +207,13 @@ Item {
         onPositionChanged: (mouse) => {
             if (bp.host.pie.open) {
                 const p = mapToItem(bp.host, mouse.x, mouse.y)
-                bp.host.pie.pointerMoved(p.x, p.y)
+                bp.host.controls.pointerMoved(p.x, p.y)
             }
         }
         onReleased: (mouse) => {
             if (bp.host.pie.open && mouse.button === Qt.LeftButton) {
                 const p = mapToItem(bp.host, mouse.x, mouse.y)
-                bp.host.pie.pointerReleased(p.x, p.y)
+                bp.host.controls.pointerReleased(p.x, p.y)
             }
         }
     }

@@ -12,7 +12,7 @@
 | nt-lifecycle | Arrive with a full arc, run down, fold, dock; count on the recall button | Fixed here: the slide-in on arrival and the fade on reaching the button |
 | nt-recall | Beads over the recall button, pills away from the clock, newest nearest, Clear all and Do not disturb side by side | Fixed here: the two buttons sit together. "N more" appears between them when the list goes on (maintainer, 2026-12-01) |
 | nt-recall-side | Along the side edge toward the clock, growing away from it | Matches (e2e `edges`, all ten placements) |
-| nt-pie | Fan on the pill's top edge, hub names the sender, Snooze's four times, arc paused | Fixed here: slices name the artbook glyphs (`tt-copy`, `tt-settings`, `tt-open`, `tt-reply`, `tt-mute`, `tt-close`, from tick-tock-themes#60); Snooze is a word, as on the plate. App actions has no artbook glyph (told themes). The plate draws a full ring below the pill; rule 6.5 says a fan on top of the pill, which is what is built (the written rule wins). Dismiss's red danger tint is missing (pie engine / themes). Hub's second line has no "App · now" |
+| nt-pie | Fan on the pill's top edge, hub names the sender, Snooze's four times, arc paused | Fixed here: slices name the artbook glyphs (`tt-copy`, `tt-settings`, `tt-open`, `tt-reply`, `tt-mute`, `tt-close`, from tick-tock-themes#60); Snooze is a word, as on the plate. App actions has no artbook glyph (told themes). The plate draws a full ring below the pill; rule 6.5 says a fan on top of the pill, which is what is built (the written rule wins). Dismiss is destructive (maintainer, 2026-12-05): a pull past the rim, tinted as a pull slice is. Hub's second line has no "App · now" |
 | nt-history | One slice per app, total in the hub, an app's notifications in a ring | Fixed here: slices carry the app's icon. A fan from the recall button: the plate shows a full pie, but rule 1.6 (a pie too close to a screen edge opens as an edge fan) wins. Count badges on the slices are missing (pie engine). Hub says "N notifications / History", the plate "N new" |
 | nt-phone, nt-tv, nt-xr, nt-watch | not walked | Release 1 is desktop only |
 
@@ -36,7 +36,7 @@ Not checked by eye: the motions themselves (snapshots are stills, and the tests 
 ## Routed
 
 - **themes:** hairline brightness of the pill and ring; call button colors; a glyph for App actions (it still names `application-menu`).
-- **pie engine:** a danger tint for Dismiss; count badges on slices.
+- **pie engine:** count badges on slices.
 
 ## Decided
 

@@ -13,6 +13,7 @@
 // through tick-tock-input's PieInputArea.
 
 import QtQuick
+import org.ticktock.controls
 import org.ticktock.input
 import org.ticktock.pieengine
 import org.ticktock.themes
@@ -31,6 +32,8 @@ Item {
     Component.onCompleted: center.motionScale = notificationScale
 
     readonly property alias pie: pie
+    /// The pie's pointer goes through this, for pull past the rim (rule 2.14).
+    readonly property alias controls: controls
     /// Which pie is open: "", "notification" or "history".
     property string openPie: ""
     /// The notification whose pie is open (its arc waits, rule 6.2).
@@ -152,6 +155,11 @@ Item {
             root.center.choose(actionType, args)
         }
         onClosed: root.closePieState()
+    }
+
+    ControlHost {
+        id: controls
+        pie: pie
     }
 
     // ---- Beads and pills ----------------------------------------------------------
@@ -325,6 +333,14 @@ Item {
         z: 5
     }
 
+    // A slice being pulled past the rim, over the pie.
+    ControlLayer {
+        anchors.fill: parent
+        host: controls
+        motionScale: root.motionScale
+        z: 5.5
+    }
+
     // While a pie is open, tick-tock-input's PieInputArea takes every input
     // over the whole surface (pointer, touch, pen, keys, the wheel, a
     // controller) through the matrix rows and drives the pie (rule 1.11).
@@ -337,7 +353,7 @@ Item {
         z: 6
         enabled: pie.open
         visible: pie.open
-        controller: pie
+        controller: controls
     }
     // The keys follow what is open: the pie, else an open reply field keeps
     // its own, else recall's list, else the layer.
