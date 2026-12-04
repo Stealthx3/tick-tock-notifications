@@ -23,5 +23,16 @@ SPDX-License-Identifier: GPL-2.0-or-later
       <label>Do not disturb: new notifications go straight to recall.</label>
       <default>false</default>
     </entry>
+    <!-- The per-effect speeds (shell settings list, "Animation speed"):
+         off, faster, fast, standard, slow or slower; empty follows
+         [Animation] AllEffects. -->
+    <entry name="NotificationSpeed" type="String">
+      <label>Notifications: arriving, the pill growing, folding and docking.</label>
+      <default></default>
+    </entry>
+    <entry name="RecallSpeed" type="String">
+      <label>Recall list: beads and pills coming back from the recall button.</label>
+      <default></default>
+    </entry>
   </group>
 </kcfg>

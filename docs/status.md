@@ -35,6 +35,14 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
+## Notifications' and recall's own speeds (in review)
+
+Branch `notification-speeds` (check 6.4). `ticktockrc [Notifications] NotificationSpeed` (the beads and pills: arriving, growing, folding, docking) and `RecallSpeed` (the recall list's rows), values as `[Animation] AllEffects`; absent or unknown follows it. Both are in the installed `.kcfg`, read live, never written. The pies keep `AllEffects` (the pie engine owns their speeds). `--motion` wins over all three.
+
+The recall list has no coming-back animation yet (rows appear at once; no study or plate times one), so `RecallSpeed` scales only what its rows animate today (the pill growing on hover). Open until the artbook or motion studies give that effect.
+
+Test: the e2e case `speed`. Lab `arch-plasma`: 23 of 23.
+
 ## The settings schema installed (in review)
 
 Branch `install-kcfg`, for tick-tock-themes (plan task 6.3): `notificationssettings.kcfg` is installed to `${KDE_INSTALL_KCFGDIR}` (`share/config.kcfg/`), so the Tick-Tock modules in System Settings read and write `[Notifications]` through it. Per-app rules (`[Notifications][Applications][<app>]`) stay as they are; the modules use KConfigGroup for them. Checked: `cmake --install` puts it at `share/config.kcfg/notificationssettings.kcfg`.
