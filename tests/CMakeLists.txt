@@ -15,6 +15,8 @@ foreach(_test lifecycle listgeometry menus appcolor)
         TEST_NAME tick-tock-notifications.core.${_test}
         LINK_LIBRARIES TickTock::NotificationsCore Qt6::Test)
 endforeach()
+target_compile_definitions(tick-tock-notifications.core.menus PRIVATE
+    PIE_DESCRIPTOR="${PROJECT_SOURCE_DIR}/src/host/pies-notification.json")
 
 # The renderer's NotificationCenter, compiled into the test (no QML engine needed).
 if(TICKTOCK_BUILD_RENDERER)
@@ -94,9 +96,9 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     # commit while the lab's headless nested KWin cannot composite.
     set(_cases lifecycle migrate speed screens sound)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
-        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie)
+        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout)
     else()
-        message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall, dnd, overflow and onepie need Qt's private Gui headers here; left out")
+        message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall, dnd, overflow, onepie and layout need Qt's private Gui headers here; left out")
     endif()
     foreach(_case ${_cases})
         add_test(NAME tick-tock-notifications.e2e.${_case}

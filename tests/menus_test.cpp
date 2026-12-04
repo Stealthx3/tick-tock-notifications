@@ -4,6 +4,7 @@
 // The notification pie (rule 6.5) and the history pie (rule 6.7) as menu
 // documents. Qt's JSON reader checks the documents are well formed.
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -37,6 +38,55 @@ class MenusTest : public QObject
     }
 
 private Q_SLOTS:
+    void theLayoutArrangesTheSlices()
+    {
+        NotificationMenuInput in;
+        in.id = 1;
+        const auto ids = [](const std::string &json) {
+            QStringList out;
+            const QJsonObject menu = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object().value(QLatin1String("menu")).toObject();
+            const QJsonArray items = menu.value(QLatin1String("items")).toArray();
+            for (const QJsonValue &v : items) {
+                out << v.toObject().value(QLatin1String("id")).toString();
+            }
+            return out.join(QLatin1Char(' '));
+        };
+        const QString all = QStringLiteral("copy settings actions open reply snooze mute dismiss");
+        QCOMPARE(ids(notificationMenu(in)), all);
+        // Reordered, with a gap; unknown and repeated entries keep their
+        // places as gaps.
+        in.layout = {"item:dismiss", "empty", "item:copy", "item:nonsense", "item:copy", "app:org.kde.dolphin"};
+        QCOMPARE(ids(notificationMenu(in)), QStringLiteral("dismiss gap-1 copy gap-2 gap-3 gap-4"));
+        // Without the fixed Dismiss, or with no slice: the default.
+        in.layout = {"item:copy", "item:open"};
+        QCOMPARE(ids(notificationMenu(in)), all);
+        in.layout = {"empty"};
+        QCOMPARE(ids(notificationMenu(in)), all);
+    }
+
+    // The installed descriptor offers exactly the pie's slices, in its default order.
+    void theDescriptorMatchesThePie()
+    {
+        QFile f(QStringLiteral(PIE_DESCRIPTOR));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject d = QJsonDocument::fromJson(f.readAll()).object();
+        NotificationMenuInput in;
+        const QJsonObject menu = QJsonDocument::fromJson(QByteArray::fromStdString(notificationMenu(in))).object().value(QLatin1String("menu")).toObject();
+        QStringList built, offered, layout;
+        for (const QJsonValue &v : menu.value(QLatin1String("items")).toArray()) {
+            built << v.toObject().value(QLatin1String("id")).toString();
+        }
+        for (const QJsonValue &v : d.value(QLatin1String("items")).toArray()) {
+            offered << v.toObject().value(QLatin1String("id")).toString();
+        }
+        for (const QJsonValue &v : d.value(QLatin1String("layout")).toArray()) {
+            layout << v.toString().mid(5);
+        }
+        QCOMPARE(d.value(QLatin1String("id")).toString(), QStringLiteral("notification"));
+        QCOMPARE(offered, built);
+        QCOMPARE(layout, built);
+    }
+
     void oneLayoutForEveryApp()
     {
         NotificationMenuInput in;

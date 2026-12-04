@@ -34,6 +34,10 @@ struct NotificationMenuInput {
     bool hasOpen = true; ///< a live default action, or the app to open (the caller decides)
     bool configurable = true;
     bool expired = false; ///< the app closed it: its actions are gone
+    /// The person's arrangement, ticktockrc [Layouts] notification
+    /// (tick-tock-themes docs/pie-layouts.md): "item:<id>" or "empty", slot i
+    /// being the i-th slice from the fan's start. Empty: the default.
+    std::vector<std::string> layout;
 };
 
 /// Action types the pies report (args: `id`, and `key` or `choice`):

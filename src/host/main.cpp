@@ -376,6 +376,9 @@ public Q_SLOTS:
         }
         m_center->setProperty("appHideDelays", appDelays);
         m_center->setProperty("mutedApps", muted);
+        // The person's arrangement of the notification pie, written by System
+        // Settings (docs/pie-layouts.md): read, never written.
+        m_center->setProperty("notificationLayout", m_config->group(u"Layouts"_s).readEntry("notification", QStringList()));
         // The animation speeds: read, never written. [Animation] AllEffects is
         // the shell's; [Notifications] NotificationSpeed and RecallSpeed are
         // this component's own and follow it when absent. Standard is today's

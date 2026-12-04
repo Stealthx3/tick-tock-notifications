@@ -134,6 +134,14 @@ void NotificationCenter::setMutedApps(const QStringList &apps)
     Q_EMIT settingsChanged();
 }
 
+void NotificationCenter::setNotificationLayout(const QStringList &entries)
+{
+    if (entries != m_layoutEntries) {
+        m_layoutEntries = entries;
+        Q_EMIT settingsChanged();
+    }
+}
+
 bool NotificationCenter::doNotDisturb() const
 {
     return m_life.doNotDisturb();
@@ -753,6 +761,9 @@ QString NotificationCenter::notificationMenu(uint id) const
     in.hasOpen = (n.value(u"hasDefault"_s).toBool() && !n.value(u"expired"_s).toBool()) || n.value(u"launchable"_s).toBool();
     in.configurable = n.value(u"configurable"_s, true).toBool();
     in.expired = n.value(u"expired"_s).toBool();
+    for (const QString &e : m_layoutEntries) {
+        in.layout.push_back(e.toStdString());
+    }
     return QString::fromStdString(tn::notificationMenu(in));
 }
 
