@@ -53,6 +53,7 @@ struct HistoryApp {
     std::string app; ///< the app's key
     std::string label; ///< its name
     std::vector<std::pair<unsigned, std::string>> notifications; ///< id, title; newest first
+    std::string icon; ///< its icon's name; empty: the label stands in
 };
 
 /// One slice per app with its count; the hub shows the total. Aiming an

@@ -70,7 +70,7 @@ private Q_SLOTS:
         QCOMPARE(c.beads()->count(), 1);
         QVERIFY(c.beads()->get(0).value(u"docking"_s).toBool());
         QCOMPARE(c.waitingCount(), 0);
-        c.advance(640);
+        c.advance(960); // fold, dock and the fade on the button
         QCOMPARE(c.beads()->count(), 0);
         QCOMPARE(c.waitingCount(), 1);
 
@@ -107,7 +107,20 @@ private Q_SLOTS:
         c.add(note(2, u"Chat"_s, u"Bob"_s));
         QCOMPARE(c.beads()->count(), 1);
         QCOMPARE(c.beads()->get(0).value(u"count"_s).toInt(), 2);
-        QCOMPARE(c.beads()->get(0).value(u"title"_s).toString(), u"Bob"_s);
+        QCOMPARE(c.beads()->get(0).value(u"title"_s).toString(), u"Chat · 2 new"_s);
+    }
+
+    void aGroupIsSummarized()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"Mail"_s, u"Ben"_s));
+        c.add(note(2, u"Mail"_s, u"Priya"_s));
+        QCOMPARE(c.beads()->get(0).value(u"title"_s).toString(), u"Mail · 2 new"_s);
+        QCOMPARE(c.beads()->get(0).value(u"text"_s).toString(), u"Priya and Ben"_s);
+        c.add(note(3, u"Mail"_s, u"Ana"_s));
+        c.add(note(4, u"Mail"_s, u"Sam"_s));
+        QCOMPARE(c.beads()->get(0).value(u"text"_s).toString(), u"Sam, Ana and 2 others"_s);
     }
 
     void quickRepliesAndChoices()
