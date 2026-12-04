@@ -46,8 +46,8 @@ endif()
 # TICKTOCK_PIEENGINE_QML_DIR, TICKTOCK_THEMES_QML_DIR, TICKTOCK_INPUT_QML_DIR
 # and TICKTOCK_INPUT_MATRIX). With The Timepiece (in the same build, or at
 # TICKTOCK_TIMEPIECE_EXECUTABLE) recall is opened by clicking its recall
-# button; The Timepiece also needs tick-tock-controls' modules
-# (TICKTOCK_CONTROLS_QML_DIR).
+# button. tick-tock-controls' modules (TICKTOCK_CONTROLS_QML_DIR) are needed
+# too: the pies' pull past the rim, and The Timepiece.
 set(TICKTOCK_PIEENGINE_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.pieengine QML module, for the end-to-end tests")
 set(TICKTOCK_THEMES_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.themes QML module, for the end-to-end tests")
 set(TICKTOCK_INPUT_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.input QML module, for the end-to-end tests")
@@ -55,7 +55,7 @@ set(TICKTOCK_INPUT_MATRIX "" CACHE FILEPATH "tick-tock-input's data/desktop-rele
 if(NOT TICKTOCK_INPUT_MATRIX AND ticktockinput_SOURCE_DIR)
     set(TICKTOCK_INPUT_MATRIX "${ticktockinput_SOURCE_DIR}/data/desktop-release1.json")
 endif()
-set(TICKTOCK_CONTROLS_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.controls QML modules, for The Timepiece in the end-to-end tests")
+set(TICKTOCK_CONTROLS_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.controls QML modules, for the end-to-end tests")
 set(TICKTOCK_TIMEPIECE_EXECUTABLE "" CACHE FILEPATH "tick-tock-timepiece, for the end-to-end tests (optional)")
 set(_qml_path "${CMAKE_BINARY_DIR}/bin")
 foreach(_dir TICKTOCK_PIEENGINE_QML_DIR TICKTOCK_THEMES_QML_DIR TICKTOCK_INPUT_QML_DIR TICKTOCK_CONTROLS_QML_DIR)
@@ -66,7 +66,8 @@ endforeach()
 set(_have_engine_qml OFF)
 if((TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR)
    AND (TARGET TickTockThemesQml OR TICKTOCK_THEMES_QML_DIR)
-   AND (TARGET TickTockInputQml OR TICKTOCK_INPUT_QML_DIR) AND TICKTOCK_INPUT_MATRIX)
+   AND (TARGET TickTockInputQml OR TICKTOCK_INPUT_QML_DIR) AND TICKTOCK_INPUT_MATRIX
+   AND (TARGET TickTockControlsQml OR TICKTOCK_CONTROLS_QML_DIR))
     set(_have_engine_qml ON)
 endif()
 set(_timepiece "${TICKTOCK_TIMEPIECE_EXECUTABLE}")
@@ -110,5 +111,5 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
             ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX}")
     endforeach()
 else()
-    message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland, the org.ticktock.pieengine, org.ticktock.themes and org.ticktock.input QML modules and tick-tock-input's matrix; skipped")
+    message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland, the org.ticktock.pieengine, org.ticktock.themes, org.ticktock.input and org.ticktock.controls QML modules and tick-tock-input's matrix; skipped")
 endif()

@@ -50,6 +50,7 @@ struct Item {
     std::string icon;
     std::string description;
     bool enabled = true;
+    bool pull = false; ///< destructive: pulled past the rim (rules 2.14, 2.29)
     std::string type; ///< leaf: the action type
     std::vector<std::pair<std::string, std::string>> args;
     std::vector<Item> items;
@@ -63,6 +64,9 @@ std::string write(const Item &it)
     }
     if (!it.description.empty()) {
         s += ",\"description\":" + jsonString(it.description);
+    }
+    if (it.pull) {
+        s += ",\"control\":{\"type\":\"pull\"}";
     }
     if (!it.enabled) {
         s += ",\"enabled\":false";
@@ -85,7 +89,7 @@ std::string write(const Item &it)
 
 std::string document(const Item &root)
 {
-    return "{\"format\":\"org.ticktock.menu\",\"version\":1,\"menu\":" + write(root) + "}";
+    return "{\"format\":\"org.ticktock.menu\",\"version\":2,\"menu\":" + write(root) + "}";
 }
 
 Item leaf(std::string id, std::string label, std::string icon, std::string type, std::vector<std::pair<std::string, std::string>> args, bool enabled = true)
@@ -180,7 +184,11 @@ std::string notificationMenu(const NotificationMenuInput &in)
     Item mute = leaf("mute", "Mute app", "tt-mute", "notification.mute", {{"id", id}});
     mute.description = in.app;
     root.items.push_back(mute);
-    root.items.push_back(leaf("dismiss", "Dismiss", "tt-close", "notification.dismiss", {{"id", id}}));
+    // Destructive (maintainer, 2026-12-05): pulled past the rim, so a plain
+    // click never dismisses.
+    Item dismiss = leaf("dismiss", "Dismiss", "tt-close", "notification.dismiss", {{"id", id}});
+    dismiss.pull = true;
+    root.items.push_back(dismiss);
     root.items = arrange(root.items, in.layout);
     return document(root);
 }
