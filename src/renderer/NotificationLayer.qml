@@ -32,6 +32,11 @@ Item {
     Component.onCompleted: center.motionScale = notificationScale
 
     readonly property alias pie: pie
+    /// The pie has closed and its look is still playing the close (and the
+    /// selection's rim flash), or a control is folding away: the surface stays
+    /// up until then (pie engine docs/looks.md, "Closing"). False again is
+    /// PieView's closeFinished, or a new summon. Older engines have neither.
+    readonly property bool pieClosing: pieView.closing === true || !!controls.closing
     /// The pie's pointer goes through this, for pull past the rim (rule 2.14).
     readonly property alias controls: controls
     /// Which pie is open: "", "notification" or "history".
@@ -326,6 +331,7 @@ Item {
 
     // The pie sits above the pills (its fan rests on the pill's top edge).
     PieView {
+        id: pieView
         anchors.fill: parent
         controller: pie
         look: ActiveTheme.look

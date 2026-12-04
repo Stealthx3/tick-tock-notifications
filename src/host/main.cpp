@@ -179,6 +179,7 @@ public:
         // opened anywhere in the session: one pie at a time) hides the
         // surface when nothing else is on it.
         connect(m_pie, SIGNAL(changed()), this, SLOT(onPieChanged()));
+        connect(m_layer, SIGNAL(pieClosingChanged()), this, SLOT(onChanged()));
         connect(m_center, SIGNAL(copyRequested(QString)), this, SLOT(onCopy(QString)));
         connect(m_center, SIGNAL(muteChanged(QString, bool)), this, SLOT(onMute(QString, bool)));
         connect(m_center, SIGNAL(doNotDisturbChanged(bool)), this, SLOT(onDoNotDisturb(bool)));
@@ -424,14 +425,21 @@ private Q_SLOTS:
             m_lastWaiting = w;
             Q_EMIT WaitingChanged(w);
         }
-        const bool want = m_center->property("beads").value<QObject *>()->property("count").toInt() > 0 || recallOpen() || pieOpen();
-        if (want && !m_window->isVisible()) {
+        if (wanted() && !m_window->isVisible()) {
             show();
-        } else if (!want && m_window->isVisible()) {
+        } else if (!wanted() && m_window->isVisible()) {
+            // Looked at again once every change of this turn is in: a pie
+            // closing is only marked as closing after its own closed signal.
+            QMetaObject::invokeMethod(this, "hideIfUnwanted", Qt::QueuedConnection);
+        }
+        scheduleRegion();
+    }
+    void hideIfUnwanted()
+    {
+        if (!wanted() && m_window->isVisible()) {
             m_window->hide();
             m_regionText.clear();
         }
-        scheduleRegion();
     }
     void scheduleRegion()
     {
@@ -570,6 +578,13 @@ private Q_SLOTS:
     }
 
 private:
+    /// Whether anything is on screen: a bead, the recall list, a pie, or a
+    /// pie still closing.
+    bool wanted() const
+    {
+        return m_center->property("beads").value<QObject *>()->property("count").toInt() > 0 || recallOpen() || pieOpen()
+            || m_layer->property("pieClosing").toBool();
+    }
     bool inHours() const
     {
         const QTime now = QTime::currentTime();

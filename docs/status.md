@@ -35,6 +35,12 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
+## The surface waits for the pie's close (in review)
+
+Branch `pie-close`, release-blocking (tick-tock-pie-engine#57, `docs/looks.md` "Closing"). The surface stays mapped while `PieView.closing` (or a control folding away) and is hidden only when that ends; the check is queued, because the engine marks the pie as closing after its own `closed` signal. `closePieState()` stays on `closed`, and the input region shrinks at once.
+
+Checked on the Dell (nested, engine at main): 24 of 24, and a temporary motion run (history pie closed with Esc; Dismiss pulled, the last notification) kept the surface up and then unmapped it. **The installed Ember look declares neither `closeMs` nor `closeDone`, so the engine closes it at once**: nothing shows until tick-tock-themes adds one. The run used a temporary copy of the look with `closeMs`.
+
 ## Dismiss is pulled past the rim (in review)
 
 Branch `dismiss-pull`, the maintainer's decision of 2026-12-05: the notification pie's Dismiss is destructive (decision 17), as on plate nt-pie. It is a `pull` control (menu format 2): a click or a stroke only aims it; pulled past the rim to the notch and let go, it dismisses. The layer drives the pies through tick-tock-controls' `ControlHost` and draws the pull with its `ControlLayer`: a new runtime dependency (`org.ticktock.controls`).
