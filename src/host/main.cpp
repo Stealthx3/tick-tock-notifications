@@ -44,6 +44,7 @@
 #include <QRegion>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QTime>
 #include <QTimer>
 
 #include <optional>
@@ -55,6 +56,7 @@
 #include <LayerShellQt/Window>
 
 #include "notificationssettings.h"
+#include <dndhours.h>
 #include <motion.h>
 
 #ifdef TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE
@@ -186,6 +188,11 @@ public:
         connect(qApp, &QGuiApplication::screenRemoved, this, [this] {
             QTimer::singleShot(0, this, [this] { followScreen(m_wantScreen); });
         });
+        // The hours begin and end on their own; polled, so a changed clock or
+        // a resume from sleep is caught too.
+        m_hoursTimer.setInterval(5000);
+        connect(&m_hoursTimer, &QTimer::timeout, this, [this] { applyDoNotDisturb(); });
+        m_hoursTimer.start();
         m_regionTimer.setSingleShot(true);
         m_regionTimer.setInterval(0);
         connect(&m_regionTimer, &QTimer::timeout, this, &NotificationsHost::applyRegion);
@@ -342,7 +349,17 @@ public Q_SLOTS:
         m_settings.load(); // rereads the file
         // GUESS 5 s by default (shell settings list).
         m_center->setProperty("hideDelay", int(readDelay(m_settings.hideDelay(), u"[Notifications]"_s).value_or(ticktock::notifications::defaultHideDelay)));
-        m_center->setProperty("doNotDisturb", m_settings.doNotDisturb());
+        // Do not disturb is on when its switch is, or within its hours.
+        const QByteArray hoursText = m_settings.doNotDisturbHours().toUtf8();
+        const auto hours = ticktock::notifications::parseDndHours(std::string_view(hoursText.constData(), size_t(hoursText.size())));
+        if (!hours && !hoursText.trimmed().isEmpty()) {
+            qCWarning(lcHost) << "settings: unreadable DoNotDisturbHours" << hoursText << "; off";
+        }
+        if (hours != m_hours) {
+            m_hours = hours;
+            m_hoursOff = false;
+        }
+        applyDoNotDisturb();
         QVariantMap appDelays;
         QStringList muted;
         const KConfigGroup apps = m_config->group(u"Notifications"_s).group(u"Applications"_s);
@@ -482,6 +499,11 @@ private Q_SLOTS:
     void onDoNotDisturb(bool on)
     {
         Q_EMIT DoNotDisturbChanged(on);
+        if (m_applyingDnd) {
+            return; // the settings or the hours: the switch is as it was
+        }
+        // Turned off within the hours, it stays off until they end.
+        m_hoursOff = !on && inHours();
         if (m_settings.doNotDisturb() == on) {
             return; // read from the file: nothing to write
         }
@@ -545,6 +567,22 @@ private Q_SLOTS:
     }
 
 private:
+    bool inHours() const
+    {
+        const QTime now = QTime::currentTime();
+        return m_hours && m_hours->contains(now.hour() * 60 + now.minute());
+    }
+    /// The switch (ticktockrc DoNotDisturb) or the hours.
+    void applyDoNotDisturb()
+    {
+        const bool within = inHours();
+        if (!within) {
+            m_hoursOff = false;
+        }
+        m_applyingDnd = true;
+        m_center->setProperty("doNotDisturb", m_settings.doNotDisturb() || (within && !m_hoursOff));
+        m_applyingDnd = false;
+    }
     /// Puts the surface on the output named `name`; the primary screen when
     /// it is empty or names no output here. A layer surface is bound to its
     /// output when it is made, so it is made again there.
@@ -643,6 +681,10 @@ private:
     QQuickItem *m_layer;
     QObject *m_pie;
     bool m_pieWasOpen = false;
+    std::optional<ticktock::notifications::DndHours> m_hours;
+    bool m_hoursOff = false; ///< turned off by hand within the current span
+    bool m_applyingDnd = false;
+    QTimer m_hoursTimer;
     QString m_wantScreen; ///< what The Timepiece last reported
     std::optional<double> m_fixedMotion;
     NotificationsSettings m_settings;
