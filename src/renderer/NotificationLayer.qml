@@ -23,8 +23,12 @@ Item {
     required property NotificationCenter center
     /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
     property real motionScale: 1
-    onMotionScaleChanged: center.motionScale = motionScale
-    Component.onCompleted: center.motionScale = motionScale
+    /// The beads' and pills' own speed, and the recall list's; both follow
+    /// motionScale unless the host sets them. The pies keep motionScale.
+    property real notificationScale: motionScale
+    property real recallScale: motionScale
+    onNotificationScaleChanged: center.motionScale = notificationScale
+    Component.onCompleted: center.motionScale = notificationScale
 
     readonly property alias pie: pie
     /// Which pie is open: "", "notification" or "history".

@@ -62,7 +62,7 @@ Item {
     readonly property real thick: center.pillThickness
     readonly property int side: center.pillSide
     readonly property int grow: center.pillGrowth // +1 down, -1 up
-    readonly property real ms: host.motionScale
+    readonly property real ms: inRecall ? host.recallScale : host.notificationScale
     readonly property bool isCall: kind === "call"
     readonly property bool hovered: hover.hovered
     readonly property bool replying: host.replyingTo === nid && nid > 0
