@@ -146,8 +146,8 @@ std::string notificationMenu(const NotificationMenuInput &in)
     root.id = "notification";
     root.label = in.sender;
 
-    root.items.push_back(leaf("copy", "Copy", "edit-copy", "notification.copy", {{"id", id}}));
-    root.items.push_back(leaf("settings", "Settings", "configure", "notification.settings", {{"id", id}}, in.configurable));
+    root.items.push_back(leaf("copy", "Copy", "tt-copy", "notification.copy", {{"id", id}}));
+    root.items.push_back(leaf("settings", "Settings", "tt-settings", "notification.settings", {{"id", id}}, in.configurable));
 
     // App actions: the app's own actions as a ring; with none, dimmed in place.
     Item actions;
@@ -165,23 +165,22 @@ std::string notificationMenu(const NotificationMenuInput &in)
     }
     root.items.push_back(actions);
 
-    root.items.push_back(leaf("open", "Open", "document-open", "notification.open", {{"id", id}}, in.hasOpen));
-    root.items.push_back(leaf("reply", in.replyLabel.empty() ? "Reply" : in.replyLabel, "mail-reply-sender", "notification.reply", {{"id", id}}, in.hasReply && live));
+    root.items.push_back(leaf("open", "Open", "tt-open", "notification.open", {{"id", id}}, in.hasOpen));
+    root.items.push_back(leaf("reply", in.replyLabel.empty() ? "Reply" : in.replyLabel, "tt-reply", "notification.reply", {{"id", id}}, in.hasReply && live));
 
     Item snooze;
     snooze.id = "snooze";
     snooze.label = "Snooze";
-    snooze.icon = "chronometer";
     const char *labels[] = {"10 min", "1 hour", "Tonight", "Tomorrow"};
     for (std::size_t i = 0; i < snoozeChoices().size(); ++i) {
         snooze.items.push_back(leaf(snoozeChoices()[i], labels[i], {}, "notification.snooze", {{"id", id}, {"choice", snoozeChoices()[i]}}));
     }
     root.items.push_back(snooze);
 
-    Item mute = leaf("mute", "Mute app", "notifications-disabled", "notification.mute", {{"id", id}});
+    Item mute = leaf("mute", "Mute app", "tt-mute", "notification.mute", {{"id", id}});
     mute.description = in.app;
     root.items.push_back(mute);
-    root.items.push_back(leaf("dismiss", "Dismiss", "window-close", "notification.dismiss", {{"id", id}}));
+    root.items.push_back(leaf("dismiss", "Dismiss", "tt-close", "notification.dismiss", {{"id", id}}));
     root.items = arrange(root.items, in.layout);
     return document(root);
 }
@@ -201,6 +200,7 @@ std::string historyMenu(const std::vector<HistoryApp> &apps)
         app.id = "app:" + a.app;
         app.label = a.label.empty() ? a.app : a.label;
         app.description = std::to_string(a.notifications.size());
+        app.icon = a.icon; // the app's slice shows its icon (plate nt-history)
         for (const auto &[nid, title] : a.notifications) {
             app.items.push_back(leaf("n" + std::to_string(nid), title.empty() ? app.label : title, {}, "history.open", {{"id", std::to_string(nid)}}));
         }

@@ -42,6 +42,7 @@ tn::Kind kindFromString(const QString &s)
 // it is not timed anywhere, so it gets the same.
 constexpr int kFoldMs = 320;
 constexpr int kDockMs = 320;
+constexpr int kFadeMs = 320; // the bead fading on the recall button (motion brief)
 } // namespace
 
 NotificationCenter::NotificationCenter(QObject *parent)
@@ -438,6 +439,22 @@ void NotificationCenter::rebuild()
         r[u"key"_s] = key;
         r[u"ids"_s] = all;
         r[u"count"_s] = int(ids.size());
+        if (ids.size() > 1) {
+            // "Mail · 4 new" over "Ben, Priya and 2 others" (plate nt-variants).
+            QStringList who;
+            for (tn::Id i : ids) {
+                const QString t = m_data.value(i).value(u"title"_s).toString();
+                if (!t.isEmpty() && !who.contains(t)) {
+                    who << t;
+                }
+            }
+            r[u"title"_s] = u"%1 · %2 new"_s.arg(r.value(u"appName"_s).toString()).arg(ids.size());
+            if (who.size() > 2) {
+                r[u"text"_s] = u"%1, %2 and %3 others"_s.arg(who.at(0), who.at(1)).arg(who.size() - 2);
+            } else if (!who.isEmpty()) {
+                r[u"text"_s] = who.join(u" and "_s);
+            }
+        }
         beadRows << r;
     }
     // Apps with no bead showing give up their key.
@@ -533,7 +550,7 @@ void NotificationCenter::step()
             beadOf[i.toUInt()] = r;
         }
     }
-    const int dockMs = int((kFoldMs + kDockMs) * m_motionScale);
+    const int dockMs = int((kFoldMs + kDockMs + kFadeMs) * m_motionScale);
     for (const tn::Event &ev : m_life.tick(t)) {
         if (ev.type == tn::Event::Expired) {
             // It stays in recall with its actions dimmed; a resident one's
@@ -775,6 +792,7 @@ QString NotificationCenter::historyMenu() const
         a.app = app;
         if (!ids.empty()) {
             a.label = m_data.value(ids.front()).value(u"appName"_s).toString().toStdString();
+            a.icon = m_data.value(ids.front()).value(u"appIcon"_s).toString().toStdString();
         }
         for (tn::Id id : ids) {
             a.notifications.emplace_back(id, m_data.value(id).value(u"title"_s).toString().toStdString());

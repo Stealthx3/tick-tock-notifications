@@ -35,7 +35,11 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## The notification pie's arrangement (in review)
+## The artbook walk (in review)
+
+Branch `artbook-walk` (plan task 7.5): `docs/artbook-walk.md` has each plate, each motion, what was fixed, what went to themes and the pie engine, and three decisions. Dell: 24 of 24.
+
+## The notification pie's arrangement (merged)
 
 Branch `pie-layout`, the maintainer's decision of 2026-12-04 that every static pie is editable in System Settings (tick-tock-themes `docs/pie-layouts.md`, tick-tock-themes#51).
 

@@ -1,0 +1,45 @@
+# Artbook walk: notifications (plan task 7.5)
+
+2026-12-04. Plates `nt-*` (desktop) and the motion brief, motion guesses and shell settings list, in Ember. Renders: the end-to-end snapshots on the Dell, native, in nested headless KWin. Sizes come from the plates' generator (1920 px screen, clock 84 px; The Timepiece's clock here is 44 px).
+
+## Plates
+
+| Plate | Matches | Differs, and what happens to it |
+|---|---|---|
+| nt-anatomy | Bead: dark ring, disc in the app's color (60 of 74), amber arc on the ring; pill beside it with a 6 px gap; title, one line, time | Fixed here: ring structure, gap. Pill is 300 × 40; the plates give about 220 × 34, whose text would be about 9 px (needs a decision). App icons are the apps' own, not line glyphs (rule 6.1). Pill and ring hairlines look brighter than the plate's 14 % white (themes) |
+| nt-expanded | Full message, preview, up to three quick replies, first one filled amber; dashed paused arc; "App · now" | Fixed here: filled first reply, dashed arc, app name. No file-name caption on the preview. Grows away from the screen edge, not always down (maintainer, 2026-11-30), with the first line staying on the bead's row |
+| nt-variants | Reminder's time in amber; call: round Decline and Answer; group: "App · N new" over the senders, count badge | Fixed here: all three. Download keeps the amber countdown and fills the bead like glass (rule 6.8); the plate draws a blue progress ring (plate older than the rule). Call button colors are the plate's, as placeholders (themes) |
+| nt-lifecycle | Arrive with a full arc, run down, fold, dock; count on the recall button | Fixed here: the slide-in on arrival and the fade on reaching the button |
+| nt-recall | Beads over the recall button, pills away from the clock, newest nearest, Clear all and Do not disturb side by side | Fixed here: the two buttons sit together. "N more" appears between them when the list goes on (maintainer, 2026-12-01) |
+| nt-recall-side | Along the side edge toward the clock, growing away from it | Matches (e2e `edges`, all ten placements) |
+| nt-pie | Fan on the pill's top edge, hub names the sender, Snooze's four times, arc paused | Fixed here: slices name the artbook glyphs (`tt-copy`, `tt-settings`, `tt-open`, `tt-reply`, `tt-mute`, `tt-close`, from tick-tock-themes#60); Snooze is a word, as on the plate. App actions has no artbook glyph (told themes). The plate draws a full ring below the pill; rule 6.5 says a fan on top of the pill, which is what is built (needs the artbook to settle). Dismiss's red danger tint is missing (pie engine / themes). Hub's second line has no "App · now" |
+| nt-history | One slice per app, total in the hub, an app's notifications in a ring | Fixed here: slices carry the app's icon. Built as a fan from the recall button; the plate shows a full pie (needs a decision). Count badges on the slices are missing (pie engine). Hub says "N notifications / History", the plate "N new" |
+| nt-phone, nt-tv, nt-xr, nt-watch | not walked | Release 1 is desktop only |
+
+## Motion
+
+| Motion | Study / ruling | Built |
+|---|---|---|
+| Arrive | "Slides in under The Timepiece with a full arc"; no timing | Slide and fade, 280 ms shown, ease-out. Fixed here. GUESS |
+| Pill unfold on hover | Growing on aim (settings list); no timing | Height 160 ms × speed |
+| Countdown arc | Runs down clockwise; pauses on hover, aim or open pie | Matches; dashed while paused (fixed here) |
+| Fold | Pill folds into the bead; no timing | Width 320 ms ease-in |
+| Dock | Bead travels to the recall button | 320 ms in-out, shrinking to half |
+| Fade at the button | 320 ms shown (motion brief), on reaching it | Fixed here: after the travel, not during it |
+| Call pulse | Once every 500 ms authored (guess) | 1 s shown |
+| Download | Same timer; the bead fills like glass | Matches; the level steps, no easing |
+| Recall coming back | Beads and pills come back from the button; no desktop timing | Out of the button, 320 ms. Fixed here. GUESS |
+| Pie open, close, aim | The pie engine's | Not ours |
+
+Not checked by eye: the motions themselves (snapshots are stills, and the tests run with motion off). One motion-on run showed no QML errors.
+
+## Routed
+
+- **themes:** hairline brightness of the pill and ring; call button colors; a glyph for App actions (it still names `application-menu`).
+- **pie engine:** a danger tint for Dismiss; count badges on slices.
+
+## Needs a decision
+
+1. Pill and text size: keep 300 × 40, or the plates' proportions (about 220 × 34, text about 9 px).
+2. History pie: a fan from the recall button (built) or a full pie (plate).
+3. Notification pie: the plate's full ring against rule 6.5's fan (built).

@@ -6,14 +6,14 @@
   "maxSlices": 8,
   "accepts": [],
   "items": [
-    { "id": "copy", "label": "Copy", "icon": "edit-copy" },
-    { "id": "settings", "label": "Settings", "icon": "configure" },
+    { "id": "copy", "label": "Copy", "icon": "tt-copy" },
+    { "id": "settings", "label": "Settings", "icon": "tt-settings" },
     { "id": "actions", "label": "App actions", "icon": "application-menu" },
-    { "id": "open", "label": "Open", "icon": "document-open" },
-    { "id": "reply", "label": "Reply", "icon": "mail-reply-sender" },
-    { "id": "snooze", "label": "Snooze", "icon": "chronometer" },
-    { "id": "mute", "label": "Mute app", "icon": "notifications-disabled" },
-    { "id": "dismiss", "label": "Dismiss", "icon": "window-close", "fixed": true }
+    { "id": "open", "label": "Open", "icon": "tt-open" },
+    { "id": "reply", "label": "Reply", "icon": "tt-reply" },
+    { "id": "snooze", "label": "Snooze" },
+    { "id": "mute", "label": "Mute app", "icon": "tt-mute" },
+    { "id": "dismiss", "label": "Dismiss", "icon": "tt-close", "fixed": true }
   ],
   "layout": ["item:copy", "item:settings", "item:actions", "item:open", "item:reply", "item:snooze", "item:mute", "item:dismiss"]
 }

@@ -286,7 +286,9 @@ Item {
                 required property int index
                 objectName: "recall-" + modelData.id
                 readonly property bool on: modelData.id === "dnd" && root.center.doNotDisturb
-                x: modelData.at
+                // Beside each other (plate nt-recall) until the "N more" count
+                // needs its place between them.
+                x: modelData.id === "dnd" && root.center.recallOlder === 0 ? 98 : modelData.at
                 width: modelData.w
                 visible: modelData.id !== "more" || root.center.recallOlder > 0
                 height: 26

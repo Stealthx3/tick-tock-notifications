@@ -61,6 +61,7 @@ Item {
     readonly property real pillLen: center.pillLength
     readonly property real thick: center.pillThickness
     readonly property int side: center.pillSide
+    readonly property real gap: 6 // bead to pill (plate nt-recall: 12 of 74)
     readonly property int grow: center.pillGrowth // +1 down, -1 up
     readonly property real ms: inRecall ? host.recallScale : host.notificationScale
     readonly property bool isCall: kind === "call"
@@ -70,6 +71,31 @@ Item {
     property bool landing: false
     readonly property var quick: center.quickReplies(nid)
 
+    // Arriving: the bead and pill slide in beside The Timepiece with a full arc
+    // (plate nt-lifecycle). Coming back in recall: out of the recall button to
+    // its place (shell settings list, "Recall list"). GUESS: 140 ms and 160 ms
+    // authored, shown at half speed; no study times either.
+    property real entered: 1
+    property real fromX: 0
+    property real fromY: 0
+    NumberAnimation { id: entrance; target: bp; property: "entered"; from: 0; to: 1; easing.type: Easing.OutCubic }
+    function enter() {
+        if (ms <= 0 || docking)
+            return
+        if (inRecall) {
+            if (host.recallShown)
+                return // scrolled into view, not coming back
+            fromX = center.dockPoint.x - cx
+            fromY = center.dockPoint.y - cy
+        } else {
+            fromX = 0
+            fromY = -grow * 24
+        }
+        entrance.duration = (inRecall ? 320 : 280) * ms
+        entrance.restart()
+    }
+    transform: Translate { x: bp.fromX * (1 - bp.entered); y: bp.fromY * (1 - bp.entered) }
+
     // Where it stands: its slot, or the recall button once it lands.
     x: landing ? center.dockPoint.x : cx
     y: landing ? center.dockPoint.y : cy
@@ -78,8 +104,23 @@ Item {
     Behavior on x { enabled: bp.ms > 0 && !bp.inRecall; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
     Behavior on y { enabled: bp.ms > 0 && !bp.inRecall; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
     // PLACEHOLDER fade for a cut-off row (tick-tock-themes owns the look).
-    opacity: landing ? 0 : (cut > 0.001 ? 0.45 : 1)
-    Behavior on opacity { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms } }
+    // Docking, the bead fades on reaching the recall button (motion brief:
+    // 320 ms shown), after its 320 ms way there.
+    property real faded: 0
+    opacity: entered * (1 - faded) * (cut > 0.001 ? 0.45 : 1)
+    SequentialAnimation {
+        id: dockFade
+        PauseAnimation { duration: 320 * bp.ms }
+        NumberAnimation { target: bp; property: "faded"; to: 1; duration: 320 * bp.ms }
+    }
+    onLandingChanged: {
+        if (!landing)
+            return
+        if (ms > 0)
+            dockFade.start()
+        else
+            faded = 1
+    }
 
     // The fold, then the dock (GUESS timings, notificationcenter.cpp).
     onDockingChanged: if (docking) foldTimer.restart()
@@ -99,7 +140,10 @@ Item {
         return Qt.rect(x0, y0, x1 - x0, y1 - y0)
     }
     onHitRectChanged: host.regionChanged()
-    Component.onCompleted: host.regionChanged()
+    Component.onCompleted: {
+        enter()
+        host.regionChanged()
+    }
     Component.onDestruction: {
         if (heldId > 0)
             center.hold(heldId, false)
@@ -132,7 +176,7 @@ Item {
         z: 10
         x: Math.min(pill.x, beadItem.x)
         y: Math.min(pill.y, beadItem.y)
-        width: bp.pillLen + bp.bead
+        width: bp.pillLen + bp.bead + bp.gap
         height: Math.max(pill.y + pill.height, beadItem.y + beadItem.height) - y
         HoverHandler { id: hover; enabled: !bp.docking }
     }
@@ -142,7 +186,7 @@ Item {
         // bead's row whichever way the pill grows.
         x: Math.min(pill.x, beadItem.x)
         y: -bp.thick / 2
-        width: bp.pillLen + bp.bead
+        width: bp.pillLen + bp.bead + bp.gap
         height: bp.thick
         enabled: !bp.docking
         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -184,7 +228,7 @@ Item {
         // moves under the pointer: growing down, the rest stacks below it;
         // growing up, the same rows stack above it, mirrored, and the first
         // line is the pill's last.
-        x: bp.side < 0 ? -bp.bead / 2 - width : bp.bead / 2
+        x: bp.side < 0 ? -bp.bead / 2 - bp.gap - width : bp.bead / 2 + bp.gap
         y: bp.grow > 0 ? -bp.thick / 2 : bp.thick / 2 - height
         radius: bp.thick / 2
         color: themePalette.window
@@ -240,9 +284,10 @@ Item {
                     id: timeText
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    text: bp.time
+                    text: bp.expanded && bp.appName !== bp.title ? bp.appName + " · " + bp.time : bp.time
                     font.pixelSize: 10
-                    color: themePalette.placeholderText
+                    font.bold: bp.kind === "reminder"
+                    color: bp.kind === "reminder" ? bp.amber : themePalette.placeholderText
                 }
             }
 
@@ -300,7 +345,8 @@ Item {
                         width: 84
                         height: 22
                         radius: 11
-                        color: themePalette.button
+                        color: index === 0 ? bp.amber : themePalette.button
+                        border.color: index === 0 ? bp.amber : themePalette.mid
                         Text {
                             anchors.centerIn: parent
                             width: parent.width - 8
@@ -308,7 +354,8 @@ Item {
                             elide: Text.ElideRight
                             text: parent.modelData.label
                             font.pixelSize: 10
-                            color: themePalette.buttonText
+                            font.bold: parent.index === 0
+                            color: parent.index === 0 ? "#0e1116" : themePalette.buttonText
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -363,12 +410,16 @@ Item {
                 required property int index
                 objectName: "call-" + modelData.key
                 visible: !bp.docking
-                x: pill.width - 10 - (2 - index) * 64 - (1 - index) * 6
+                // Round, Decline then Answer (plate nt-variants): Answer is the
+                // app's first action, Decline its second.
+                x: pill.width - 8 - (index + 1) * 28 - index * 6
                 // On the first line, wherever the pill grew.
-                y: (bp.grow > 0 ? 0 : pill.height - bp.thick) + (bp.thick - 22) / 2
-                width: 64; height: 22; radius: 11
-                color: index === 0 ? "#3aa655" : "#d0453a" // PLACEHOLDER colors
-                Text { anchors.centerIn: parent; text: parent.modelData.label; color: "white"; font.pixelSize: 10 }
+                y: (bp.grow > 0 ? 0 : pill.height - bp.thick) + (bp.thick - 28) / 2
+                width: 28; height: 28; radius: 14
+                color: index === 0 ? "#2f7d57" : "#8c2f2f" // PLACEHOLDER: the plate's
+                Accessible.role: Accessible.Button
+                Accessible.name: modelData.label
+                Text { anchors.centerIn: parent; text: parent.index === 0 ? "\u2713" : "\u2715"; color: "white"; font.pixelSize: 13 }
                 MouseArea { anchors.fill: parent; onClicked: bp.center.invoke(bp.nid, parent.modelData.key) }
             }
         }
@@ -385,17 +436,28 @@ Item {
         scale: bp.landing ? 0.5 : 1
         Behavior on scale { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms } }
 
+        // Plate nt-recall: a dark ring (74) around the disc (60) in the app's color.
+        readonly property real disc: Math.round(bp.bead * 60 / 74)
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: bp.kind === "download" ? Qt.rgba(0, 0, 0, 0.25) : bp.color
+            color: themePalette.window
             border.color: themePalette.mid
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: beadItem.disc
+            height: width
+            radius: width / 2
+            color: bp.kind === "download" ? Qt.rgba(0, 0, 0, 0.25) : bp.color
         }
         // A download's progress fills the bead like glass filling with water,
         // in the app's color (rule 6.8, motion brief).
         Canvas {
             id: glass
-            anchors.fill: parent
+            anchors.centerIn: parent
+            width: beadItem.disc
+            height: width
             visible: bp.kind === "download" && bp.progress >= 0
             property real level: bp.progress
             onLevelChanged: requestPaint()
@@ -416,7 +478,7 @@ Item {
             id: appIconItem
             objectName: "app-icon"
             anchors.centerIn: parent
-            width: Math.round(parent.width * 0.6)
+            width: Math.round(beadItem.disc * 0.55)
             height: width
             name: bp.appIcon || ""
             visible: valid
@@ -436,19 +498,21 @@ Item {
             id: arc
             objectName: "arc"
             anchors.fill: parent
-            anchors.margins: -4
             visible: !bp.inRecall && !bp.docking
             readonly property real f: bp.center.fraction(bp.nid, bp.center.clock)
             ShapePath {
                 strokeColor: bp.amber
-                strokeWidth: 3
+                strokeWidth: 2.5
                 fillColor: "transparent"
+                // Paused (hovered or its pie open): dashed (plate nt-expanded).
+                strokeStyle: bp.expanded ? ShapePath.DashLine : ShapePath.SolidLine
+                dashPattern: [0.8, 2]
                 capStyle: ShapePath.RoundCap
                 PathAngleArc {
                     centerX: arc.width / 2
                     centerY: arc.height / 2
-                    radiusX: arc.width / 2 - 2
-                    radiusY: arc.height / 2 - 2
+                    radiusX: (arc.width + beadItem.disc) / 4
+                    radiusY: radiusX
                     startAngle: -90 + 360 * (1 - arc.f)
                     sweepAngle: 360 * arc.f
                 }
@@ -458,7 +522,7 @@ Item {
             id: pulse
             visible: bp.isCall && !bp.docking && bp.ms > 0
             anchors.centerIn: parent
-            width: parent.width + 8
+            width: parent.width
             height: width
             radius: width / 2
             color: "transparent"
