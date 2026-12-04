@@ -100,8 +100,9 @@ Item leaf(std::string id, std::string label, std::string icon, std::string type,
     return it;
 }
 // The slices in the person's order. As tick-tock-themes' PieLayout::load:
-// unknown and repeated entries are dropped and extra slots cut; with no slice
-// left, or without the fixed Dismiss, the default stays. A gap is a blank,
+// an entry that cannot be shown (unknown or repeated) keeps its place as a
+// gap, so every other slice keeps its direction; extra slots are cut; with no
+// slice, or without the fixed Dismiss, the default stays. A gap is a blank,
 // disabled slot (PLACEHOLDER until the engine has true gaps).
 std::vector<Item> arrange(const std::vector<Item> &slices, const std::vector<std::string> &layout)
 {
@@ -112,25 +113,20 @@ std::vector<Item> arrange(const std::vector<Item> &slices, const std::vector<std
         if (out.size() == slices.size()) {
             break;
         }
-        if (entry == "empty") {
-            Item gap;
-            gap.id = "gap-" + std::to_string(++gaps);
-            gap.label = " ";
-            gap.enabled = false;
-            out.push_back(gap);
-            continue;
-        }
-        if (entry.rfind("item:", 0) != 0) {
-            continue;
-        }
-        const std::string id = entry.substr(5);
+        const std::string id = entry.rfind("item:", 0) == 0 ? entry.substr(5) : std::string();
         const auto it = std::find_if(slices.begin(), slices.end(), [&](const Item &i) {
             return i.id == id;
         });
         if (it != slices.end() && std::find(used.begin(), used.end(), id) == used.end()) {
             used.push_back(id);
             out.push_back(*it);
+            continue;
         }
+        Item gap;
+        gap.id = "gap-" + std::to_string(++gaps);
+        gap.label = " ";
+        gap.enabled = false;
+        out.push_back(gap);
     }
     return std::find(used.begin(), used.end(), "dismiss") == used.end() ? slices : out;
 }

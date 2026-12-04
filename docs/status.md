@@ -40,7 +40,7 @@ Limits found:
 Branch `pie-layout`, the maintainer's decision of 2026-12-04 that every static pie is editable in System Settings (tick-tock-themes `docs/pie-layouts.md`, tick-tock-themes#51).
 
 - The descriptor `share/tick-tock/pies/notification.json` offers the eight slices of rule 6.5 (ids `copy`, `settings`, `actions`, `open`, `reply`, `snooze`, `mute`, `dismiss`; at most 8; no apps or folders). `dismiss` is fixed: it is the only way to dismiss one notification (PLACEHOLDER, as the shared document leaves fixed slices to each owner).
-- `ticktockrc [Layouts] notification` is read (never written) and reread live; it applies from the next summon. Unknown and repeated entries are dropped; with no slice, or without `dismiss`, the default stays. A gap is a blank, disabled slot (PLACEHOLDER until the engine has true gaps). The rules are applied in this project's core, so there is no build dependency on tick-tock-themes.
+- `ticktockrc [Layouts] notification` is read (never written) and reread live; it applies from the next summon. An unknown or repeated entry keeps its place as a gap, as themes' `PieLayout::load` does (tick-tock-themes#52); with no slice, or without `dismiss`, the default stays. A gap is a blank, disabled slot (PLACEHOLDER until the engine has true gaps). The rules are applied in this project's core, so there is no build dependency on tick-tock-themes.
 - No descriptor for the history pie: it is built entirely from the apps with notifications waiting. The app's own actions and the snooze choices, in their submenus, are not arranged either.
 
 Tests: `core.menus` (arranging; the fallbacks; the descriptor matches the pie), the e2e case `layout` (a layout written while running arranges the next pie). Lab `arch-plasma`: 24 of 24.

@@ -53,9 +53,10 @@ private Q_SLOTS:
         };
         const QString all = QStringLiteral("copy settings actions open reply snooze mute dismiss");
         QCOMPARE(ids(notificationMenu(in)), all);
-        // Reordered, with a gap; unknown and repeated entries are dropped.
+        // Reordered, with a gap; unknown and repeated entries keep their
+        // places as gaps.
         in.layout = {"item:dismiss", "empty", "item:copy", "item:nonsense", "item:copy", "app:org.kde.dolphin"};
-        QCOMPARE(ids(notificationMenu(in)), QStringLiteral("dismiss gap-1 copy"));
+        QCOMPARE(ids(notificationMenu(in)), QStringLiteral("dismiss gap-1 copy gap-2 gap-3 gap-4"));
         // Without the fixed Dismiss, or with no slice: the default.
         in.layout = {"item:copy", "item:open"};
         QCOMPARE(ids(notificationMenu(in)), all);
