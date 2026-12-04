@@ -44,6 +44,9 @@ class NotificationCenter : public QObject
     Q_PROPERTY(QStringList mutedApps READ mutedApps WRITE setMutedApps NOTIFY settingsChanged)
     Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY settingsChanged)
     /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
+    /// The person's arrangement of the notification pie (ticktockrc
+    /// [Layouts] notification); empty: the default. Used from the next summon.
+    Q_PROPERTY(QStringList notificationLayout READ notificationLayout WRITE setNotificationLayout NOTIFY settingsChanged)
     Q_PROPERTY(qreal motionScale READ motionScale WRITE setMotionScale NOTIFY settingsChanged)
 
     // ---- Where The Timepiece is (the host reads its D-Bus object) -----------
@@ -115,6 +118,8 @@ public:
     void setMutedApps(const QStringList &apps);
     bool doNotDisturb() const;
     void setDoNotDisturb(bool on);
+    QStringList notificationLayout() const { return m_layoutEntries; }
+    void setNotificationLayout(const QStringList &entries);
     qreal motionScale() const { return m_motionScale; }
     void setMotionScale(qreal s);
 
@@ -265,6 +270,7 @@ private:
     int m_keySerial = 0;
     QVariantMap m_appDelays;
     QStringList m_muted;
+    QStringList m_layoutEntries;
     qreal m_motionScale = 1;
     KeyedListModel m_beads;
     KeyedListModel m_recall;

@@ -355,6 +355,9 @@ public Q_SLOTS:
         }
         m_center->setProperty("appHideDelays", appDelays);
         m_center->setProperty("mutedApps", muted);
+        // The person's arrangement of the notification pie, written by System
+        // Settings (docs/pie-layouts.md): read, never written.
+        m_center->setProperty("notificationLayout", m_config->group(u"Layouts"_s).readEntry("notification", QStringList()));
         // The shell's animation speed: read, never written (it belongs to
         // the shell's settings). Standard is today's look.
         double motion = 1;

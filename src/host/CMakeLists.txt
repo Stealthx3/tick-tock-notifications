@@ -44,4 +44,7 @@ else()
     set(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE OFF PARENT_SCOPE)
 endif()
 install(TARGETS tick-tock-notifications ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+# The notification pie's slices, for System Settings to arrange
+# (tick-tock-themes docs/pie-layouts.md).
+install(FILES pies-notification.json DESTINATION ${KDE_INSTALL_DATADIR}/tick-tock/pies RENAME notification.json)
 install(FILES org.ticktock.Notifications.desktop DESTINATION ${KDE_INSTALL_APPDIR})

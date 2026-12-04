@@ -450,6 +450,18 @@ onepie)
         checkmatch arc-runs-again "*$id:Chat:docked*" "$(prop State)"
     fi
     ;;
+layout)
+    # The person's arrangement (ticktockrc [Layouts] notification, written by
+    # System Settings) applies without a restart.
+    send "Chat" "Ann" "Lunch?" >/dev/null
+    waitmatch Beads "*:1:*" 20
+    printf '[Notifications]\nHideDelay=3\n\n[Layouts]\nnotification=item:dismiss,empty,item:copy\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    sleep 1
+    pill=$(call ItemCenter string:pill)
+    "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 150 click right sleep 600
+    check arranged "Dismiss| (dim)|Copy" "$(prop Slices)"
+    "$TT_FAKE" key 1 sleep 500
+    ;;
 history)
     send "Chat" "Ann" "One" >/dev/null; send "Mail" "Invoice" "Two" >/dev/null; send "Chat" "Bob" "Three" >/dev/null
     sleep 0.5

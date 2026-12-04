@@ -3,6 +3,7 @@
 
 #include "menus.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace ticktock::notifications
@@ -98,6 +99,41 @@ Item leaf(std::string id, std::string label, std::string icon, std::string type,
     it.enabled = enabled;
     return it;
 }
+// The slices in the person's order. As tick-tock-themes' PieLayout::load:
+// unknown and repeated entries are dropped and extra slots cut; with no slice
+// left, or without the fixed Dismiss, the default stays. A gap is a blank,
+// disabled slot (PLACEHOLDER until the engine has true gaps).
+std::vector<Item> arrange(const std::vector<Item> &slices, const std::vector<std::string> &layout)
+{
+    std::vector<Item> out;
+    std::vector<std::string> used;
+    int gaps = 0;
+    for (const std::string &entry : layout) {
+        if (out.size() == slices.size()) {
+            break;
+        }
+        if (entry == "empty") {
+            Item gap;
+            gap.id = "gap-" + std::to_string(++gaps);
+            gap.label = " ";
+            gap.enabled = false;
+            out.push_back(gap);
+            continue;
+        }
+        if (entry.rfind("item:", 0) != 0) {
+            continue;
+        }
+        const std::string id = entry.substr(5);
+        const auto it = std::find_if(slices.begin(), slices.end(), [&](const Item &i) {
+            return i.id == id;
+        });
+        if (it != slices.end() && std::find(used.begin(), used.end(), id) == used.end()) {
+            used.push_back(id);
+            out.push_back(*it);
+        }
+    }
+    return std::find(used.begin(), used.end(), "dismiss") == used.end() ? slices : out;
+}
 } // namespace
 
 const std::vector<std::string> &snoozeChoices()
@@ -150,6 +186,7 @@ std::string notificationMenu(const NotificationMenuInput &in)
     mute.description = in.app;
     root.items.push_back(mute);
     root.items.push_back(leaf("dismiss", "Dismiss", "window-close", "notification.dismiss", {{"id", id}}));
+    root.items = arrange(root.items, in.layout);
     return document(root);
 }
 

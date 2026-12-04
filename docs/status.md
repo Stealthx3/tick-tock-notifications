@@ -35,7 +35,17 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## The settings schema installed (in review)
+## The notification pie's arrangement (in review)
+
+Branch `pie-layout`, the maintainer's decision of 2026-12-04 that every static pie is editable in System Settings (tick-tock-themes `docs/pie-layouts.md`, tick-tock-themes#51).
+
+- The descriptor `share/tick-tock/pies/notification.json` offers the eight slices of rule 6.5 (ids `copy`, `settings`, `actions`, `open`, `reply`, `snooze`, `mute`, `dismiss`; at most 8; no apps or folders). `dismiss` is fixed: it is the only way to dismiss one notification (PLACEHOLDER, as the shared document leaves fixed slices to each owner).
+- `ticktockrc [Layouts] notification` is read (never written) and reread live; it applies from the next summon. Unknown and repeated entries are dropped; with no slice, or without `dismiss`, the default stays. A gap is a blank, disabled slot (PLACEHOLDER until the engine has true gaps). The rules are applied in this project's core, so there is no build dependency on tick-tock-themes.
+- No descriptor for the history pie: it is built entirely from the apps with notifications waiting. The app's own actions and the snooze choices, in their submenus, are not arranged either.
+
+Tests: `core.menus` (arranging; the fallbacks; the descriptor matches the pie), the e2e case `layout` (a layout written while running arranges the next pie). Lab `arch-plasma`: 24 of 24.
+
+## The settings schema installed (merged)
 
 Branch `install-kcfg`, for tick-tock-themes (plan task 6.3): `notificationssettings.kcfg` is installed to `${KDE_INSTALL_KCFGDIR}` (`share/config.kcfg/`), so the Tick-Tock modules in System Settings read and write `[Notifications]` through it. Per-app rules (`[Notifications][Applications][<app>]`) stay as they are; the modules use KConfigGroup for them. Checked: `cmake --install` puts it at `share/config.kcfg/notificationssettings.kcfg`.
 
@@ -250,7 +260,7 @@ Also passed:
 
 ## Next
 
-- Review and merge `install-kcfg`.
+- Review and merge `pie-layout`.
 - On real hardware: check that actions and Open raise the app's window (KWin grants the token only after recent input on this surface).
 
 ## Open points
