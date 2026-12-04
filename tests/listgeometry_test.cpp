@@ -45,9 +45,9 @@ private Q_SLOTS:
         const ListGeometry g = listGeometry(a, m);
         QCOMPARE(g.first.x, a.recall.cx());
         QCOMPARE(g.first.y, a.footprint.y - m.gap - m.bead / 2);
-        QCOMPARE(g.step.y, -(m.pillThickness + m.gap)); // older ones climb
+        QCOMPARE(g.step.y, -m.row); // older ones climb
         QCOMPARE(g.pillSide.x, -1.0); // away from the clock
-        QCOMPARE(beadCenter(g, 2).y, g.first.y - 2 * (m.pillThickness + m.gap));
+        QCOMPARE(beadCenter(g, 2).y, g.first.y - 2 * m.row);
         const Rect p = pillRect(g, 0, m);
         QCOMPARE(p.right(), g.first.x - m.bead / 2);
         QCOMPARE(g.dock.x, a.recall.cx());
