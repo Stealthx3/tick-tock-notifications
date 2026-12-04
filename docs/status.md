@@ -35,9 +35,15 @@ Limits found:
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
-## The artbook walk (in review)
+## Dismiss is pulled past the rim (in review)
 
-Branch `artbook-walk` (plan task 7.5): `docs/artbook-walk.md` has each plate, each motion, what was fixed, what went to themes and the pie engine, and three decisions. Dell: 24 of 24.
+Branch `dismiss-pull`, the maintainer's decision of 2026-12-05: the notification pie's Dismiss is destructive (decision 17), as on plate nt-pie. It is a `pull` control (menu format 2): a click or a stroke only aims it; pulled past the rim to the notch and let go, it dismisses. The layer drives the pies through tick-tock-controls' `ControlHost` and draws the pull with its `ControlLayer`: a new runtime dependency (`org.ticktock.controls`).
+
+Tests: `core.menus` `dismissIsAPull`; the e2e case `pie` (a click leaves the pie open; the pull dismisses). The `dnd` case now waits for the state instead of a fixed second (it failed once on the Dell). Dell: 24 of 24.
+
+## The artbook walk (merged; the plates' pill size in review)
+
+Branch `artbook-walk` (plan task 7.5): `docs/artbook-walk.md` has each plate, each motion, what was fixed, what went to themes and the pie engine, and what was decided. Branch `pill-size`: the pill is the plates' 220 × 34 (10 and 9 px text), 1.3 times as wide expanded; rows stay 48 px apart. Dell: 24 of 24.
 
 ## The notification pie's arrangement (merged)
 

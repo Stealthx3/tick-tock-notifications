@@ -150,7 +150,7 @@ public:
     int recallOlder() const { return m_recallMore; }
     QRectF recallBand() const { return m_recallBand; }
     QPointF recallControlsAt() const { return m_recallControls; }
-    qreal rowStep() const { return m_metrics.pillThickness + m_metrics.gap; }
+    qreal rowStep() const { return m_metrics.row; }
     /// Scrolls recall by `rows`: positive toward the older end.
     Q_INVOKABLE void scrollRecall(int rows);
     /// Scrolls recall by `pixels`: positive toward the older end.

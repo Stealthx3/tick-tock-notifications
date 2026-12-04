@@ -175,8 +175,13 @@ pie)
     # edge is read from the pill as drawn.
     "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 150 click right sleep 600
     pr=$(call ItemRect string:pill); info "open pill at $pr"
-    ax=$(xof "$pill"); ay=$(yof "$pr")
+    ax=$(echo "$pr" | awk -F, '{ printf "%d", $1 + $3 / 2 }'); ay=$(yof "$pr")
+    # Dismiss is destructive: a click only aims it; it is pulled past the rim
+    # (rule 2.14) and let go at the notch.
     "$TT_FAKE" move $((ax + 118)) $((ay - 23)) sleep 200 click left sleep 600
+    check click-does-not-dismiss "boolean true" "$(prop PieOpen)"
+    "$TT_FAKE" move $((ax + 118)) $((ay - 23)) sleep 200 down left sleep 150 move $((ax + 170)) $((ay - 33)) sleep 80 \
+        move $((ax + 230)) $((ay - 45)) sleep 80 move $((ax + 290)) $((ay - 56)) sleep 300 up left sleep 600
     check dismissed "dismiss:$id" "$(prop LastAction)"
     check gone "" "$(prop State)"
     sleep 0.3
@@ -435,15 +440,19 @@ dnd)
     # Do not disturb hours: on within them, off outside, the switch untouched.
     hours() { printf '[Notifications]\nHideDelay=3\nDoNotDisturbHours=%s-%s\n' "$(date -d "$1" +%H:%M)" "$(date -d "$2" +%H:%M)" >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1; }
     hours '-1 hour' '+1 hour'
+    waitmatch DoNotDisturb "boolean true" 80
     check on-within-the-hours "boolean true" "$(prop DoNotDisturb)"
     checkmatch switch-not-written "no" "$(grep -q '^DoNotDisturb=true' "$XDG_CONFIG_HOME/ticktockrc" && echo yes || echo no)"
     call SetDoNotDisturb boolean:false >/dev/null; sleep 6
     check off-by-hand-stays-off "boolean false" "$(prop DoNotDisturb)"
     hours '+2 hours' '+3 hours'
+    waitmatch DoNotDisturb "boolean false" 80
     check off-outside-the-hours "boolean false" "$(prop DoNotDisturb)"
     hours '-2 hours' '+2 hours'
+    waitmatch DoNotDisturb "boolean true" 80
     check new-hours-apply "boolean true" "$(prop DoNotDisturb)"
     hours '+2 hours' '+3 hours'
+    waitmatch DoNotDisturb "boolean false" 80
     check off-again "boolean false" "$(prop DoNotDisturb)"
     ;;
 onepie)

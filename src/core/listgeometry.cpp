@@ -14,7 +14,7 @@ ListGeometry listGeometry(const Anchor &a, const ListMetrics &m)
 {
     ListGeometry g;
     g.dock = {a.recall.cx(), a.recall.cy()};
-    const double row = m.pillThickness + m.gap;
+    const double row = m.row;
     switch (a.edge) {
     case Edge::Bottom:
     case Edge::Top: {

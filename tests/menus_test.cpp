@@ -38,6 +38,21 @@ class MenusTest : public QObject
     }
 
 private Q_SLOTS:
+    // Dismiss is destructive: pulled past the rim, never run by a click.
+    void dismissIsAPull()
+    {
+        NotificationMenuInput in;
+        in.id = 4;
+        const QJsonObject doc = QJsonDocument::fromJson(QByteArray::fromStdString(notificationMenu(in))).object();
+        QCOMPARE(doc.value(QLatin1String("version")).toInt(), 2);
+        const QJsonArray items = doc.value(QLatin1String("menu")).toObject().value(QLatin1String("items")).toArray();
+        for (const QJsonValue &v : items) {
+            const QJsonObject o = v.toObject();
+            const bool dismiss = o.value(QLatin1String("id")).toString() == QLatin1String("dismiss");
+            QCOMPARE(o.value(QLatin1String("control")).toObject().value(QLatin1String("type")).toString(), dismiss ? QStringLiteral("pull") : QString());
+        }
+    }
+
     void theLayoutArrangesTheSlices()
     {
         NotificationMenuInput in;
@@ -98,7 +113,7 @@ private Q_SLOTS:
         in.replyLabel = "Reply";
         const QJsonObject doc = parse(notificationMenu(in));
         QCOMPARE(doc.value(u"format").toString(), u"org.ticktock.menu"_s);
-        QCOMPARE(doc.value(u"version").toInt(), 1);
+        QCOMPARE(doc.value(u"version").toInt(), 2);
         const QJsonObject menu = doc.value(u"menu").toObject();
         QCOMPARE(menu.value(u"label").toString(), u"Ann \"from work\""_s); // the hub names the sender
         const QJsonArray items = menu.value(u"items").toArray();
