@@ -332,6 +332,11 @@ Questions the design documents do not answer; each has a marked placeholder in c
 28. **Two sounds for one notification.** Closed (maintainer, 2026-12-01: "App defers"): the theme's sound plays and apps defer to it (the `sound` capability); `suppress-sound` still means silence. Built on branch `sound-capability`.
 29. **The app's color.** Decided (maintainer, 2026-12-01): the dominant color of the app's icon, cached per app, the hashed hue as fallback; a theme may override it later. Built on branch `app-colors`.
 30. **Turning Do not disturb off during its hours.** Nothing says what the switch does then. Built: off until the current span ends, then the hours apply again. PLACEHOLDER.
+31. **The expanded pill and its own pie.** The maintainer asked for expanded pills above everything, open pies included (2026-12-04). Its own notification pie stays above it: the fan rests on the pill's edge, and raising the pill would cover the hub. Recommended default: keep this.
+
+## Expanded pills on top (maintainer's live test, 2026-12-04)
+
+Cause of the cut: recall's list clipped an expanded row at its band's edge, and a tall pill far up the column grew past the screen. Now an expanded row is not clipped, the pill shifts inward at the screen's edges, it takes the pointer over its whole area, and the surface is on the overlay layer while a pill is expanded. Also fixed: a bead that moved up its column left its input region behind. Tested by e2e `ontop` (D-Bus test properties `Layer`, `ExpandedPill`).
 
 ## Interface needs
 

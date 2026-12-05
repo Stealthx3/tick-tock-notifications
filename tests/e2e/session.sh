@@ -71,6 +71,8 @@ start() {
         printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = migrate ]; then
         printf '[General]\nHideDelay=7\n\n[Applications][Quiet]\nMute=true\n' >"$XDG_CONFIG_HOME/tick-tock-notificationsrc"
+    elif [ "$TT_CASE" = ontop ]; then
+        printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     else
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     fi
@@ -286,6 +288,55 @@ edges)
             -m org.freedesktop.Notifications.CloseNotification "$id" >/dev/null
         waitmatch State "" 20
     done
+    ;;
+ontop)
+    # An expanded pill is whole, on screen, over everything and the only
+    # thing the pointer reaches there (maintainer, 2026-12-04).
+    body="A longer message, so the expanded pill is tall: it runs over several lines and carries two quick replies below it, as a chat message would."
+    i=0
+    while [ "$i" -lt 20 ]; do
+        i=$((i + 1))
+        send "App$i" "Number $i" "$body" '["default","Open","yes","Yes"]' >/dev/null
+    done
+    sleep 1
+    check top-layer top "$(prop Layer)"
+    onscreen() { # name, "x,y,w,h": tall, and wholly on the 1280x800 screen
+        set -- "$1" $(echo "$2" | tr ',' ' ')
+        check "$1" yes "$([ "${5:-0}" -gt 60 ] && [ "$2" -ge 0 ] && [ "$3" -ge 0 ] && [ $(($2 + $4)) -le 1280 ] && [ $(($3 + $5)) -le 800 ] && echo yes || echo no)"
+    }
+    # The bead farthest up: no room above it, so the pill shifts inward.
+    far=$(prop Beads | tr '|' '\n' | cut -d: -f3 | sort -t, -k2 -n | head -1)
+    near=$(prop Beads | tr '|' '\n' | cut -d: -f3 | sort -t, -k2 -n | tail -1)
+    px=$(($(xof "$far") - 100)); info "farthest bead $far, nearest $near"
+    "$TT_FAKE" move "$px" "$(yof "$far")" sleep 800
+    shown=$(prop ExpandedPill); info "expanded at the far end: $shown"
+    onscreen far-pill-on-screen "$shown"
+    check overlay-while-expanded overlay "$(prop Layer)"
+    # Out in one stroke: collapsed, and back on the top layer.
+    "$TT_FAKE" move "$px" "$(yof "$far")" sleep 300 move 400 60 sleep 200 move 200 90 sleep 200 move 100 100 sleep 800
+    check collapsed "" "$(prop ExpandedPill)"
+    check top-again top "$(prop Layer)"
+    # The nearest pill grows over the ones above: a click and the pointer
+    # there stay with it.
+    "$TT_FAKE" move "$px" "$(yof "$near")" sleep 800
+    grown=$(prop ExpandedPill); info "expanded at the near end: $grown"
+    over=$(($(yof "$grown") + 8))
+    before=$(prop LastAction); state=$(prop State)
+    "$TT_FAKE" move "$px" "$over" sleep 500 click left sleep 800
+    check click-stays-in-the-pill "$before|$state" "$(prop LastAction)|$(prop State)"
+    check hover-stays-in-the-pill "$grown" "$(prop ExpandedPill)"
+    call Snapshot "string:$h/ontop.png" >/dev/null
+    "$TT_FAKE" move 100 100 sleep 500
+    # In recall the farthest row is not cut at the list's edge.
+    call ToggleRecall >/dev/null
+    sleep 1
+    far=$(prop RecallList | tr '|' '\n' | cut -d: -f3 | sort -t, -k2 -n | sed -n 2p)
+    "$TT_FAKE" move "$px" "$(yof "$far")" sleep 800
+    shown=$(prop ExpandedPill); info "expanded in recall at $far: $shown"
+    onscreen recall-pill-whole "$shown"
+    "$TT_FAKE" move "$px" "$(($(yof "$shown") + 8))" sleep 300 click left sleep 600
+    check click-keeps-recall "boolean true" "$(prop RecallOpen)"
+    call Snapshot "string:$h/ontop-recall.png" >/dev/null
     ;;
 icon)
     # The bead shows the app's icon (rule 6.1); the letter only without one.

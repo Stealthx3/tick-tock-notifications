@@ -156,6 +156,10 @@ class NotificationsHost : public QObject
     Q_PROPERTY(double PieZoom READ pieZoom)
     Q_PROPERTY(QString InputRegion READ inputRegion)
     Q_PROPERTY(bool Mapped READ mapped)
+    /// The surface's layer-shell layer, "top" or "overlay" (tests).
+    Q_PROPERTY(QString Layer READ layerName)
+    /// The expanded pill's drawn rectangle, "x,y,w,h", or "" (tests).
+    Q_PROPERTY(QString ExpandedPill READ expandedPill)
     Q_PROPERTY(QString Anchor READ anchorText)
     /// The output the surface is on (decision 19: The Timepiece's).
     Q_PROPERTY(QString Screen READ screenName)
@@ -175,6 +179,7 @@ public:
         connect(m_layer, SIGNAL(regionChanged()), this, SLOT(scheduleRegion()));
         connect(m_layer, SIGNAL(wantsKeyboardChanged()), this, SLOT(applyKeyboard()));
         connect(m_center, SIGNAL(changed()), this, SLOT(onChanged()));
+        connect(m_layer, SIGNAL(pillExpandedChanged()), this, SLOT(applyLayer()));
         // A pie closing on its own (Esc, or dismissed because another pie
         // opened anywhere in the session: one pie at a time) hides the
         // surface when nothing else is on it.
@@ -258,6 +263,11 @@ public:
     }
     QString inputRegion() const { return m_regionText; }
     bool mapped() const { return m_window->isVisible(); }
+    QString layerName() const { return m_overlay ? u"overlay"_s : u"top"_s; }
+    QString expandedPill() const
+    {
+        return m_layer->property("pillExpanded").toBool() ? rectString(layerRect("expandedShown")) : QString();
+    }
     QString anchorText() const
     {
         return u"%1 recall=%2 clock=%3 footprint=%4 dock=%5,%6"_s.arg(m_center->property("edge").toString(),
@@ -456,6 +466,10 @@ private Q_SLOTS:
             region = QRegion(full);
             if (recallOpen() && !pieOpen()) {
                 region -= m_center->property("footprint").toRectF().toAlignedRect();
+                // Whatever an expanded pill covers is the pill's.
+                if (m_layer->property("pillExpanded").toBool()) {
+                    region += layerRect("expandedRect").toAlignedRect();
+                }
             }
         } else {
             QVariant rects;
@@ -478,6 +492,22 @@ private Q_SLOTS:
         m_window->setMask(region == QRegion(full) ? QRegion() : region);
         qCDebug(lcHost) << "input region" << region;
         commitStateForTests();
+    }
+    /// While a pill is expanded the surface is on the overlay layer, above
+    /// The Timepiece's and other top-layer surfaces; otherwise on top.
+    void applyLayer()
+    {
+        const bool overlay = m_layer->property("pillExpanded").toBool();
+        if (overlay == m_overlay) {
+            return;
+        }
+        m_overlay = overlay;
+        LayerShellQt::Window::get(m_window)->setLayer(overlay ? LayerShellQt::Window::LayerOverlay : LayerShellQt::Window::LayerTop);
+        if (m_window->isVisible()) {
+            m_window->requestUpdate();
+            commitStateForTests();
+        }
+        scheduleRegion();
     }
     void applyKeyboard()
     {
@@ -578,6 +608,12 @@ private Q_SLOTS:
     }
 
 private:
+    QRectF layerRect(const char *function) const
+    {
+        QVariant r;
+        QMetaObject::invokeMethod(m_layer, function, Q_RETURN_ARG(QVariant, r));
+        return r.toRectF();
+    }
     /// Whether anything is on screen: a bead, the recall list, a pie, or a
     /// pie still closing.
     bool wanted() const
@@ -699,6 +735,7 @@ private:
     QQuickItem *m_layer;
     QObject *m_pie;
     bool m_pieWasOpen = false;
+    bool m_overlay = false;
     std::optional<ticktock::notifications::DndHours> m_hours;
     bool m_hoursOff = false; ///< turned off by hand within the current span
     bool m_applyingDnd = false;

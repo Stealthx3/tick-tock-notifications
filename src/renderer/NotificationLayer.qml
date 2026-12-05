@@ -52,6 +52,21 @@ Item {
     /// screen edge, rule 1.12) or recall is open (a click elsewhere closes it).
     readonly property bool fullInput: pie.open || center.recallOpen
 
+    /// The pill expanded now, or null. Over everything else; the host puts
+    /// the surface above other surfaces meanwhile (maintainer, 2026-12-04).
+    property Item expandedPill: null
+    readonly property bool pillExpanded: expandedPill !== null
+    function setExpanded(item, on) {
+        if (on)
+            expandedPill = item
+        else if (expandedPill === item)
+            expandedPill = null
+        regionChanged()
+    }
+    /// Where it takes the pointer, and what of it is drawn (tests).
+    function expandedRect() { return expandedPill ? expandedPill.hitRect : Qt.rect(0, 0, 0, 0) }
+    function expandedShown() { return expandedPill ? expandedPill.shownPillRect() : Qt.rect(0, 0, 0, 0) }
+
     /// Something that takes the pointer moved or changed size.
     signal regionChanged()
     /// A choice made in one of its pies (for the host's log and tests).
@@ -226,7 +241,11 @@ Item {
         id: recallViewport
         objectName: "recallViewport"
         visible: root.center.recallOpen
-        clip: true
+        // An expanded row is not cut at the band's edge and lies over Clear
+        // all and Do not disturb.
+        readonly property bool lifted: root.expandedPill !== null && root.expandedPill.inRecall
+        clip: !lifted
+        z: lifted ? 3 : 0
         x: root.center.recallBand.x
         y: root.center.recallBand.y
         width: Math.min(root.width, root.center.recallBand.width)
