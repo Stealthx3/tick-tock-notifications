@@ -359,6 +359,7 @@ Item {
                 { id: "dnd", label: "Do not disturb", at: 236, w: 184 }
             ]
             delegate: Rectangle {
+                antialiasing: true
                 required property var modelData
                 required property int index
                 objectName: "recall-" + modelData.id

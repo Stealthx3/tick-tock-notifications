@@ -362,3 +362,7 @@ Recall zooms with Ctrl and the wheel, a pinch and Ctrl +/- (tick-tock-input#33: 
 - **tick-tock-shell (standing rules):** the host now also needs layer-shell-qt and wayland-client. Qt's private Gui headers are optional, for the e2e tests only. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
 - **tick-tock-input:** a way for components other than the summoned pie to route an open pie's input through `PieInputArea` (as The Timepiece asked).
 - **tick-tock-themes:** the bead and pill look, the amber, app icons and colors; the countdown is a duration, not an animation (shell settings list).
+
+## Anti-aliasing (2026-12-05)
+
+Every rounded or scaled Rectangle has `antialiasing: true`; the countdown ring is a 4-sample layer (the curve renderer made the first frame too slow in the lifecycle test; revisit with a GPU run); the download glass is filled as a circle segment, not through a hard-edged clip; the preview image is `smooth` and `mipmap`. Not ours: `ThemeIcon` (themes) should set `smooth`/`mipmap` on its image. Not looked at by eye with a GPU renderer.

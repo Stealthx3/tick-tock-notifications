@@ -275,6 +275,7 @@ Item {
 
     // ---- The pill ------------------------------------------------------------
     Rectangle {
+        antialiasing: true
         id: pill
         objectName: "pill"
         readonly property real open: (bp.docking || bp.landing) ? 0 : 1
@@ -381,6 +382,8 @@ Item {
                 height: visible ? Math.min(bp.px(220), implicitHeight * width / Math.max(1, implicitWidth)) + bp.px(6) : 0
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
+                smooth: true
+                mipmap: true
             }
             // A download's progress in words (the glass is in the bead).
             Text {
@@ -402,6 +405,7 @@ Item {
                 Repeater {
                     model: bp.quick
                     delegate: Rectangle {
+                        antialiasing: true
                         required property var modelData
                         required property int index
                         objectName: "quick-" + modelData.key
@@ -435,6 +439,7 @@ Item {
             }
             // Reply: KDE's inline reply, typed here.
             Rectangle {
+                antialiasing: true
                 id: replyField
                 anchors.top: replies.bottom
                 visible: bp.replying
@@ -470,6 +475,7 @@ Item {
         Repeater {
             model: bp.isCall ? bp.quick.filter(q => q.key !== "reply").slice(0, 2) : []
             delegate: Rectangle {
+                antialiasing: true
                 required property var modelData
                 required property int index
                 objectName: "call-" + modelData.key
@@ -503,12 +509,14 @@ Item {
         // Plate nt-recall: a dark ring (74) around the disc (60) in the app's color.
         readonly property real disc: Math.round(bp.bead * 60 / 74)
         Rectangle {
+            antialiasing: true
             anchors.fill: parent
             radius: width / 2
             color: themePalette.window
             border.color: themePalette.mid
         }
         Rectangle {
+            antialiasing: true
             anchors.centerIn: parent
             width: beadItem.disc
             height: width
@@ -519,21 +527,29 @@ Item {
         // in the app's color (rule 6.8, motion brief).
         Canvas {
             id: glass
+            antialiasing: true
             anchors.centerIn: parent
             width: beadItem.disc
             height: width
             visible: bp.kind === "download" && bp.progress >= 0
             property real level: bp.progress
             onLevelChanged: requestPaint()
+            // Filled as the circle's own segment, not through a clip (a clip
+            // has hard edges), and at the screen's pixel ratio.
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.reset()
+                const r = width / 2 - 1
+                const lv = Math.max(0, Math.min(1, level))
+                if (lv <= 0) {
+                    return
+                }
+                const a = Math.acos(1 - 2 * lv) // half-angle below the centre
                 ctx.beginPath()
-                ctx.arc(width / 2, height / 2, width / 2 - 1, 0, 2 * Math.PI)
-                ctx.clip()
+                ctx.arc(width / 2, height / 2, r, Math.PI / 2 - a, Math.PI / 2 + a, false)
+                ctx.closePath()
                 ctx.fillStyle = bp.color
-                const h = height * Math.max(0, Math.min(1, level))
-                ctx.fillRect(0, height - h, width, h)
+                ctx.fill()
             }
         }
         // The app's icon (rule 6.1), full color; the letter when the icon
@@ -562,6 +578,10 @@ Item {
             id: arc
             objectName: "arc"
             anchors.fill: parent
+            // Smooth edges for the ring only (not the whole window); the curve
+            // renderer made the first frame too slow under test.
+            layer.enabled: true
+            layer.samples: 4
             visible: !bp.inRecall && !bp.docking
             readonly property real f: bp.center.fraction(bp.nid, bp.center.clock)
             ShapePath {
@@ -583,6 +603,7 @@ Item {
             }
         }
         Rectangle {
+            antialiasing: true
             id: pulse
             visible: bp.isCall && !bp.docking && bp.ms > 0
             anchors.centerIn: parent
@@ -606,6 +627,7 @@ Item {
         }
         // Several from one app share a bead with a count (rule 6.8).
         Rectangle {
+            antialiasing: true
             objectName: "count"
             visible: bp.count > 1
             anchors.right: parent.right
