@@ -338,7 +338,13 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 Cause of the cut: recall's list clipped an expanded row at its band's edge, and a tall pill far up the column grew past the screen. Now an expanded row is not clipped, the pill shifts inward at the screen's edges, it takes the pointer over its whole area, and the surface is on the overlay layer while a pill is expanded. Also fixed: a bead that moved up its column left its input region behind. All of this lasts until the collapse has finished, not just the hover. Tested by e2e `ontop` and `collapse` (D-Bus test properties `Layer`, `ExpandedPill`).
 
+## Per-form pie layouts
+
+The notification pie takes the person's fan and corner-fan orders (`[Layouts] notification@fan`, `@corner`) through the engine's `applyPieLayouts` (tick-tock-pie-engine#66). Built only where `TickTock::PieEngineCore` is found: always in tick-tock-shell (the engine is configured first), standalone with the engine installed. Test: e2e `formlayout`, run where it is built.
+
 ## Interface needs
+
+- **tick-tock-shell (CLAUDE.md "Requirements"):** the renderer links `TickTock::PieEngineCore` when present.
 
 - **tick-tock-pie-engine `docs/zoom.md`:** the key `history` (the history pie) in the key table; the integration session has asked the pie engine.
 - **tick-tock-timepiece:** the recall button's count and clicks, and `RecallRect`, from [tick-tock-timepiece#4](https://github.com/Stealthx3/tick-tock-timepiece/pull/4), merged 2026-11-30. Without it, this project still docks on the button, its spot reckoned from `ClockRect`, and recall opens through `ToggleRecall`.

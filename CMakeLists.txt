@@ -44,6 +44,15 @@ add_subdirectory(src/core)
 # Renderer layer: a QML module on Qt 6 (KDE Frameworks join as they are needed).
 if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Qml Quick)
+    # The engine's core, for the person's pie order in each form (fan and
+    # corner fan): tick-tock-shell builds it first; standalone, an installed
+    # package. Without it the pie keeps one order in every form.
+    if(NOT TARGET TickTock::PieEngineCore)
+        find_package(TickTockPieEngine 0.1 QUIET)
+    endif()
+    if(NOT TARGET TickTock::PieEngineCore)
+        message(STATUS "tick-tock-notifications: no TickTockPieEngine package; per-form pie layouts are left out")
+    endif()
     add_subdirectory(src/renderer)
 endif()
 

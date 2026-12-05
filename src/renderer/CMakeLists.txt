@@ -15,4 +15,8 @@ target_sources(TickTockNotificationsQml PRIVATE
 # org.ticktock.themes for the active theme's look and palette.
 ecm_target_qml_sources(TickTockNotificationsQml SOURCES NotificationLayer.qml BeadPill.qml)
 target_link_libraries(TickTockNotificationsQml PRIVATE Qt6::Qml Qt6::Quick TickTock::NotificationsCore)
+if(TARGET TickTock::PieEngineCore)
+    target_link_libraries(TickTockNotificationsQml PRIVATE TickTock::PieEngineCore)
+    target_compile_definitions(TickTockNotificationsQml PRIVATE TICKTOCK_NOTIFICATIONS_PIE_LAYOUTS=1)
+endif()
 ecm_finalize_qml_module(TickTockNotificationsQml DESTINATION ${KDE_INSTALL_QMLDIR})

@@ -365,6 +365,17 @@ collapse)
     check receded "" "$(prop ExpandedPill)"
     check top-after top "$(prop Layer)"
     ;;
+formlayout)
+    # A stored fan order (ticktockrc [Layouts] notification@fan) is what the
+    # notification pie shows: it opens as an edge fan.
+    printf '[Notifications]\nHideDelay=3\n\n[Layouts]\nnotification@fan=item:dismiss,item:copy\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    send "Chat" "Ann" "Lunch?" >/dev/null
+    waitmatch Beads "*:1:*" 20
+    pill=$(call ItemCenter string:pill)
+    "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 150 click right sleep 600
+    check fan-order "Dismiss|Copy" "$(prop Slices)"
+    "$TT_FAKE" key 1 sleep 500
+    ;;
 icon)
     # The bead shows the app's icon (rule 6.1); the letter only without one.
     id=$(TT_ICON=dialog-information send "Notes" "With an icon" "Body" "$noactions")

@@ -11,6 +11,9 @@
 #include <QLocale>
 
 #include <menus.h>
+#ifdef TICKTOCK_NOTIFICATIONS_PIE_LAYOUTS
+#include <menuformat.h>
+#endif
 
 using namespace Qt::StringLiterals;
 namespace tn = ticktock::notifications;
@@ -781,7 +784,16 @@ QString NotificationCenter::notificationMenu(uint id) const
     for (const QString &e : m_layoutEntries) {
         in.layout.push_back(e.toStdString());
     }
-    return QString::fromStdString(tn::notificationMenu(in));
+    std::string menu = tn::notificationMenu(in);
+#ifdef TICKTOCK_NOTIFICATIONS_PIE_LAYOUTS
+    // The person's order for the fan forms (ticktockrc [Layouts]
+    // notification@fan and @corner); the engine applies it as it opens.
+    if (auto read = ticktock::pieengine::readMenu(menu); read.menu) {
+        ticktock::pieengine::applyPieLayouts(*read.menu, "notification");
+        menu = ticktock::pieengine::writeMenu(*read.menu, false);
+    }
+#endif
+    return QString::fromStdString(menu);
 }
 
 QString NotificationCenter::historyMenu() const
