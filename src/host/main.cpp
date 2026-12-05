@@ -34,7 +34,9 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QLoggingCategory>
@@ -210,10 +212,22 @@ public:
         if (QFile::exists(file)) {
             m_files.addPath(file);
         }
-        connect(&m_files, &QFileSystemWatcher::fileChanged, this, &NotificationsHost::ReloadSettings);
-        connect(&m_files, &QFileSystemWatcher::directoryChanged, this, [this, file] {
-            if (QFile::exists(file) && !m_files.files().contains(file)) {
+        // A save that replaces the file (KConfig's own does) leaves the watch
+        // on the old one: watched again on every change, and reread when the
+        // file at that name is not the one last read.
+        const auto rewatch = [this, file] {
+            m_files.removePath(file);
+            if (QFile::exists(file)) {
                 m_files.addPath(file);
+            }
+        };
+        connect(&m_files, &QFileSystemWatcher::fileChanged, this, [this, rewatch] {
+            rewatch();
+            ReloadSettings();
+        });
+        connect(&m_files, &QFileSystemWatcher::directoryChanged, this, [this, rewatch, file] {
+            rewatch();
+            if (QFileInfo(file).lastModified() != m_read) {
                 ReloadSettings();
             }
         });
@@ -347,6 +361,7 @@ public Q_SLOTS:
     }
     void ReloadSettings()
     {
+        m_read = QFileInfo(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/ticktockrc"_s).lastModified();
         m_settings.load(); // rereads the file
         // GUESS 5 s by default (shell settings list).
         m_center->setProperty("hideDelay", int(readDelay(m_settings.hideDelay(), u"[Notifications]"_s).value_or(ticktock::notifications::defaultHideDelay)));
@@ -709,6 +724,7 @@ private:
     KSharedConfig::Ptr m_config;
     KConfigWatcher::Ptr m_watcher;
     QFileSystemWatcher m_files;
+    QDateTime m_read; ///< ticktockrc's time when last read
     QTimer m_timepiecePoll;
     QTimer m_regionTimer;
     QString m_regionText;
