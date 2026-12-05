@@ -336,7 +336,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Expanded pills on top (maintainer's live test, 2026-12-04)
 
-Cause of the cut: recall's list clipped an expanded row at its band's edge, and a tall pill far up the column grew past the screen. Now an expanded row is not clipped, the pill shifts inward at the screen's edges, it takes the pointer over its whole area, and the surface is on the overlay layer while a pill is expanded. Also fixed: a bead that moved up its column left its input region behind. Tested by e2e `ontop` (D-Bus test properties `Layer`, `ExpandedPill`).
+Cause of the cut: recall's list clipped an expanded row at its band's edge, and a tall pill far up the column grew past the screen. Now an expanded row is not clipped, the pill shifts inward at the screen's edges, it takes the pointer over its whole area, and the surface is on the overlay layer while a pill is expanded. Also fixed: a bead that moved up its column left its input region behind. All of this lasts until the collapse has finished, not just the hover. Tested by e2e `ontop` and `collapse` (D-Bus test properties `Layer`, `ExpandedPill`).
 
 ## Interface needs
 

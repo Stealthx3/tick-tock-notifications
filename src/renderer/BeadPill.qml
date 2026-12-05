@@ -102,9 +102,11 @@ Item {
     // Where it stands: its slot, or the recall button once it lands.
     x: landing ? center.dockPoint.x : cx
     y: landing ? center.dockPoint.y : cy
-    z: expanded ? 3 : 1
-    // Expanded, it lies over everything else here (maintainer, 2026-12-04).
-    onExpandedChanged: host.setExpanded(bp, expanded)
+    // Expanded, and until the expansion has fully receded, it lies over
+    // everything else here and keeps the pointer (maintainer, 2026-12-04).
+    readonly property bool raised: expanded || pill.height > thick + 0.5 || pill.width > pillLen + 0.5
+    z: expanded ? 3 : raised ? 2 : 1
+    onRaisedChanged: host.setRaised(bp, raised)
     // Recall rows follow the scroll directly.
     Behavior on x { enabled: bp.ms > 0 && !bp.inRecall; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
     Behavior on y { enabled: bp.ms > 0 && !bp.inRecall; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
@@ -142,8 +144,8 @@ Item {
     function inward(from, length, room) {
         return Math.max(margin - from, Math.min(0, room - margin - (from + length)))
     }
-    readonly property real shiftX: pill.height > thick ? inward(x + pill.baseX, pill.width, host.width) : 0
-    readonly property real shiftY: pill.height > thick ? inward(y + pill.baseY, pill.height, host.height) : 0
+    readonly property real shiftX: raised ? inward(x + pill.baseX, pill.width, host.width) : 0
+    readonly property real shiftY: raised ? inward(y + pill.baseY, pill.height, host.height) : 0
 
     /// What takes the pointer: the bead and the pill, as it is drawn now.
     readonly property rect hitRect: {
@@ -180,7 +182,7 @@ Item {
         host.regionChanged()
     }
     Component.onDestruction: {
-        host.setExpanded(bp, false)
+        host.setRaised(bp, false)
         if (heldId > 0)
             center.hold(heldId, false)
         host.regionChanged()
@@ -223,7 +225,7 @@ Item {
         y: pill.y
         width: pill.width
         height: pill.height
-        enabled: bp.expanded
+        enabled: bp.raised
         hoverEnabled: true
         acceptedButtons: Qt.AllButtons
     }
@@ -282,8 +284,8 @@ Item {
         radius: bp.thick / 2
         color: themePalette.window
         border.color: themePalette.mid
-        // Solid while expanded: nothing under it shows through.
-        opacity: open > 0 ? (bp.expanded ? 1 : 0.96) : 0
+        // Solid while raised: nothing under it shows through.
+        opacity: open > 0 ? (bp.raised ? 1 : 0.96) : 0
         clip: true
         Behavior on width { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InCubic } }
         Behavior on height { enabled: bp.ms > 0; NumberAnimation { duration: 160 * bp.ms } }

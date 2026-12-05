@@ -66,7 +66,11 @@ start() {
     # The speed case reads [Animation] AllEffects; the others run with no
     # animation.
     motionarg="--motion 0"
-    if [ "$TT_CASE" = speed ]; then
+    # The collapse case: ten times the standard, so the receding can be hit.
+    if [ "$TT_CASE" = collapse ]; then
+        motionarg="--motion 10"
+        printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    elif [ "$TT_CASE" = speed ]; then
         motionarg=""
         printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = migrate ]; then
@@ -337,6 +341,29 @@ ontop)
     "$TT_FAKE" move "$px" "$(($(yof "$shown") + 8))" sleep 300 click left sleep 600
     check click-keeps-recall "boolean true" "$(prop RecallOpen)"
     call Snapshot "string:$h/ontop-recall.png" >/dev/null
+    ;;
+collapse)
+    # Until the expansion has fully receded, the pill stays on top and keeps
+    # the pointer (maintainer, 2026-12-04).
+    body="A longer message, so the expanded pill is tall: it runs over several lines and carries two quick replies below it, as a chat message would."
+    for i in 1 2 3; do send "App$i" "Number $i" "$body" '["default","Open","yes","Yes"]' >/dev/null; done
+    sleep 5
+    near=$(prop Beads | tr '|' '\n' | cut -d: -f3 | sort -t, -k2 -n | tail -1)
+    px=$(($(xof "$near") - 100))
+    "$TT_FAKE" move "$px" "$(yof "$near")" sleep 5000
+    grown=$(prop ExpandedPill); info "expanded: $grown"
+    over=$(($(yof "$grown") + 40))
+    before="$(prop LastAction)|$(prop State)"
+    # Out in one stroke, and a click where it still covers the pill above.
+    "$TT_FAKE" move "$px" "$over" sleep 100 move 400 600 sleep 50 move 200 500 sleep 50 move 100 400 sleep 100 \
+        move "$px" "$over" sleep 50 click left sleep 100 move 400 600 sleep 50 move 100 400 sleep 50
+    info "receding: $(prop ExpandedPill)"
+    checkmatch still-raised-while-receding "*,*" "$(prop ExpandedPill)"
+    check still-overlay-while-receding overlay "$(prop Layer)"
+    check click-while-receding-stays "$before" "$(prop LastAction)|$(prop State)"
+    sleep 5
+    check receded "" "$(prop ExpandedPill)"
+    check top-after top "$(prop Layer)"
     ;;
 icon)
     # The bead shows the app's icon (rule 6.1); the letter only without one.
