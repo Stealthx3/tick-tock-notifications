@@ -94,7 +94,7 @@ class NotificationCenter : public QObject
     Q_PROPERTY(QRectF recallBand READ recallBand NOTIFY changed)
     Q_PROPERTY(QPointF recallControlsAt READ recallControlsAt NOTIFY changed)
     /// One row's step along the list, in pixels (scrolling by rows).
-    Q_PROPERTY(qreal rowStep READ rowStep CONSTANT)
+    Q_PROPERTY(qreal rowStep READ rowStep NOTIFY anchorChanged)
     /// How many are waiting on the recall button (rule 6.3).
     Q_PROPERTY(int waitingCount READ waitingCount NOTIFY changed)
     /// Steady milliseconds; ticks while an arc runs, for the arcs to redraw.
@@ -102,10 +102,12 @@ class NotificationCenter : public QObject
     /// The last thing chosen, for tests: "dismiss:3", "action:3:yes", ...
     Q_PROPERTY(QString lastAction READ lastAction NOTIFY lastActionChanged)
 
-    // PLACEHOLDER sizes (core ListMetrics): no document sets them.
-    Q_PROPERTY(qreal beadSize READ beadSize CONSTANT)
-    Q_PROPERTY(qreal pillLength READ pillLength CONSTANT)
-    Q_PROPERTY(qreal pillThickness READ pillThickness CONSTANT)
+    // Sizes for this screen (core listMetrics).
+    /// What text and details are multiplied by, from the screen's height.
+    Q_PROPERTY(qreal uiScale READ uiScale NOTIFY anchorChanged)
+    Q_PROPERTY(qreal beadSize READ beadSize NOTIFY anchorChanged)
+    Q_PROPERTY(qreal pillLength READ pillLength NOTIFY anchorChanged)
+    Q_PROPERTY(qreal pillThickness READ pillThickness NOTIFY anchorChanged)
 
 public:
     explicit NotificationCenter(QObject *parent = nullptr);
@@ -163,6 +165,7 @@ public:
     int waitingCount() const;
     qint64 clock() const;
     QString lastAction() const { return m_lastAction; }
+    qreal uiScale() const { return m_metrics.scale; }
     qreal beadSize() const { return m_metrics.bead; }
     qreal pillLength() const { return m_metrics.pillLength; }
     qreal pillThickness() const { return m_metrics.pillThickness; }

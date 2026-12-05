@@ -299,8 +299,9 @@ Item {
         objectName: "recallControls"
         visible: root.center.recallOpen
         // Clear all, the "N more" count beside it (open point 26), Do not disturb.
-        width: root.center.recallOlder > 0 ? 300 : 228
-        height: 26
+        readonly property real u: root.center.uiScale
+        width: (root.center.recallOlder > 0 ? 420 : 320) * u
+        height: Math.round(36 * u)
         // Past the band's far edge (the center keeps it on screen).
         readonly property real slotX: root.center.recallControlsAt.x
         x: root.center.pillSide < 0 ? slotX - width + root.center.beadSize / 2 : slotX - root.center.beadSize / 2
@@ -309,9 +310,9 @@ Item {
         ThemePalette { id: themePalette }
         Repeater {
             model: [
-                { id: "clearAll", label: "Clear all", at: 0, w: 90 },
-                { id: "more", label: "", at: 98, w: 64 },
-                { id: "dnd", label: "Do not disturb", at: 170, w: 130 }
+                { id: "clearAll", label: "Clear all", at: 0, w: 126 },
+                { id: "more", label: "", at: 136, w: 90 },
+                { id: "dnd", label: "Do not disturb", at: 236, w: 184 }
             ]
             delegate: Rectangle {
                 required property var modelData
@@ -320,14 +321,14 @@ Item {
                 readonly property bool on: modelData.id === "dnd" && root.center.doNotDisturb
                 // Beside each other (plate nt-recall) until the "N more" count
                 // needs its place between them.
-                x: modelData.id === "dnd" && root.center.recallOlder === 0 ? 98 : modelData.at
-                width: modelData.w
+                x: (modelData.id === "dnd" && root.center.recallOlder === 0 ? 136 : modelData.at) * recallControls.u
+                width: modelData.w * recallControls.u
                 visible: modelData.id !== "more" || root.center.recallOlder > 0
-                height: 26
-                radius: 13
+                height: recallControls.height
+                radius: height / 2
                 color: on ? "#f2a516" : themePalette.button // PLACEHOLDER
                 border.color: themePalette.mid
-                Text { id: label; anchors.centerIn: parent; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: 11; color: themePalette.buttonText }
+                Text { id: label; anchors.centerIn: parent; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: Math.max(11, Math.round(15 * recallControls.u)); color: themePalette.buttonText }
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {

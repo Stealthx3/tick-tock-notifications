@@ -64,7 +64,14 @@ Item {
     readonly property real fullLen: expanded ? Math.round(pillLen * 1.3) : pillLen
     readonly property real thick: center.pillThickness
     readonly property int side: center.pillSide
-    readonly property real gap: 6 // bead to pill (plate nt-recall: 12 of 74)
+    readonly property real u: center.uiScale
+    readonly property real gap: px(8) // bead to pill
+    // A length given for a 1080 px tall screen, on this one.
+    function px(v) { return Math.round(v * u) }
+    // Text stays readable on the smallest screens. GUESS: the floors.
+    readonly property int titleSize: Math.max(12, px(17))
+    readonly property int bodySize: Math.max(11, px(15))
+    readonly property int smallSize: Math.max(10, px(13))
     readonly property int grow: center.pillGrowth // +1 down, -1 up
     readonly property real ms: inRecall ? host.recallScale : host.notificationScale
     readonly property bool isCall: kind === "call"
@@ -92,7 +99,7 @@ Item {
             fromY = center.dockPoint.y - cy
         } else {
             fromX = 0
-            fromY = -grow * 24
+            fromY = -grow * px(24)
         }
         entrance.duration = (inRecall ? 320 : 280) * ms
         entrance.restart()
@@ -270,7 +277,7 @@ Item {
         objectName: "pill"
         readonly property real open: (bp.docking || bp.landing) ? 0 : 1
         width: bp.fullLen * open
-        height: bp.expanded ? Math.max(bp.thick, Math.min(content.implicitHeight + 12, bp.host.height - 2 * bp.margin)) : bp.thick
+        height: bp.expanded ? Math.max(bp.thick, Math.min(content.implicitHeight + bp.px(16), bp.host.height - 2 * bp.margin)) : bp.thick
         // On the side away from the clock (or into the screen). Expanding, it
         // grows away from the screen edge (rule 6.4; maintainer's decision
         // 2026-11-30). The first line stays on the bead's row, so nothing
@@ -295,11 +302,11 @@ Item {
         // device never draws a second one (docs/status.md, lab limitation).
         Item {
             id: content
-            x: bp.side < 0 ? 16 : 12
+            x: bp.side < 0 ? bp.px(28) : bp.px(20)
             // Growing up, held to the pill's bottom, so the first line stays
             // put while the pill's height animates.
-            y: bp.grow > 0 ? 4 : pill.height - implicitHeight - 4
-            width: bp.fullLen - 28
+            y: bp.grow > 0 ? bp.px(8) : pill.height - implicitHeight - bp.px(8)
+            width: bp.fullLen - bp.px(48) - (bp.isCall && !bp.expanded ? bp.px(110) : 0)
             // Everything below (or, growing up, above) the first line.
             readonly property real restHeight: bodyText.height + preview.height + progressText.height
                 + replies.height + replyField.height
@@ -310,34 +317,35 @@ Item {
                 id: firstLine
                 y: bp.grow > 0 ? 0 : content.restHeight
                 width: parent.width
-                height: bp.thick - 8
+                height: bp.thick - bp.px(16)
                 Text {
                     id: titleText
-                    width: parent.width - timeText.width - 8
-                    y: bp.expanded ? (parent.height - height) / 2 : (parent.height - height - lineText.height) / 2
+                    width: parent.width - timeText.width - bp.px(8)
+                    y: bp.expanded ? (parent.height - height) / 2 : Math.max(0, (parent.height - height - lineText.height) / 2)
                     text: bp.title
                     font.bold: true
-                    font.pixelSize: 10
+                    font.pixelSize: bp.titleSize
                     elide: Text.ElideRight
                     color: themePalette.windowText
                 }
                 Text {
                     id: lineText
                     anchors.top: titleText.bottom
-                    width: titleText.width
+                    width: firstLine.width
                     text: bp.text
-                    font.pixelSize: 9
+                    font.pixelSize: bp.bodySize
+                    wrapMode: Text.Wrap
                     elide: Text.ElideRight
-                    maximumLineCount: 1
+                    maximumLineCount: 2
                     color: themePalette.windowText
                     visible: !bp.expanded
                 }
                 Text {
                     id: timeText
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenter: titleText.verticalCenter
                     text: bp.expanded && bp.appName !== bp.title ? bp.appName + " · " + bp.time : bp.time
-                    font.pixelSize: 8
+                    font.pixelSize: bp.smallSize
                     font.bold: bp.kind === "reminder"
                     color: bp.kind === "reminder" ? bp.amber : themePalette.placeholderText
                 }
@@ -349,7 +357,7 @@ Item {
                 anchors.top: bp.grow > 0 ? firstLine.bottom : parent.top
                 width: parent.width
                 visible: bp.expanded
-                height: visible ? bodyLabel.implicitHeight + 4 : 0
+                height: visible ? bodyLabel.implicitHeight + bp.px(6) : 0
                 Text {
                     id: bodyLabel
                     width: parent.width
@@ -358,7 +366,7 @@ Item {
                     wrapMode: Text.Wrap
                     maximumLineCount: 20 // GUESS: a very long message is cut
                     elide: Text.ElideRight
-                    font.pixelSize: 9
+                    font.pixelSize: bp.bodySize
                     color: themePalette.windowText
                 }
             }
@@ -368,7 +376,7 @@ Item {
                 visible: bp.expanded && source != ""
                 source: bp.image !== undefined && bp.image !== null ? bp.image : ""
                 width: parent.width
-                height: visible ? Math.min(120, implicitHeight * width / Math.max(1, implicitWidth)) + 4 : 0
+                height: visible ? Math.min(bp.px(220), implicitHeight * width / Math.max(1, implicitWidth)) + bp.px(6) : 0
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
             }
@@ -377,9 +385,9 @@ Item {
                 id: progressText
                 anchors.top: preview.bottom
                 visible: bp.expanded && bp.kind === "download" && bp.progress >= 0
-                height: visible ? implicitHeight + 4 : 0
+                height: visible ? implicitHeight + bp.px(6) : 0
                 text: Math.round(bp.progress * 100) + " %" + (bp.running ? "" : " · done")
-                font.pixelSize: 10
+                font.pixelSize: bp.smallSize
                 color: themePalette.placeholderText
             }
             Item {
@@ -388,26 +396,26 @@ Item {
                 anchors.top: progressText.bottom
                 visible: bp.expanded && bp.quick.length > 0 && !bp.replying && !bp.isCall
                 width: parent.width
-                height: visible ? 26 : 0
+                height: visible ? bp.px(40) : 0
                 Repeater {
                     model: bp.quick
                     delegate: Rectangle {
                         required property var modelData
                         required property int index
                         objectName: "quick-" + modelData.key
-                        x: index * (width + 6)
-                        width: Math.floor((replies.width - 12) / 3)
-                        height: 22
-                        radius: 11
+                        x: index * (width + bp.px(8))
+                        width: Math.floor((replies.width - bp.px(16)) / 3)
+                        height: bp.px(34)
+                        radius: height / 2
                         color: index === 0 ? bp.amber : themePalette.button
                         border.color: index === 0 ? bp.amber : themePalette.mid
                         Text {
                             anchors.centerIn: parent
-                            width: parent.width - 8
+                            width: parent.width - bp.px(12)
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             text: parent.modelData.label
-                            font.pixelSize: 10
+                            font.pixelSize: bp.smallSize
                             font.bold: parent.index === 0
                             color: parent.index === 0 ? "#0e1116" : themePalette.buttonText
                         }
@@ -429,18 +437,18 @@ Item {
                 anchors.top: replies.bottom
                 visible: bp.replying
                 width: parent.width
-                height: visible ? 24 : 0
-                radius: 12
+                height: visible ? bp.px(36) : 0
+                radius: height / 2
                 color: themePalette.base
                 border.color: themePalette.highlight
                 TextInput {
                     id: replyInput
                     objectName: "replyInput"
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
+                    anchors.leftMargin: bp.px(14)
+                    anchors.rightMargin: bp.px(14)
                     verticalAlignment: TextInput.AlignVCenter
-                    font.pixelSize: 9
+                    font.pixelSize: bp.bodySize
                     color: themePalette.text
                     focus: bp.replying
                     onVisibleChanged: if (visible) forceActiveFocus()
@@ -466,14 +474,14 @@ Item {
                 visible: !bp.docking
                 // Round, Decline then Answer (plate nt-variants): Answer is the
                 // app's first action, Decline its second.
-                x: pill.width - 8 - (index + 1) * 28 - index * 6
+                x: pill.width - bp.px(12) - (index + 1) * width - index * bp.px(10)
                 // On the first line, wherever the pill grew.
-                y: (bp.grow > 0 ? 0 : pill.height - bp.thick) + (bp.thick - 28) / 2
-                width: 28; height: 28; radius: 14
+                y: (bp.grow > 0 ? 0 : pill.height - bp.thick) + (bp.thick - height) / 2
+                width: bp.px(44); height: width; radius: width / 2
                 color: index === 0 ? "#2f7d57" : "#8c2f2f" // PLACEHOLDER: the plate's
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.label
-                Text { anchors.centerIn: parent; text: parent.index === 0 ? "\u2713" : "\u2715"; color: "white"; font.pixelSize: 13 }
+                Text { anchors.centerIn: parent; text: parent.index === 0 ? "\u2713" : "\u2715"; color: "white"; font.pixelSize: bp.px(20) }
                 MouseArea { anchors.fill: parent; onClicked: bp.center.invoke(bp.nid, parent.modelData.key) }
             }
         }
@@ -541,7 +549,7 @@ Item {
             anchors.centerIn: parent
             visible: !appIconItem.valid
             text: bp.letter
-            font.pixelSize: 16
+            font.pixelSize: bp.px(32)
             font.bold: true
             color: "white"
         }
@@ -556,7 +564,7 @@ Item {
             readonly property real f: bp.center.fraction(bp.nid, bp.center.clock)
             ShapePath {
                 strokeColor: bp.amber
-                strokeWidth: 2.5
+                strokeWidth: Math.max(2.5, 4.5 * bp.u)
                 fillColor: "transparent"
                 // Paused (hovered or its pie open): dashed (plate nt-expanded).
                 strokeStyle: bp.expanded ? ShapePath.DashLine : ShapePath.SolidLine
@@ -581,7 +589,7 @@ Item {
             radius: width / 2
             color: "transparent"
             border.color: bp.amber
-            border.width: 2
+            border.width: Math.max(2, bp.px(3))
             // GUESS: once every 500 ms authored, 1 s shown (motion guesses, notifkinds).
             SequentialAnimation on scale {
                 running: pulse.visible
@@ -600,10 +608,10 @@ Item {
             visible: bp.count > 1
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: -4
-            width: 16; height: 16; radius: 8
+            anchors.margins: -bp.px(2)
+            width: bp.px(28); height: width; radius: width / 2
             color: bp.amber
-            Text { anchors.centerIn: parent; text: bp.count; font.pixelSize: 9; font.bold: true; color: "black" }
+            Text { anchors.centerIn: parent; text: bp.count; font.pixelSize: bp.smallSize; font.bold: true; color: "black" }
         }
     }
 

@@ -10,6 +10,19 @@
 namespace ticktock::notifications
 {
 
+ListMetrics listMetrics(double screenHeight)
+{
+    ListMetrics m;
+    if (screenHeight <= 0) {
+        return m;
+    }
+    m.scale = std::clamp(screenHeight / 1080, 0.7, 2.0);
+    for (double *v : {&m.bead, &m.pillLength, &m.pillThickness, &m.gap, &m.row}) {
+        *v = std::round(*v * m.scale);
+    }
+    return m;
+}
+
 ListGeometry listGeometry(const Anchor &a, const ListMetrics &m)
 {
     ListGeometry g;

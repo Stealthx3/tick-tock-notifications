@@ -20,7 +20,7 @@ private Q_SLOTS:
     {
         // Bottom center of 1280 x 800: the newest bead at y 722, rows 48 apart
         // going up. Half a row past the last one: 15 rows.
-        const ListGeometry g = listGeometry(fallbackAnchor(1280, 800));
+        const ListGeometry g = listGeometry(fallbackAnchor(1280, 800), {40, 220, 34, 8, 48, 1});
         QCOMPARE(g.first.y, 722.0);
         QCOMPARE(rowsThatFit(g, 800, 20), 15);
         // More room needed past the last row: fewer rows.
@@ -32,6 +32,18 @@ private Q_SLOTS:
         QCOMPARE(rowsThatFit(top, 800, 20), 15);
         // Never fewer than one.
         QCOMPARE(rowsThatFit(g, 800, 5000), 1);
+    }
+
+    void sizesFollowTheScreen()
+    {
+        // The plate's at 1080; in proportion, within 0.7 and 2.
+        QCOMPARE(listMetrics(1080).pillLength, 420.0);
+        QCOMPARE(listMetrics(1080).bead, 84.0);
+        QCOMPARE(listMetrics(768).scale, 768 / 1080.0);
+        QCOMPARE(listMetrics(768).pillLength, 299.0); // 22 % of 1366
+        QCOMPARE(listMetrics(400).scale, 0.7);
+        QCOMPARE(listMetrics(4320).scale, 2.0);
+        QCOMPARE(listMetrics(0).scale, 1.0);
     }
 
     void centeredOnTheBottom()
@@ -157,7 +169,7 @@ private Q_SLOTS:
         a.recall = {recallX, recallY, 32, 32};
         const double x0 = std::min(a.clock.x, a.recall.x), y0 = std::min(a.clock.y, a.recall.y);
         a.footprint = {x0, y0, std::max(a.clock.right(), a.recall.right()) - x0, std::max(a.clock.bottom(), a.recall.bottom()) - y0};
-        const ListMetrics m;
+        const ListMetrics m = listMetrics(H);
         const ListGeometry g = listGeometry(a, m);
         QCOMPARE(g.growY, growY);
         // Fully expanded (a long message, a preview and replies, about the

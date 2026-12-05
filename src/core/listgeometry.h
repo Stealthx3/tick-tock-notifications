@@ -52,17 +52,22 @@ struct Anchor {
     Rect recall;
 };
 
-/// Sizes from the artbook's notification plates (nt-recall: bead 74, pill
-/// 420 x 64, rows 92 apart on a screen whose clock is 84), scaled to the
-/// 44 px clock here. No written rule sets them (maintainer's walk rule: then
-/// the plate counts).
+/// Sizes on a screen 1080 logical pixels tall, from the plate "Desktop:
+/// every part in its place" (bird's-eye 1/6): the pill about 22 % of a 16:9
+/// screen's width, the bead as wide as the clock. Logical pixels, so Plasma's
+/// scale factor applies on top.
 struct ListMetrics {
-    double bead = 40; ///< the bead's diameter
-    double pillLength = 220; ///< along the pill, from the bead
-    double pillThickness = 34;
-    double gap = 8; ///< between The Timepiece and the first bead
-    double row = 48; ///< from one row to the next
+    double bead = 84; ///< the bead's diameter
+    double pillLength = 420; ///< along the pill, from the bead
+    double pillThickness = 76; ///< title, time and two lines of body
+    double gap = 10; ///< between The Timepiece and the first bead
+    double row = 96; ///< from one row to the next
+    double scale = 1; ///< what the sizes above were multiplied by
 };
+
+/// The sizes for a screen `screenHeight` logical pixels tall: in proportion
+/// to 1080, kept within 0.7 and 2 (GUESS). Not positive: as at 1080.
+ListMetrics listMetrics(double screenHeight);
 
 struct ListGeometry {
     Point first; ///< the center of the newest bead (slot 0)
