@@ -226,8 +226,10 @@ void NotificationCenter::setClockRect(const QRectF &r)
         return;
     }
     m_anchor.clock = toRect(r);
+    m_fallbackAnchor = false;
+    applyMetrics();
     Q_EMIT anchorChanged();
-    rebuild();
+    applyFit();
 }
 
 QRectF NotificationCenter::recallRect() const
@@ -256,6 +258,8 @@ void NotificationCenter::setAnchor(const QString &edge, const QRectF &footprint,
         return;
     }
     m_anchor = a;
+    m_fallbackAnchor = false;
+    applyMetrics();
     Q_EMIT anchorChanged();
     applyFit();
 }
@@ -263,8 +267,21 @@ void NotificationCenter::setAnchor(const QString &edge, const QRectF &footprint,
 void NotificationCenter::useFallbackAnchor(qreal w, qreal h)
 {
     m_anchor = tn::fallbackAnchor(w, h);
+    m_fallbackAnchor = true;
+    applyMetrics();
     Q_EMIT anchorChanged();
     applyFit();
+}
+
+// The sizes follow The Timepiece's clock, as it reports it; without it, the
+// clock its screen rule would give. With no screen yet, the reference sizes.
+void NotificationCenter::applyMetrics()
+{
+    if (m_screen.isEmpty()) {
+        return;
+    }
+    const bool reported = !m_fallbackAnchor && m_anchor.clock.h > 0;
+    m_metrics = tn::listMetrics(reported ? m_anchor.clock.h : tn::clockForScreen(m_screen.width(), m_screen.height()));
 }
 
 // PLACEHOLDER: Clear all and Do not disturb are 26 px tall (NotificationLayer.qml).
@@ -276,7 +293,7 @@ void NotificationCenter::setScreenSize(const QSizeF &size)
         return;
     }
     m_screen = size;
-    m_metrics = tn::listMetrics(size.height());
+    applyMetrics();
     Q_EMIT anchorChanged();
     applyFit();
 }

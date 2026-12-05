@@ -66,12 +66,12 @@ Item {
     readonly property int side: center.pillSide
     readonly property real u: center.uiScale
     readonly property real gap: px(8) // bead to pill
-    // A length given for a 1080 px tall screen, on this one.
+    // A length given beside an 84 px clock, beside this one.
     function px(v) { return Math.round(v * u) }
-    // Text stays readable on the smallest screens. GUESS: the floors.
-    readonly property int titleSize: Math.max(12, px(17))
-    readonly property int bodySize: Math.max(11, px(15))
-    readonly property int smallSize: Math.max(10, px(13))
+    // The plate's text sizes; readable beside the smallest clock (GUESS).
+    readonly property int titleSize: Math.max(12, px(20))
+    readonly property int bodySize: Math.max(11, px(17))
+    readonly property int smallSize: Math.max(10, px(15))
     readonly property int grow: center.pillGrowth // +1 down, -1 up
     readonly property real ms: inRecall ? host.recallScale : host.notificationScale
     readonly property bool isCall: kind === "call"

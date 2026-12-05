@@ -34,16 +34,25 @@ private Q_SLOTS:
         QCOMPARE(rowsThatFit(g, 800, 5000), 1);
     }
 
-    void sizesFollowTheScreen()
+    void sizesFollowTheClock()
     {
-        // The plate's at 1080; in proportion, within 0.7 and 2.
-        QCOMPARE(listMetrics(1080).pillLength, 420.0);
-        QCOMPARE(listMetrics(1080).bead, 84.0);
-        QCOMPARE(listMetrics(768).scale, 768 / 1080.0);
-        QCOMPARE(listMetrics(768).pillLength, 299.0); // 22 % of 1366
-        QCOMPARE(listMetrics(400).scale, 0.7);
-        QCOMPARE(listMetrics(4320).scale, 2.0);
+        // The plate's proportions beside an 84 px clock; the bead as wide as
+        // the clock, with floors for the pill's text.
+        QCOMPARE(listMetrics(84).pillLength, 420.0);
+        QCOMPARE(listMetrics(84).bead, 84.0);
+        QCOMPARE(listMetrics(65).bead, 65.0);
+        QCOMPARE(listMetrics(65).pillLength, 325.0);
+        QCOMPARE(listMetrics(168).pillThickness, 152.0); // The Timepiece zoomed
+        QCOMPARE(listMetrics(44).pillLength, 260.0);
+        QCOMPARE(listMetrics(44).pillThickness, 54.0);
+        QCOMPARE(listMetrics(44).row, 62.0);
         QCOMPARE(listMetrics(0).scale, 1.0);
+        // timepiece#89's clockForScreen.
+        QCOMPARE(clockForScreen(1920, 1080), 64.8);
+        QCOMPARE(clockForScreen(1366, 768), 46.08);
+        QCOMPARE(clockForScreen(768, 1366), 46.08);
+        QCOMPARE(clockForScreen(640, 480), 44.0);
+        QCOMPARE(clockForScreen(3840, 2160), 80.0);
     }
 
     void centeredOnTheBottom()
@@ -169,7 +178,7 @@ private Q_SLOTS:
         a.recall = {recallX, recallY, 32, 32};
         const double x0 = std::min(a.clock.x, a.recall.x), y0 = std::min(a.clock.y, a.recall.y);
         a.footprint = {x0, y0, std::max(a.clock.right(), a.recall.right()) - x0, std::max(a.clock.bottom(), a.recall.bottom()) - y0};
-        const ListMetrics m = listMetrics(H);
+        const ListMetrics m = listMetrics(clockForScreen(W, H));
         const ListGeometry g = listGeometry(a, m);
         QCOMPARE(g.growY, growY);
         // Fully expanded (a long message, a preview and replies, about the

@@ -230,6 +230,21 @@ private Q_SLOTS:
         QCOMPARE(moved.count(), 1); // the same place: nothing
     }
 
+    void sizesFollowTheTimepiecesClock()
+    {
+        // Zoomed or resized, The Timepiece reports a new clock; the beads
+        // follow at once.
+        NotificationCenter c;
+        c.setScreenSize({1920, 1080});
+        c.useFallbackAnchor(1920, 1080);
+        QCOMPARE(c.beadSize(), 65.0);
+        QSignalSpy moved(&c, &NotificationCenter::anchorChanged);
+        c.setAnchor(u"bottom"_s, {860, 990, 200, 84}, {918, 990, 84, 84}, {886, 1016, 32, 32});
+        QCOMPARE(moved.count(), 1);
+        QCOMPARE(c.beadSize(), 84.0);
+        QCOMPARE(c.pillLength(), 420.0);
+    }
+
     void menusFromTheCenter()
     {
         NotificationCenter c;
@@ -246,10 +261,9 @@ private Q_SLOTS:
         c.setScreenSize({1280, 400});
         c.setMotionScale(0);
         c.advance(0);
-        // A 400 px screen takes the smallest sizes (0.7): rows 67 apart, so
-        // 5 beads fit; recall keeps Clear all and Do not disturb past its
-        // last row, so fewer rows.
-        QCOMPARE(c.rowStep(), 67.0);
+        // A 400 px screen takes the smallest clock (44): rows 62 apart.
+        QCOMPARE(c.rowStep(), 62.0);
+        QCOMPARE(c.beadSize(), 44.0);
         QCOMPARE(c.recallFit(), 4);
         for (uint id = 1; id <= 10; ++id) {
             c.add(note(id, u"App%1"_s.arg(id), u"t"_s));

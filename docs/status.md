@@ -342,9 +342,9 @@ Cause of the cut: recall's list clipped an expanded row at its band's edge, and 
 
 The notification pie takes the person's fan and corner-fan orders (`[Layouts] notification@fan`, `@corner`) through the engine's `applyPieLayouts` (tick-tock-pie-engine#66). Built only where `TickTock::PieEngineCore` is found: always in tick-tock-shell (the engine is configured first), standalone with the engine installed. Test: e2e `formlayout`, run where it is built.
 
-## Sizes follow the screen (maintainer's live test, 2026-12-04)
+## Sizes follow The Timepiece's clock (maintainer's live test, 2026-12-04)
 
-Beads, pills, text and recall's buttons are sized from the screen's logical height (Plasma's scale applies on top): at 1080, bead 84, pill 420 x 76 with title 17 px, two lines of body at 15 px, as the plate "Desktop: every part in its place"; in proportion, kept within 0.7 and 2 (GUESS), with 12/11/10 px text floors (GUESS). The Timepiece should use the same factor (screen height / 1080). Snapshots checked at 1366 x 768 and 1920 x 1080 (`TICKTOCK_TEST_WIDTH`, `TICKTOCK_TEST_HEIGHT`).
+The bead is as wide as The Timepiece's clock (its reported `ClockRect`, which carries timepiece#89's screen rule, zoom and Tray size), the pill and text in the proportions of the plate "Desktop: every part in its place": beside an 84 px clock, pill 420 x 76, title 20 px, two lines of body at 17 px. Floors for readability (GUESS): pill 260 x 54, text 12/11/10 px. Without The Timepiece, its screen rule is applied here (6 % of the shorter side, 44 to 80). Until timepiece#89 is in, the clock is 44 px and everything sits at the floors.
 
 Recall zoom: waiting on tick-tock-input (the matrix ignores zoom over a list); then zoom key `recall`.
 

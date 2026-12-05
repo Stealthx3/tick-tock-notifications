@@ -52,22 +52,27 @@ struct Anchor {
     Rect recall;
 };
 
-/// Sizes on a screen 1080 logical pixels tall, from the plate "Desktop:
-/// every part in its place" (bird's-eye 1/6): the pill about 22 % of a 16:9
-/// screen's width, the bead as wide as the clock. Logical pixels, so Plasma's
-/// scale factor applies on top.
+/// Sizes beside a clock 84 px across, in the proportions of the plate
+/// "Desktop: every part in its place" (bird's-eye 1/6): the bead as wide as
+/// the clock, the pill five clocks long. They follow The Timepiece's clock,
+/// and so its screen rule, zoom and Tray size. Logical pixels.
 struct ListMetrics {
     double bead = 84; ///< the bead's diameter
     double pillLength = 420; ///< along the pill, from the bead
     double pillThickness = 76; ///< title, time and two lines of body
     double gap = 10; ///< between The Timepiece and the first bead
     double row = 96; ///< from one row to the next
-    double scale = 1; ///< what the sizes above were multiplied by
+    double scale = 1; ///< the clock's diameter over 84
 };
 
-/// The sizes for a screen `screenHeight` logical pixels tall: in proportion
-/// to 1080, kept within 0.7 and 2 (GUESS). Not positive: as at 1080.
-ListMetrics listMetrics(double screenHeight);
+/// The sizes beside a clock `clockDiameter` across: in proportion, except
+/// that the pill and rows stay large enough for its text (GUESS: at least
+/// 260 long and 54 thick). Not positive: as beside 84.
+ListMetrics listMetrics(double clockDiameter);
+
+/// tick-tock-timepiece's clockForScreen (timepiece#89), for when The
+/// Timepiece does not report: 6 % of the shorter side, 44 to 80.
+double clockForScreen(double width, double height);
 
 struct ListGeometry {
     Point first; ///< the center of the newest bead (slot 0)

@@ -103,7 +103,7 @@ class NotificationCenter : public QObject
     Q_PROPERTY(QString lastAction READ lastAction NOTIFY lastActionChanged)
 
     // Sizes for this screen (core listMetrics).
-    /// What text and details are multiplied by, from the screen's height.
+    /// What text and details are multiplied by, from The Timepiece's clock.
     Q_PROPERTY(qreal uiScale READ uiScale NOTIFY anchorChanged)
     Q_PROPERTY(qreal beadSize READ beadSize NOTIFY anchorChanged)
     Q_PROPERTY(qreal pillLength READ pillLength NOTIFY anchorChanged)
@@ -247,6 +247,8 @@ private:
     void note(const QString &action);
     ticktock::notifications::ListGeometry geometry() const;
     void applyFit(); ///< the bead cap, from the screen and the anchor
+    void applyMetrics(); ///< the sizes, from The Timepiece's clock
+    bool m_fallbackAnchor = true;
     /// add() and update(): fold what the cap pushes out at once.
     void settle();
 
