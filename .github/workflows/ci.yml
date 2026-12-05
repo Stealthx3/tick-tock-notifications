@@ -50,6 +50,12 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules qt6-base qt6-declarative plasma-workspace layer-shell-qt plasma-wayland-protocols wayland libnotify
       - uses: actions/checkout@v4
+      - name: Install the pie engine's core (per-form pie layouts)
+        run: |
+          git clone --depth 1 https://github.com/Stealthx3/tick-tock-pie-engine /tmp/pie-engine
+          cmake -S /tmp/pie-engine -B /tmp/pie-engine-build -G Ninja -DBUILD_TESTING=OFF -DTICKTOCK_BUILD_RENDERER=OFF -DTICKTOCK_BUILD_HOST=OFF
+          cmake --build /tmp/pie-engine-build
+          cmake --install /tmp/pie-engine-build
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DTICKTOCK_BUILD_HOST=ON
       - name: Build
