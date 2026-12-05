@@ -102,7 +102,11 @@ Item {
     // Where it stands: its slot, or the recall button once it lands.
     x: landing ? center.dockPoint.x : cx
     y: landing ? center.dockPoint.y : cy
-    z: expanded ? 3 : 1
+    // Expanded, and until the expansion has fully receded, it lies over
+    // everything else here and keeps the pointer (maintainer, 2026-12-04).
+    readonly property bool raised: expanded || pill.height > thick + 0.5 || pill.width > pillLen + 0.5
+    z: expanded ? 3 : raised ? 2 : 1
+    onRaisedChanged: host.setRaised(bp, raised)
     // Recall rows follow the scroll directly.
     Behavior on x { enabled: bp.ms > 0 && !bp.inRecall; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
     Behavior on y { enabled: bp.ms > 0 && !bp.inRecall; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InOutCubic } }
@@ -133,8 +137,21 @@ Item {
         onTriggered: bp.landing = true
     }
 
+    // Never past the screen's edge (maintainer, 2026-12-04): a taller or
+    // wider pill than its place has room for is shifted inward, still over
+    // its own row. GUESS: the margin.
+    readonly property real margin: 4
+    function inward(from, length, room) {
+        return Math.max(margin - from, Math.min(0, room - margin - (from + length)))
+    }
+    readonly property real shiftX: raised ? inward(x + pill.baseX, pill.width, host.width) : 0
+    readonly property real shiftY: raised ? inward(y + pill.baseY, pill.height, host.height) : 0
+
     /// What takes the pointer: the bead and the pill, as it is drawn now.
     readonly property rect hitRect: {
+        // mapToItem alone is not watched: a bead that moves up its column
+        // takes its input region along.
+        bp.x, bp.y, pill.x, pill.y
         const p = pill.mapToItem(bp.host, 0, 0)
         const b = beadItem.mapToItem(bp.host, 0, 0)
         const x0 = Math.min(p.x, b.x), y0 = Math.min(p.y, b.y)
@@ -143,11 +160,29 @@ Item {
         return Qt.rect(x0, y0, x1 - x0, y1 - y0)
     }
     onHitRectChanged: host.regionChanged()
+
+    /// The pill's part that is really drawn: cut by every clipping parent
+    /// and by the screen (tests).
+    function shownPillRect() {
+        let r = pill.mapToItem(host, 0, 0, pill.width, pill.height)
+        for (let it = pill.parent; it; it = it.parent) {
+            if (!it.clip && it !== host)
+                continue
+            const c = it.mapToItem(host, 0, 0, it.width, it.height)
+            const x0 = Math.max(r.x, c.x), y0 = Math.max(r.y, c.y)
+            r = Qt.rect(x0, y0, Math.max(0, Math.min(r.x + r.width, c.x + c.width) - x0),
+                        Math.max(0, Math.min(r.y + r.height, c.y + c.height) - y0))
+            if (it === host)
+                break
+        }
+        return r
+    }
     Component.onCompleted: {
         enter()
         host.regionChanged()
     }
     Component.onDestruction: {
+        host.setRaised(bp, false)
         if (heldId > 0)
             center.hold(heldId, false)
         host.regionChanged()
@@ -182,6 +217,17 @@ Item {
         width: pill.width + bp.bead + bp.gap
         height: Math.max(pill.y + pill.height, beadItem.y + beadItem.height) - y
         HoverHandler { id: hover; enabled: !bp.docking }
+    }
+    // Expanded, the pill takes the pointer over its whole area: nothing
+    // under it is clicked or hovered. Below the pill's own areas.
+    MouseArea {
+        x: pill.x
+        y: pill.y
+        width: pill.width
+        height: pill.height
+        enabled: bp.raised
+        hoverEnabled: true
+        acceptedButtons: Qt.AllButtons
     }
     MouseArea {
         // Covers the bead and the pill's first line (the quick replies and
@@ -224,19 +270,22 @@ Item {
         objectName: "pill"
         readonly property real open: (bp.docking || bp.landing) ? 0 : 1
         width: bp.fullLen * open
-        height: bp.expanded ? Math.max(bp.thick, content.implicitHeight + 12) : bp.thick
+        height: bp.expanded ? Math.max(bp.thick, Math.min(content.implicitHeight + 12, bp.host.height - 2 * bp.margin)) : bp.thick
         // On the side away from the clock (or into the screen). Expanding, it
         // grows away from the screen edge (rule 6.4; maintainer's decision
         // 2026-11-30). The first line stays on the bead's row, so nothing
         // moves under the pointer: growing down, the rest stacks below it;
         // growing up, the same rows stack above it, mirrored, and the first
         // line is the pill's last.
-        x: bp.side < 0 ? -bp.bead / 2 - bp.gap - width : bp.bead / 2 + bp.gap
-        y: bp.grow > 0 ? -bp.thick / 2 : bp.thick / 2 - height
+        readonly property real baseX: bp.side < 0 ? -bp.bead / 2 - bp.gap - width : bp.bead / 2 + bp.gap
+        readonly property real baseY: bp.grow > 0 ? -bp.thick / 2 : bp.thick / 2 - height
+        x: baseX + bp.shiftX
+        y: baseY + bp.shiftY
         radius: bp.thick / 2
         color: themePalette.window
         border.color: themePalette.mid
-        opacity: open > 0 ? 0.96 : 0
+        // Solid while raised: nothing under it shows through.
+        opacity: open > 0 ? (bp.raised ? 1 : 0.96) : 0
         clip: true
         Behavior on width { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InCubic } }
         Behavior on height { enabled: bp.ms > 0; NumberAnimation { duration: 160 * bp.ms } }
@@ -307,6 +356,8 @@ Item {
                     text: bp.body !== undefined && bp.body !== null && bp.body !== "" ? bp.body : bp.text
                     textFormat: Text.StyledText
                     wrapMode: Text.Wrap
+                    maximumLineCount: 20 // GUESS: a very long message is cut
+                    elide: Text.ElideRight
                     font.pixelSize: 9
                     color: themePalette.windowText
                 }
