@@ -53,7 +53,7 @@ outputs=""
 
 TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_JOB="$JOB" TT_TIMEPIECE="$TIMEPIECE" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    QT_FORCE_STDERR_LOGGING=1 timeout 150 dbus-run-session -- kwin_wayland $backend $outputs --width 1280 --height 800 --no-lockscreen \
+    QT_FORCE_STDERR_LOGGING=1 timeout 150 dbus-run-session -- kwin_wayland $backend $outputs --width "${TICKTOCK_TEST_WIDTH:-1280}" --height "${TICKTOCK_TEST_HEIGHT:-800}" --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
 echo "--- result ($CASE)"; cat "$home/result" 2>/dev/null

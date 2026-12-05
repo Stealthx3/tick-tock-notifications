@@ -230,6 +230,21 @@ private Q_SLOTS:
         QCOMPARE(moved.count(), 1); // the same place: nothing
     }
 
+    void sizesFollowTheTimepiecesClock()
+    {
+        // Zoomed or resized, The Timepiece reports a new clock; the beads
+        // follow at once.
+        NotificationCenter c;
+        c.setScreenSize({1920, 1080});
+        c.useFallbackAnchor(1920, 1080);
+        QCOMPARE(c.beadSize(), 65.0);
+        QSignalSpy moved(&c, &NotificationCenter::anchorChanged);
+        c.setAnchor(u"bottom"_s, {860, 990, 200, 84}, {918, 990, 84, 84}, {886, 1016, 32, 32});
+        QCOMPARE(moved.count(), 1);
+        QCOMPARE(c.beadSize(), 84.0);
+        QCOMPARE(c.pillLength(), 420.0);
+    }
+
     void menusFromTheCenter()
     {
         NotificationCenter c;
@@ -246,9 +261,10 @@ private Q_SLOTS:
         c.setScreenSize({1280, 400});
         c.setMotionScale(0);
         c.advance(0);
-        // The newest bead at y 322, rows 48 apart: 7 beads fit; recall keeps
-        // Clear all and Do not disturb past its last row, so 6 rows.
-        QCOMPARE(c.recallFit(), 6);
+        // A 400 px screen takes the smallest clock (44): rows 62 apart.
+        QCOMPARE(c.rowStep(), 62.0);
+        QCOMPARE(c.beadSize(), 44.0);
+        QCOMPARE(c.recallFit(), 4);
         for (uint id = 1; id <= 10; ++id) {
             c.add(note(id, u"App%1"_s.arg(id), u"t"_s));
         }
@@ -256,17 +272,17 @@ private Q_SLOTS:
         for (int i = 0; i < c.beads()->count(); ++i) {
             showing += c.beads()->get(i).value(u"docking"_s).toBool() ? 0 : 1;
         }
-        QCOMPARE(showing, 7);
-        QCOMPARE(c.phase(3), u"docked"_s); // the three oldest folded early
-        QCOMPARE(c.phase(4), u"showing"_s);
+        QCOMPARE(showing, 5);
+        QCOMPARE(c.phase(5), u"docked"_s); // the five oldest folded early
+        QCOMPARE(c.phase(6), u"showing"_s);
         c.setRecallOpen(true);
-        // One continuous list: six whole rows, and the seventh cut off and
+        // One continuous list: four whole rows, and the fifth cut off and
         // faded at the band's far edge, where the list goes on.
-        QCOMPARE(c.recall()->count(), 7);
-        QCOMPARE(c.recallOlder(), 4);
+        QCOMPARE(c.recall()->count(), 5);
+        QCOMPARE(c.recallOlder(), 6);
         QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 10u);
-        QCOMPARE(c.recall()->get(5).value(u"cut"_s).toReal(), 0.0);
-        QVERIFY(c.recall()->get(6).value(u"cut"_s).toReal() > 0.3);
+        QCOMPARE(c.recall()->get(3).value(u"cut"_s).toReal(), 0.0);
+        QVERIFY(c.recall()->get(4).value(u"cut"_s).toReal() > 0.3);
         QVERIFY(c.recallControlsAt().y() - 13 >= 0); // the controls stay on screen
         QVERIFY(c.recallBand().top() > c.recallControlsAt().y());
         // Scrolled by pixels, not rows: the newest is cut at the near edge.
@@ -276,14 +292,14 @@ private Q_SLOTS:
         c.setRecallOffset(-50);
         QCOMPARE(c.recallOffset(), 0.0);
         c.scrollRecall(100); // clamped to the oldest
-        QCOMPARE(c.recallScroll(), 4);
-        QCOMPARE(c.recallOffset(), 4 * 48.0);
+        QCOMPARE(c.recallScroll(), 6);
+        QCOMPARE(c.recallOffset(), 6 * c.rowStep());
         QCOMPARE(c.recallOlder(), 0);
-        QCOMPARE(c.recall()->count(), 6); // the oldest is whole: nothing cut
-        QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 6u);
+        QCOMPARE(c.recall()->count(), 4); // the oldest is whole: nothing cut
+        QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 4u);
         QCOMPARE(c.recall()->get(0).value(u"cy"_s).toReal(), c.beads()->get(0).value(u"cy"_s).toReal());
         c.scrollRecall(-1);
-        QCOMPARE(c.recallScroll(), 3);
+        QCOMPARE(c.recallScroll(), 5);
         c.setRecallOpen(false);
         c.setRecallOpen(true);
         QCOMPARE(c.recallScroll(), 0); // opens on the newest

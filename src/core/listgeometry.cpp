@@ -10,6 +10,28 @@
 namespace ticktock::notifications
 {
 
+ListMetrics listMetrics(double clockDiameter)
+{
+    ListMetrics m;
+    if (clockDiameter <= 0) {
+        return m;
+    }
+    // Far past any zoom of The Timepiece: only against a nonsense report.
+    m.scale = std::clamp(clockDiameter / 84, 0.25, 4.0);
+    for (double *v : {&m.bead, &m.pillLength, &m.pillThickness, &m.gap, &m.row}) {
+        *v = std::round(*v * m.scale);
+    }
+    m.pillLength = std::max(m.pillLength, 260.0);
+    m.pillThickness = std::max(m.pillThickness, 54.0);
+    m.row = std::max({m.row, m.pillThickness + 8, m.bead + 8});
+    return m;
+}
+
+double clockForScreen(double width, double height)
+{
+    return std::clamp(0.06 * std::min(width, height), 44.0, 80.0);
+}
+
 ListGeometry listGeometry(const Anchor &a, const ListMetrics &m)
 {
     ListGeometry g;

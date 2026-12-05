@@ -226,8 +226,10 @@ void NotificationCenter::setClockRect(const QRectF &r)
         return;
     }
     m_anchor.clock = toRect(r);
+    m_fallbackAnchor = false;
+    applyMetrics();
     Q_EMIT anchorChanged();
-    rebuild();
+    applyFit();
 }
 
 QRectF NotificationCenter::recallRect() const
@@ -256,6 +258,8 @@ void NotificationCenter::setAnchor(const QString &edge, const QRectF &footprint,
         return;
     }
     m_anchor = a;
+    m_fallbackAnchor = false;
+    applyMetrics();
     Q_EMIT anchorChanged();
     applyFit();
 }
@@ -263,12 +267,25 @@ void NotificationCenter::setAnchor(const QString &edge, const QRectF &footprint,
 void NotificationCenter::useFallbackAnchor(qreal w, qreal h)
 {
     m_anchor = tn::fallbackAnchor(w, h);
+    m_fallbackAnchor = true;
+    applyMetrics();
     Q_EMIT anchorChanged();
     applyFit();
 }
 
+// The sizes follow The Timepiece's clock, as it reports it; without it, the
+// clock its screen rule would give. With no screen yet, the reference sizes.
+void NotificationCenter::applyMetrics()
+{
+    if (m_screen.isEmpty()) {
+        return;
+    }
+    const bool reported = !m_fallbackAnchor && m_anchor.clock.h > 0;
+    m_metrics = tn::listMetrics(reported ? m_anchor.clock.h : tn::clockForScreen(m_screen.width(), m_screen.height()));
+}
+
 // PLACEHOLDER: Clear all and Do not disturb are 26 px tall (NotificationLayer.qml).
-static constexpr double kControlsHeight = 26;
+static constexpr double kControlsHeight = 36; // at 1080
 
 void NotificationCenter::setScreenSize(const QSizeF &size)
 {
@@ -276,6 +293,7 @@ void NotificationCenter::setScreenSize(const QSizeF &size)
         return;
     }
     m_screen = size;
+    applyMetrics();
     Q_EMIT anchorChanged();
     applyFit();
 }
@@ -293,7 +311,7 @@ int NotificationCenter::recallFit() const
     }
     // Past the last whole row: the cut-off row's peek, a gap, then Clear all
     // and Do not disturb, whole.
-    const double beyond = std::max(m_metrics.bead, m_metrics.pillThickness) / 2 + peekOf(rowStep()) + m_metrics.gap + kControlsHeight + m_metrics.gap / 2;
+    const double beyond = std::max(m_metrics.bead, m_metrics.pillThickness) / 2 + peekOf(rowStep()) + m_metrics.gap + kControlsHeight * m_metrics.scale + m_metrics.gap / 2;
     return tn::rowsThatFit(geometry(), m_screen.height(), beyond);
 }
 
@@ -503,7 +521,7 @@ void NotificationCenter::rebuild()
         const double lo = std::min(nearY, farY), hi = std::max(nearY, farY);
         const double width = m_screen.isEmpty() ? 1e6 : m_screen.width();
         m_recallBand = QRectF(0, lo, width, hi - lo);
-        m_recallControls = QPointF(g.first.x, farY + sign * (m_metrics.gap + kControlsHeight / 2));
+        m_recallControls = QPointF(g.first.x, farY + sign * (m_metrics.gap + kControlsHeight * m_metrics.scale / 2));
         for (int i = 0; i < total; ++i) {
             const double y = g.first.y + g.step.y * i - sign * m_recallOffset;
             const double top = std::max(lo, y - half), bottom = std::min(hi, y + half);

@@ -20,7 +20,7 @@ private Q_SLOTS:
     {
         // Bottom center of 1280 x 800: the newest bead at y 722, rows 48 apart
         // going up. Half a row past the last one: 15 rows.
-        const ListGeometry g = listGeometry(fallbackAnchor(1280, 800));
+        const ListGeometry g = listGeometry(fallbackAnchor(1280, 800), {40, 220, 34, 8, 48, 1});
         QCOMPARE(g.first.y, 722.0);
         QCOMPARE(rowsThatFit(g, 800, 20), 15);
         // More room needed past the last row: fewer rows.
@@ -32,6 +32,27 @@ private Q_SLOTS:
         QCOMPARE(rowsThatFit(top, 800, 20), 15);
         // Never fewer than one.
         QCOMPARE(rowsThatFit(g, 800, 5000), 1);
+    }
+
+    void sizesFollowTheClock()
+    {
+        // The plate's proportions beside an 84 px clock; the bead as wide as
+        // the clock, with floors for the pill's text.
+        QCOMPARE(listMetrics(84).pillLength, 420.0);
+        QCOMPARE(listMetrics(84).bead, 84.0);
+        QCOMPARE(listMetrics(65).bead, 65.0);
+        QCOMPARE(listMetrics(65).pillLength, 325.0);
+        QCOMPARE(listMetrics(168).pillThickness, 152.0); // The Timepiece zoomed
+        QCOMPARE(listMetrics(44).pillLength, 260.0);
+        QCOMPARE(listMetrics(44).pillThickness, 54.0);
+        QCOMPARE(listMetrics(44).row, 62.0);
+        QCOMPARE(listMetrics(0).scale, 1.0);
+        // timepiece#89's clockForScreen.
+        QCOMPARE(clockForScreen(1920, 1080), 64.8);
+        QCOMPARE(clockForScreen(1366, 768), 46.08);
+        QCOMPARE(clockForScreen(768, 1366), 46.08);
+        QCOMPARE(clockForScreen(640, 480), 44.0);
+        QCOMPARE(clockForScreen(3840, 2160), 80.0);
     }
 
     void centeredOnTheBottom()
@@ -157,7 +178,7 @@ private Q_SLOTS:
         a.recall = {recallX, recallY, 32, 32};
         const double x0 = std::min(a.clock.x, a.recall.x), y0 = std::min(a.clock.y, a.recall.y);
         a.footprint = {x0, y0, std::max(a.clock.right(), a.recall.right()) - x0, std::max(a.clock.bottom(), a.recall.bottom()) - y0};
-        const ListMetrics m;
+        const ListMetrics m = listMetrics(clockForScreen(W, H));
         const ListGeometry g = listGeometry(a, m);
         QCOMPARE(g.growY, growY);
         // Fully expanded (a long message, a preview and replies, about the

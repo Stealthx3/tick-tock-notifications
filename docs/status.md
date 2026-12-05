@@ -342,6 +342,12 @@ Cause of the cut: recall's list clipped an expanded row at its band's edge, and 
 
 The notification pie takes the person's fan and corner-fan orders (`[Layouts] notification@fan`, `@corner`) through the engine's `applyPieLayouts` (tick-tock-pie-engine#66). Built only where `TickTock::PieEngineCore` is found: always in tick-tock-shell (the engine is configured first), standalone with the engine installed. Test: e2e `formlayout`, run where it is built.
 
+## Sizes follow The Timepiece's clock (maintainer's live test, 2026-12-04)
+
+The bead is as wide as The Timepiece's clock (its reported `ClockRect`, which carries timepiece#89's screen rule, zoom and Tray size), the pill and text in the proportions of the plate "Desktop: every part in its place": beside an 84 px clock, pill 420 x 76, title 20 px, two lines of body at 17 px. Floors for readability (GUESS): pill 260 x 54, text 12/11/10 px. Without The Timepiece, its screen rule is applied here (6 % of the shorter side, 44 to 80). Until timepiece#89 is in, the clock is 44 px and everything sits at the floors.
+
+Recall zoom: waiting on tick-tock-input (the matrix ignores zoom over a list); then zoom key `recall`.
+
 ## Interface needs
 
 - **tick-tock-shell (CLAUDE.md "Requirements"):** the renderer links `TickTock::PieEngineCore` when present.
