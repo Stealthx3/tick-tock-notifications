@@ -29,7 +29,10 @@ Item {
     property real notificationScale: motionScale
     property real recallScale: motionScale
     onNotificationScaleChanged: center.motionScale = notificationScale
-    Component.onCompleted: center.motionScale = notificationScale
+    Component.onCompleted: {
+        center.motionScale = notificationScale
+        readRecallZoom()
+    }
 
     readonly property alias pie: pie
     /// The pie has closed and its look is still playing the close (and the
@@ -72,6 +75,13 @@ Item {
     /// A choice made in one of its pies (for the host's log and tests).
     signal activated(string pieName, var path, string actionType, var args)
 
+    // Recall's zoom, remembered like a pie's under `recall` and applied live,
+    // a change from another process too (pie engine docs/zoom.md).
+    function readRecallZoom() { root.center.recallZoom = RememberedZoom.zoomFor("recall") }
+    Connections {
+        target: RememberedZoom
+        function onChanged() { root.readRecallZoom() }
+    }
     // The rows that fit: beads are capped and recall scrolls (2026-12-01).
     Binding { target: root.center; property: "screenSize"; value: Qt.size(root.width, root.height) }
 
@@ -225,6 +235,20 @@ Item {
             break
         }
     }
+    // Opening reads the file again, as a pie's summon does.
+    Connections {
+        target: root.center
+        function onChanged() {
+            if (root.center.recallOpen !== root.zoomRead) {
+                root.zoomRead = root.center.recallOpen
+                if (root.zoomRead) {
+                    RememberedZoom.reload()
+                    root.readRecallZoom()
+                }
+            }
+        }
+    }
+    property bool zoomRead: false
     // Recall takes the keys while it is open; they go back to the layer when
     // it closes (Esc and keys with no list row reach the layer either way).
     readonly property bool recallShown: center.recallOpen
@@ -288,6 +312,26 @@ Item {
             listOlderUp: root.olderUp
             onListScrollRequested: (amount, unit) => root.scrollRecallBy(amount, unit)
         }
+        // An input module older than tick-tock-input#33 has no list zoom.
+        Connections {
+            target: recallInput
+            ignoreUnknownSignals: true
+            function onListZoomRequested(delta) { RememberedZoom.zoomBy("recall", delta) }
+        }
+        // A list takes no touches in the input area: a pinch on it is
+        // reported there, so the matrix and the settings still decide.
+        PinchHandler {
+            target: null
+            acceptedDevices: PointerDevice.TouchScreen
+            property real last: 1
+            onActiveChanged: last = 1
+            onActiveScaleChanged: {
+                if (!active || typeof recallInput.touchPinch !== "function")
+                    return
+                recallInput.touchPinch(activeScale / last - 1)
+                last = activeScale
+            }
+        }
     }
 
     // Clear all and Do not disturb. GUESS: at the far end of the list, past
@@ -328,7 +372,7 @@ Item {
                 radius: height / 2
                 color: on ? "#f2a516" : themePalette.button // PLACEHOLDER
                 border.color: themePalette.mid
-                Text { id: label; anchors.centerIn: parent; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: Math.max(11, Math.round(15 * recallControls.u)); color: themePalette.buttonText }
+                Text { id: label; anchors.centerIn: parent; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: Math.round(Math.max(11, 15 * recallControls.u / root.center.zoom) * root.center.zoom); color: themePalette.buttonText }
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {

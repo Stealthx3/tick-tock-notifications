@@ -376,6 +376,29 @@ formlayout)
     check fan-order "Dismiss|Copy" "$(prop Slices)"
     "$TT_FAKE" key 1 sleep 500
     ;;
+recallzoom)
+    # Recall zooms as a pie does (Ctrl and the wheel, Ctrl +/-), remembers it
+    # under `recall`; a plain scroll does not zoom.
+    send "Chat" "Ann" "Lunch?" >/dev/null
+    waitmatch Beads "*:1:*" 20
+    call ToggleRecall >/dev/null
+    sleep 1
+    width() { # collapsed: the pointer away from the list
+        "$TT_FAKE" move 900 300 sleep 500 move 901 301 sleep 300
+        call ItemRect string:pill | cut -d, -f3
+    }
+    before=$(width)
+    pill=$(call ItemCenter string:pill)
+    "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 200 scroll -15 sleep 600
+    check scroll-does-not-zoom "$before" "$(width)"
+    "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 200 keydown 29 sleep 100 scroll -15 sleep 100 keyup 29 sleep 800
+    bigger=$(width); info "pill $before, zoomed $bigger"
+    check ctrl-wheel-zooms yes "$([ "$bigger" -gt "$before" ] && echo yes || echo no)"
+    checkmatch zoom-remembered "recall=1.1*" "$(grep '^recall=' "$XDG_CONFIG_HOME/ticktockrc")"
+    "$TT_FAKE" keydown 29 sleep 100 key 12 sleep 100 keyup 29 sleep 800 # Ctrl and minus
+    check ctrl-minus-zooms-back "$before" "$(width)"
+    call Snapshot "string:$h/recallzoom.png" >/dev/null
+    ;;
 icon)
     # The bead shows the app's icon (rule 6.1); the letter only without one.
     id=$(TT_ICON=dialog-information send "Notes" "With an icon" "Body" "$noactions")
