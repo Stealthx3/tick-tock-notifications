@@ -105,6 +105,11 @@ class NotificationCenter : public QObject
     // Sizes for this screen (core listMetrics).
     /// What text and details are multiplied by, from The Timepiece's clock.
     Q_PROPERTY(qreal uiScale READ uiScale NOTIFY anchorChanged)
+    /// Recall's own zoom (rule 1.15; the host's remembered `recall`), 0.5
+    /// to 3: its rows, pills, text and buttons, only while recall is open.
+    Q_PROPERTY(qreal recallZoom READ recallZoom WRITE setRecallZoom NOTIFY anchorChanged)
+    /// The zoom in use: recallZoom while recall is open, otherwise 1.
+    Q_PROPERTY(qreal zoom READ zoom NOTIFY anchorChanged)
     Q_PROPERTY(qreal beadSize READ beadSize NOTIFY anchorChanged)
     Q_PROPERTY(qreal pillLength READ pillLength NOTIFY anchorChanged)
     Q_PROPERTY(qreal pillThickness READ pillThickness NOTIFY anchorChanged)
@@ -165,6 +170,9 @@ public:
     int waitingCount() const;
     qint64 clock() const;
     QString lastAction() const { return m_lastAction; }
+    qreal recallZoom() const { return m_recallZoom; }
+    void setRecallZoom(qreal zoom);
+    qreal zoom() const { return m_zoom; }
     qreal uiScale() const { return m_metrics.scale; }
     qreal beadSize() const { return m_metrics.bead; }
     qreal pillLength() const { return m_metrics.pillLength; }
@@ -249,12 +257,15 @@ private:
     void applyFit(); ///< the bead cap, from the screen and the anchor
     void applyMetrics(); ///< the sizes, from The Timepiece's clock
     bool m_fallbackAnchor = true;
+    qreal m_recallZoom = 1;
+    qreal m_zoom = 1;
     /// add() and update(): fold what the cap pushes out at once.
     void settle();
 
     ticktock::notifications::Lifecycle m_life;
     ticktock::notifications::Anchor m_anchor = ticktock::notifications::fallbackAnchor(1280, 800);
     ticktock::notifications::ListMetrics m_metrics;
+    ticktock::notifications::ListMetrics m_base; ///< m_metrics before recall's zoom
     QHash<uint, QVariantMap> m_data;
     QSizeF m_screen;
     mutable AppColors m_appColors; // sampled once per app, from row()

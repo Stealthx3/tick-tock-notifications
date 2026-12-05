@@ -282,6 +282,27 @@ void NotificationCenter::applyMetrics()
     }
     const bool reported = !m_fallbackAnchor && m_anchor.clock.h > 0;
     m_metrics = tn::listMetrics(reported ? m_anchor.clock.h : tn::clockForScreen(m_screen.width(), m_screen.height()));
+    m_base = m_metrics;
+    m_zoom = recallOpen() ? m_recallZoom : 1;
+    if (m_zoom != 1) {
+        // A pill never wider than most of the screen.
+        m_metrics = tn::zoomed(m_metrics, m_zoom, 0.75 * m_screen.width());
+    }
+}
+
+void NotificationCenter::setRecallZoom(qreal zoom)
+{
+    zoom = std::clamp<qreal>(zoom, 0.5, 3.0);
+    if (zoom == m_recallZoom) {
+        return;
+    }
+    // The same row stays at the button.
+    const qreal rows = m_recallOffset / rowStep();
+    m_recallZoom = zoom;
+    applyMetrics();
+    m_recallOffset = rows * rowStep();
+    Q_EMIT anchorChanged();
+    applyFit();
 }
 
 // PLACEHOLDER: Clear all and Do not disturb are 26 px tall (NotificationLayer.qml).
@@ -350,7 +371,9 @@ void NotificationCenter::scrollRecall(int rows)
 
 void NotificationCenter::applyFit()
 {
-    m_life.setMaxBeads(m_screen.isEmpty() ? 0 : std::size_t(tn::rowsThatFit(geometry(), m_screen.height(), std::max(m_metrics.bead, m_metrics.pillThickness) / 2)));
+    m_life.setMaxBeads(m_screen.isEmpty() ? 0
+                                          : std::size_t(tn::rowsThatFit(tn::listGeometry(m_anchor, m_base), m_screen.height(),
+                                                                        std::max(m_base.bead, m_base.pillThickness) / 2)));
     settle();
 }
 
@@ -759,6 +782,8 @@ void NotificationCenter::setRecallOpen(bool open)
     }
     m_life.setRecallOpen(open, now());
     m_recallOffset = 0; // opens on the newest
+    applyMetrics(); // recall's zoom applies while it is open only
+    Q_EMIT anchorChanged();
     note(open ? u"recall-open"_s : u"recall-close"_s);
     rebuild();
     schedule();

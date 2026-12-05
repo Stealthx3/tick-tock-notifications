@@ -245,6 +245,25 @@ private Q_SLOTS:
         QCOMPARE(c.pillLength(), 420.0);
     }
 
+    void recallZooms()
+    {
+        NotificationCenter c;
+        c.setScreenSize({1920, 1080});
+        c.useFallbackAnchor(1920, 1080);
+        c.advance(0);
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        c.setRecallZoom(2);
+        QCOMPARE(c.beadSize(), 65.0); // only recall zooms
+        c.setRecallOpen(true);
+        QCOMPARE(c.beadSize(), 130.0);
+        QCOMPARE(c.zoom(), 2.0);
+        c.setRecallZoom(9); // clamped, live
+        QCOMPARE(c.beadSize(), 195.0);
+        QCOMPARE(c.phase(1), u"showing"_s); // no bead folded for it
+        c.setRecallOpen(false);
+        QCOMPARE(c.beadSize(), 65.0);
+    }
+
     void menusFromTheCenter()
     {
         NotificationCenter c;

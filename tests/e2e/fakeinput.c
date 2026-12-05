@@ -13,6 +13,7 @@
 //   down B | up B   button B: left, right, or a number (evdev BTN_*)
 //   click B         down and up
 //   key K           press and release evdev key K (125 = left Meta)
+//   keydown K | keyup K   hold and let go (29 = left Ctrl)
 //   scroll V        the vertical wheel by V (15 is one notch down; -15 up)
 //   sleep MS
 
@@ -107,6 +108,10 @@ int main(int argc, char **argv)
             pause_ms(30);
             org_kde_kwin_fake_input_keyboard_key(fake, key, WL_KEYBOARD_KEY_STATE_RELEASED);
             i += 1;
+        } else if ((strcmp(cmd, "keydown") == 0 || strcmp(cmd, "keyup") == 0) && i + 1 < argc) {
+            org_kde_kwin_fake_input_keyboard_key(fake, (uint32_t)atoi(argv[i + 1]),
+                                                 strcmp(cmd, "keydown") == 0 ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+            ++i;
         } else if (strcmp(cmd, "scroll") == 0 && i + 1 < argc) {
             org_kde_kwin_fake_input_axis(fake, WL_POINTER_AXIS_VERTICAL_SCROLL, wl_fixed_from_double(atof(argv[i + 1])));
             i += 1;

@@ -70,6 +70,10 @@ struct ListMetrics {
 /// 260 long and 54 thick). Not positive: as beside 84.
 ListMetrics listMetrics(double clockDiameter);
 
+/// `m` grown or shrunk by `zoom` (recall's), the pill no longer than
+/// `longest`.
+ListMetrics zoomed(ListMetrics m, double zoom, double longest);
+
 /// tick-tock-timepiece's clockForScreen (timepiece#89), for when The
 /// Timepiece does not report: 6 % of the shorter side, 44 to 80.
 double clockForScreen(double width, double height);

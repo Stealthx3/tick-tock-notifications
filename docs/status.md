@@ -346,7 +346,9 @@ The notification pie takes the person's fan and corner-fan orders (`[Layouts] no
 
 The bead is as wide as The Timepiece's clock (its reported `ClockRect`, which carries timepiece#89's screen rule, zoom and Tray size), the pill and text in the proportions of the plate "Desktop: every part in its place": beside an 84 px clock, pill 420 x 76, title 20 px, two lines of body at 17 px. Floors for readability (GUESS): pill 260 x 54, text 12/11/10 px. Without The Timepiece, its screen rule is applied here (6 % of the shorter side, 44 to 80). Until timepiece#89 is in, the clock is 44 px and everything sits at the floors.
 
-Recall zoom: waiting on tick-tock-input (the matrix ignores zoom over a list); then zoom key `recall`.
+## Recall zoom
+
+Recall zooms with Ctrl and the wheel, a pinch and Ctrl +/- (tick-tock-input#33: `listZoomRequested`, matrix 10), 0.5 to 3, remembered under `recall` (tick-tock-pie-engine#67) and applied live. A plain scroll still scrolls. No pen zoom. Controller triggers: no host feeds them yet. A zoomed pill is at most three quarters of the screen's width (GUESS).
 
 ## Interface needs
 

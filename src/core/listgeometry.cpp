@@ -27,6 +27,16 @@ ListMetrics listMetrics(double clockDiameter)
     return m;
 }
 
+ListMetrics zoomed(ListMetrics m, double zoom, double longest)
+{
+    m.scale *= zoom;
+    for (double *v : {&m.bead, &m.pillLength, &m.pillThickness, &m.gap, &m.row}) {
+        *v = std::round(*v * zoom);
+    }
+    m.pillLength = std::min(m.pillLength, longest);
+    return m;
+}
+
 double clockForScreen(double width, double height)
 {
     return std::clamp(0.06 * std::min(width, height), 44.0, 80.0);

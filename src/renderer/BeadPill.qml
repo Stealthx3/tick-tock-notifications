@@ -68,10 +68,12 @@ Item {
     readonly property real gap: px(8) // bead to pill
     // A length given beside an 84 px clock, beside this one.
     function px(v) { return Math.round(v * u) }
+    // A text size: its floor holds before recall's zoom.
+    function textPx(v, floor) { return Math.round(Math.max(floor, v * u / center.zoom) * center.zoom) }
     // The plate's text sizes; readable beside the smallest clock (GUESS).
-    readonly property int titleSize: Math.max(12, px(20))
-    readonly property int bodySize: Math.max(11, px(17))
-    readonly property int smallSize: Math.max(10, px(15))
+    readonly property int titleSize: textPx(20, 12)
+    readonly property int bodySize: textPx(17, 11)
+    readonly property int smallSize: textPx(15, 10)
     readonly property int grow: center.pillGrowth // +1 down, -1 up
     readonly property real ms: inRecall ? host.recallScale : host.notificationScale
     readonly property bool isCall: kind === "call"
