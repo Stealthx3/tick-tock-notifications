@@ -374,3 +374,7 @@ Accessibility of pills and the recall list: `docs/accessibility.md`; e2e `a11y`.
 ## Crash loop guard and recall across a crash (2026-12-06)
 
 Decisions (integration session, Phase-7-brief §7.2): after 3 restarts within 60 s the run starts without AutoRestart, so the next crash stays down (one warning line logged; DrKonqi still reports); the recall list survives a crash, not a logout. Built: `$XDG_RUNTIME_DIR/tick-tock/notifications.{running,crashes,recall}` (a leftover `running` marker counts as a crash; a clean quit removes `running` and `recall`). Restored notifications come back docked with their actions dimmed, under ids from 0x40000000 so they cannot meet the server's (it restarts at 1). e2e `crash` (list kept, works again) and `crashloop` (3 restarts, then down, guard logged). Not kept: the image of a notification that was not plain JSON (none today).
+
+## E2E crash cases in CI (2026-12-06)
+
+Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build has no KF6Crash development files, so the app never restarts (cases are now left out of that build, with a CMake status line); on Arch a loaded runner restarted later than the 5 s wait. Both cases now wait on state (a new process that owns the `org.freedesktop.Notifications` name and answers) for up to 60 s before the next kill; "restarted in time" allows 15 s. Passed on the Dell with load about 12. The e2e teardown no longer prints `/proc/.../environ` errors.

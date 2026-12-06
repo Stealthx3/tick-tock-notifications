@@ -60,7 +60,7 @@ XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home
 # the crash reporter KCrash starts: drkonqi and its coredump launcher) is
 # found by the session's own runtime directory and stopped.
 for p in /proc/[0-9]*; do
-    if tr '\0' '\n' <"$p/environ" 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$home/runtime"; then
+    if { tr '\0' '\n' <"$p/environ" | grep -qx "XDG_RUNTIME_DIR=$home/runtime"; } 2>/dev/null; then
         kill "${p#/proc/}" 2>/dev/null
     fi
 done
