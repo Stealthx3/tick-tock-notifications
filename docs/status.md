@@ -366,3 +366,7 @@ Recall zooms with Ctrl and the wheel, a pinch and Ctrl +/- (tick-tock-input#33: 
 ## Phase 7.2: crash recovery (2026-12-06)
 
 KCrash auto-restart (`KCrash::AutoRestart`, as home does; DrKonqi still reports), when KF6Crash is found. The new run takes org.freedesktop.Notifications again (`Server::init`) and waits up to 10 s for its own bus name. e2e `crash`: SIGSEGV, back with a new process in about 1.8 s, the server on the bus, one notification shown. The recall history is not persisted: after a restart it starts empty (open point: persist it if the maintainer wants it kept). Loop guard: in the nested test a second SIGSEGV right after the restart was restarted again (KCrash showed no guard of its own there), so a crash loop would restart without end; the autostart unit's own policy (Restart=no) is what stopped it before. Decision for the integration session.
+
+## Phase 7.1 and 7.6 (2026-12-06)
+
+Accessibility of pills and the recall list: `docs/accessibility.md`; e2e `a11y`. Exit check pre-run: `docs/exit-check.md` (14 rows pass, hand checks: plates per kind, Timepiece #89 sizes, physical screen; open: recall history not persisted).

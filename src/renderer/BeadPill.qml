@@ -186,9 +186,20 @@ Item {
         }
         return r
     }
+    // Accessibility (docs/accessibility.md): the notification is one item
+    // with the app and title as its name and the text as its description; the
+    // bead and the text inside are decorative. An arrival is announced
+    // politely; a fold, a dock and a fade say nothing.
+    Accessible.role: Accessible.StaticText
+    Accessible.name: (count > 1 ? qsTr("%1, %2 new").arg(appName).arg(count) : appName) + ": " + title
+    Accessible.description: (body !== undefined && body !== null && body !== "" ? body : text) + ". " + time
+    Accessible.ignored: docking
     Component.onCompleted: {
         enter()
         host.regionChanged()
+        if (!inRecall && !docking && nid > 0) {
+            Accessible.announce(Accessible.name, Accessible.Polite)
+        }
     }
     Component.onDestruction: {
         host.setRaised(bp, false)
@@ -324,6 +335,7 @@ Item {
                     id: titleText
                     width: parent.width - timeText.width - bp.px(8)
                     y: bp.expanded ? (parent.height - height) / 2 : Math.max(0, (parent.height - height - lineText.height) / 2)
+                    Accessible.ignored: true
                     text: bp.title
                     font.bold: true
                     font.pixelSize: bp.titleSize
@@ -334,6 +346,7 @@ Item {
                     id: lineText
                     anchors.top: titleText.bottom
                     width: firstLine.width
+                    Accessible.ignored: true
                     text: bp.text
                     font.pixelSize: bp.bodySize
                     wrapMode: Text.Wrap
@@ -346,6 +359,7 @@ Item {
                     id: timeText
                     anchors.right: parent.right
                     anchors.verticalCenter: titleText.verticalCenter
+                    Accessible.ignored: true
                     text: bp.expanded && bp.appName !== bp.title ? bp.appName + " · " + bp.time : bp.time
                     font.pixelSize: bp.smallSize
                     font.bold: bp.kind === "reminder"
@@ -363,6 +377,7 @@ Item {
                 Text {
                     id: bodyLabel
                     width: parent.width
+                    Accessible.ignored: true
                     text: bp.body !== undefined && bp.body !== null && bp.body !== "" ? bp.body : bp.text
                     textFormat: Text.StyledText
                     wrapMode: Text.Wrap
@@ -388,6 +403,7 @@ Item {
                 anchors.top: preview.bottom
                 visible: bp.expanded && bp.kind === "download" && bp.progress >= 0
                 height: visible ? implicitHeight + bp.px(6) : 0
+                Accessible.ignored: true
                 text: Math.round(bp.progress * 100) + " %" + (bp.running ? "" : " · done")
                 font.pixelSize: bp.smallSize
                 color: themePalette.placeholderText
@@ -405,6 +421,9 @@ Item {
                         required property var modelData
                         required property int index
                         objectName: "quick-" + modelData.key
+                        Accessible.role: Accessible.Button
+                        Accessible.name: modelData.label
+                        Accessible.onPressAction: modelData.key === "reply" ? bp.host.replyingTo = bp.nid : bp.center.invoke(bp.nid, modelData.key)
                         x: index * (width + bp.px(8))
                         width: Math.floor((replies.width - bp.px(16)) / 3)
                         height: bp.px(34)
@@ -416,6 +435,7 @@ Item {
                             width: parent.width - bp.px(12)
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
+                            Accessible.ignored: true
                             text: parent.modelData.label
                             font.pixelSize: bp.smallSize
                             font.bold: parent.index === 0
@@ -446,6 +466,9 @@ Item {
                 TextInput {
                     id: replyInput
                     objectName: "replyInput"
+                    Accessible.role: Accessible.EditableText
+                    Accessible.name: qsTr("Reply")
+                    Accessible.ignored: !visible
                     anchors.fill: parent
                     anchors.leftMargin: bp.px(14)
                     anchors.rightMargin: bp.px(14)
@@ -483,7 +506,8 @@ Item {
                 color: index === 0 ? "#2f7d57" : "#8c2f2f" // PLACEHOLDER: the plate's
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.label
-                Text { anchors.centerIn: parent; text: parent.index === 0 ? "\u2713" : "\u2715"; color: "white"; font.pixelSize: bp.px(20) }
+                Accessible.onPressAction: bp.center.invoke(bp.nid, modelData.key)
+                Text { Accessible.ignored: true; anchors.centerIn: parent; text: parent.index === 0 ? "\u2713" : "\u2715"; color: "white"; font.pixelSize: bp.px(20) }
                 MouseArea { anchors.fill: parent; onClicked: bp.center.invoke(bp.nid, parent.modelData.key) }
             }
         }
@@ -493,6 +517,7 @@ Item {
     Item {
         id: beadItem
         objectName: "bead"
+        Accessible.ignored: true
         width: bp.bead
         height: bp.bead
         x: -width / 2
@@ -550,6 +575,7 @@ Item {
         Text {
             anchors.centerIn: parent
             visible: !appIconItem.valid
+            Accessible.ignored: true
             text: bp.letter
             font.pixelSize: bp.px(32)
             font.bold: true
@@ -613,7 +639,7 @@ Item {
             anchors.margins: -bp.px(2)
             width: bp.px(28); height: width; radius: width / 2
             color: bp.amber
-            Text { anchors.centerIn: parent; text: bp.count; font.pixelSize: bp.smallSize; font.bold: true; color: "black" }
+            Text { Accessible.ignored: true; anchors.centerIn: parent; text: bp.count; font.pixelSize: bp.smallSize; font.bold: true; color: "black" }
         }
     }
 
