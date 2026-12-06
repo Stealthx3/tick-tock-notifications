@@ -207,6 +207,11 @@ public:
     Q_INVOKABLE void snooze(uint id, const QString &choice);
     Q_INVOKABLE void muteApp(uint id);
     Q_INVOKABLE void clearAll();
+    /// The recall list as JSON, oldest first, for the host to keep across a
+    /// crash; restoreRecall() puts it back (docked, actions dimmed, under new
+    /// ids that cannot meet the server's).
+    Q_INVOKABLE QByteArray recallSnapshotJson() const;
+    Q_INVOKABLE void restoreRecallJson(const QByteArray &json);
     /// Up to three quick replies (rule 6.4): Reply first when the app has
     /// it, then the app's actions in its order. [{key, label}], key "reply"
     /// for Reply.
@@ -257,6 +262,7 @@ private:
     void applyFit(); ///< the bead cap, from the screen and the anchor
     void applyMetrics(); ///< the sizes, from The Timepiece's clock
     bool m_fallbackAnchor = true;
+    uint m_restored = 0; ///< ids handed to restored notifications so far
     qreal m_recallZoom = 1;
     qreal m_zoom = 1;
     /// add() and update(): fold what the cap pushes out at once.
