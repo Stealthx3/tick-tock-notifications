@@ -378,3 +378,7 @@ Decisions (integration session, Phase-7-brief §7.2): after 3 restarts within 60
 ## E2E crash cases in CI (2026-12-06)
 
 Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build has no KF6Crash development files, so the app never restarts (cases are now left out of that build, with a CMake status line); on Arch a loaded runner restarted later than the 5 s wait. Both cases now wait on state (a new process that owns the `org.freedesktop.Notifications` name and answers) for up to 60 s before the next kill; "restarted in time" allows 15 s. Passed on the Dell with load about 12. The e2e teardown no longer prints `/proc/.../environ` errors.
+
+## E2E crash with a real fault (2026-12-06)
+
+Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.

@@ -61,6 +61,9 @@ send() {
 }
 
 start() {
+    # A real fault for the crash cases: a signal sent with kill is returned from
+    # by KCrash's handler where no DrKonqi starts (CI), so the process lives on.
+    case "$TT_CASE" in crash|crashloop) export TICKTOCK_NOTIFICATIONS_TEST_CRASH=1 ;; esac
     # The a11y case: an accessibility bus, and Qt told to use it.
     if [ "$TT_CASE" = a11y ]; then
         export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
@@ -102,21 +105,25 @@ start() {
     dbus-monitor --session "type=signal,interface=org.freedesktop.Notifications" >"$h/signals.log" 2>&1 &
     sleep 0.3
 }
-# After a crash: wait until a new process owns the notification server's bus
-# name and answers (the restart is KCrash's; how long the new process takes to
-# start depends on the machine). Sets np and restart_tenths; 600 tenths at most.
+# The process that owns the server's bus name: the one that is up and
+# answering, not a crashed one still unwinding or a restart still starting.
+owner() {
+    dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.freedesktop.Notifications 2>/dev/null | awk '{ print $NF }' | grep -E '^[0-9]+$'
+}
+# After a crash: wait until another process than $1 owns the name and
+# answers (the restart is KCrash's; how long the new process takes depends on
+# the machine). Sets np and restart_tenths; 300 steps of 0.2 s at most.
 await_restart() { # old pid
     i=0; np=""
     while [ "$i" -lt 300 ]; do
         sleep 0.2; i=$((i + 1))
-        np=$(pgrep -f "^$TT_APP " | head -n 1)
-        if [ -n "$np" ] && [ "$np" != "$1" ] && [ -n "$(prop Mapped 2>/dev/null)" ] \
-            && dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner \
-                string:org.freedesktop.Notifications 2>/dev/null | grep -q 'boolean true'; then
-            restart_tenths=$((i * 2)); return 0
+        o=$(owner)
+        if [ -n "$o" ] && [ "$o" != "$1" ] && [ -n "$(prop Mapped 2>/dev/null)" ]; then
+            np=$o; restart_tenths=$((i * 2)); return 0
         fi
     done
-    restart_tenths=$((i * 2)); np=""; return 1
+    restart_tenths=$((i * 2)); return 1
 }
 waitname() {
     i=0
@@ -653,13 +660,15 @@ crash)
     # It must be back within 15 s (a loaded runner; about a second on an idle
     # machine), the server again on the bus, the recall
     # list kept (runtime directory), and take one real notification.
-    pid=$(pgrep -f "^$TT_APP " | head -n 1)
+    pid=$(owner)
     [ -n "$pid" ] || info "no pid for the app"
     send Tester "Before" "the crash" >/dev/null
     waitmatch Waiting "int32 1" 80
     check docked-before "int32 1" "$(prop Waiting)"
-    sleep 0.6 # the list is saved a moment after it changes
-    kill -SEGV "$pid"
+    # Without DrKonqi KCrash does not restart a run that crashes within some
+    # seconds of starting: let it live 11 s.
+    sleep 11
+    call CrashForTests
     await_restart "$pid"
     info "restart took $restart_tenths tenths of a second"
     check restarted-in-time "yes" "$([ "$restart_tenths" -le 150 ] && [ -n "$np" ] && echo yes || echo no)"
@@ -675,17 +684,19 @@ crashloop)
     # The loop guard: three restarts within a minute, then the next crash
     # stays down.
     n=0
-    pid=$(pgrep -f "^$TT_APP " | head -n 1)
+    pid=$(owner)
     while [ "$n" -lt 3 ]; do
-        kill -SEGV "$pid"
+        sleep 11 # as in crash
+        call CrashForTests
         await_restart "$pid"
         n=$((n + 1))
         check "restart-$n" "yes" "$([ -n "$np" ] && [ "$np" != "$pid" ] && echo yes || echo no)"
         pid="$np"
     done
-    kill -SEGV "$pid"
-    sleep 5
-    check stays-down "none" "$(pgrep -f "^$TT_APP " | head -n 1 | grep . || echo none)"
+    sleep 11
+    call CrashForTests
+    sleep 6
+    check stays-down "none" "$(owner || echo none)"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
     ;;
 a11y)
