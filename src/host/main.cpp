@@ -45,7 +45,12 @@
 #include <QQuickWindow>
 #include <QRegion>
 #include <QScreen>
+#ifdef TICKTOCK_NOTIFICATIONS_HAS_KCRASH
+#include <KCrash>
+#endif
+
 #include <QStandardPaths>
+#include <QThread>
 #include <QTime>
 #include <QTimer>
 
@@ -778,6 +783,15 @@ int main(int argc, char **argv)
     app.setApplicationName(u"tick-tock-notifications"_s);
     app.setDesktopFileName(u"org.ticktock.Notifications"_s);
     app.setQuitOnLastWindowClosed(false);
+#ifdef TICKTOCK_NOTIFICATIONS_HAS_KCRASH
+    // Restarted after a crash, as plasmashell and tick-tock-home are: the
+    // notification server must not stay gone for the rest of the login. The
+    // new run takes org.freedesktop.Notifications again (Server::init) and
+    // reads its settings anew. DrKonqi still reports. KCrash itself does not
+    // restart a process that crashes again right after starting.
+    KCrash::initialize();
+    KCrash::setFlags(KCrash::AutoRestart);
+#endif
 
     QCommandLineParser parser;
     parser.addHelpOption();
@@ -814,8 +828,14 @@ int main(int argc, char **argv)
     source.setWindow(window);
 
     auto bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(u"/Notifications"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals)
-        || !bus.registerService(u"org.ticktock.Notifications"_s)) {
+    bool registered = bus.registerObject(u"/Notifications"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals);
+    // After a crash KCrash starts this run while the crashed one may still
+    // own the name for a moment: wait for it to go, up to 10 s.
+    for (int i = 0; registered && i < 50 && !bus.registerService(u"org.ticktock.Notifications"_s); ++i) {
+        registered = i < 49;
+        QThread::msleep(200);
+    }
+    if (!registered) {
         qWarning("tick-tock-notifications: cannot register on the session bus: %s", qPrintable(bus.lastError().message()));
     }
     source.start();

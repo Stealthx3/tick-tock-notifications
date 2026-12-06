@@ -624,6 +624,34 @@ history)
     check closed-again "boolean false" "$(prop PieOpen)"
     check unmapped-after-the-pie "boolean false" "$(prop Mapped)"
     ;;
+crash)
+    # 7.2: SIGSEGV leaves no notification server unless KCrash restarts it.
+    # It must be back within 5 s, the server again on the bus, and take one
+    # real notification. (Recall history is not persisted; it starts empty.)
+    pid=$(pgrep -f "^$TT_APP " | head -n 1)
+    [ -n "$pid" ] || info "no pid for the app"
+    send Tester "Before" "the crash" >/dev/null
+    kill -SEGV "$pid"
+    i=0
+    while [ "$i" -lt 25 ]; do
+        sleep 0.2; i=$((i + 1))
+        np=$(pgrep -f "^$TT_APP " | head -n 1)
+        if [ -n "$np" ] && [ "$np" != "$pid" ]; then
+            [ "$(prop Mapped 2>/dev/null)" != "" ] && break
+        fi
+    done
+    info "restart took $((i * 2)) tenths of a second"
+    check restarted-in-time "yes" "$([ "$i" -lt 25 ] && echo yes || echo no)"
+    check new-process "yes" "$([ -n "$np" ] && [ "$np" != "$pid" ] && echo yes || echo no)"
+    waitname org.freedesktop.Notifications
+    id=$(send Tester "After" "the restart")
+    waitmatch State "$id:Tester:showing" 50
+    checkmatch works-again "$id:Tester:showing" "$(prop State)"
+    check server-on-the-bus "yes" "$(gdbus call --session -d org.freedesktop.DBus -o /org/freedesktop/DBus -m org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications | grep -q true && echo yes || echo no)"
+    # Loop guard (info only): a second crash right after the restart.
+    kill -SEGV "$np"; sleep 4
+    info "second crash soon after starting: $(pgrep -f "^$TT_APP " | head -n 1 | grep -q . && echo restarted again || echo not restarted)"
+    ;;
 esac
 echo done >>"$r"
 exit 0
