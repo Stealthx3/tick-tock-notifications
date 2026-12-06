@@ -35,6 +35,11 @@ target_link_libraries(tick-tock-notifications PRIVATE
     TickTock::NotificationsCore Qt6::Gui Qt6::Quick Qt6::Qml Qt6::DBus
     PW::LibNotificationManager KF6::ConfigCore KF6::ConfigGui KF6::WindowSystem KF6::KIOGui KF6::Service
     LayerShellQt::Interface Wayland::Client)
+find_package(KF6Crash ${KF_MIN_VERSION} QUIET)
+if(TARGET KF6::Crash)
+    target_link_libraries(tick-tock-notifications PRIVATE KF6::Crash)
+    target_compile_definitions(tick-tock-notifications PRIVATE TICKTOCK_NOTIFICATIONS_HAS_KCRASH)
+endif()
 if(TARGET Qt6::GuiPrivate)
     target_link_libraries(tick-tock-notifications PRIVATE Qt6::GuiPrivate)
     target_compile_definitions(tick-tock-notifications PRIVATE TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE=1)

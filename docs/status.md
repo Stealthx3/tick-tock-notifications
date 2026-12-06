@@ -362,3 +362,7 @@ Recall zooms with Ctrl and the wheel, a pinch and Ctrl +/- (tick-tock-input#33: 
 - **tick-tock-shell (standing rules):** the host now also needs layer-shell-qt and wayland-client. Qt's private Gui headers are optional, for the e2e tests only. `CLAUDE.md`'s "Requirements" line is the integration session's to update.
 - **tick-tock-input:** a way for components other than the summoned pie to route an open pie's input through `PieInputArea` (as The Timepiece asked).
 - **tick-tock-themes:** the bead and pill look, the amber, app icons and colors; the countdown is a duration, not an animation (shell settings list).
+
+## Phase 7.2: crash recovery (2026-12-06)
+
+KCrash auto-restart (`KCrash::AutoRestart`, as home does; DrKonqi still reports), when KF6Crash is found. The new run takes org.freedesktop.Notifications again (`Server::init`) and waits up to 10 s for its own bus name. e2e `crash`: SIGSEGV, back with a new process in about 1.8 s, the server on the bus, one notification shown. The recall history is not persisted: after a restart it starts empty (open point: persist it if the maintainer wants it kept). Loop guard: in the nested test a second SIGSEGV right after the restart was restarted again (KCrash showed no guard of its own there), so a crash loop would restart without end; the autostart unit's own policy (Restart=no) is what stopped it before. Decision for the integration session.
