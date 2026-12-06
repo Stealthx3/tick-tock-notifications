@@ -311,6 +311,16 @@ public:
     double recallOffset() const { return m_center->property("recallOffset").toDouble(); }
 
 public Q_SLOTS:
+    /// For tests only (TICKTOCK_NOTIFICATIONS_TEST_CRASH set): a real fault,
+    /// as a crash is; a signal sent with kill is not, and the crash handler
+    /// returns from that where no DrKonqi starts.
+    void CrashForTests()
+    {
+        if (qEnvironmentVariableIsSet("TICKTOCK_NOTIFICATIONS_TEST_CRASH")) {
+            volatile int *nothing = nullptr;
+            *nothing = 1;
+        }
+    }
     /// The recall button's click (rule 6.6).
     void ToggleRecall()
     {
