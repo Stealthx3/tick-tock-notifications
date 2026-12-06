@@ -136,6 +136,8 @@ public:
     /// straight to recall. Several showing from one app share a bead
     /// (rule 6.8): they share the newest one's countdown.
     Phase add(const Incoming &in, Ms now);
+    /// Straight to recall, as a quiet one does: what a restart brings back.
+    void addDocked(const Incoming &in, Ms now);
     /// The app replaced it (same id): it arrives again, with a fresh arc
     /// (interpretation: Plasma shows a replaced notification again).
     void replace(const Incoming &in, Ms now);

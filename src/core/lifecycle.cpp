@@ -233,6 +233,24 @@ Phase Lifecycle::add(const Incoming &in, Ms now)
     return e.phase;
 }
 
+void Lifecycle::addDocked(const Incoming &in, Ms now)
+{
+    if (m_entries.count(in.id)) {
+        return;
+    }
+    Entry &e = m_entries[in.id];
+    e.id = in.id;
+    e.app = in.app;
+    e.kind = in.kind;
+    e.persistent = in.persistent;
+    e.phase = Phase::Docked;
+    e.arrived = now;
+    e.order = ++m_order;
+    e.delay = delayFor(in.app);
+    e.remaining = 0;
+    e.since = now;
+}
+
 void Lifecycle::replace(const Incoming &in, Ms now)
 {
     auto it = m_entries.find(in.id);

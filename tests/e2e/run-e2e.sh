@@ -56,6 +56,17 @@ XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home
     QT_FORCE_STDERR_LOGGING=1 timeout 150 dbus-run-session -- kwin_wayland $backend $outputs --width "${TICKTOCK_TEST_WIDTH:-1280}" --height "${TICKTOCK_TEST_HEIGHT:-800}" --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
+# Teardown: whatever still runs in this case's session (a Timepiece, the app,
+# the crash reporter KCrash starts: drkonqi and its coredump launcher) is
+# found by the session's own runtime directory and stopped.
+for p in /proc/[0-9]*; do
+    if tr '\0' '\n' <"$p/environ" 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$home/runtime"; then
+        kill "${p#/proc/}" 2>/dev/null
+    fi
+done
+pkill -f "drkonqi.*--apppath $(dirname "$APP")" 2>/dev/null
+sleep 0.3
+
 echo "--- result ($CASE)"; cat "$home/result" 2>/dev/null
 if [ -s "$home/result" ] && ! grep -q '^check .* FAIL' "$home/result" && grep -q '^done' "$home/result"; then
     echo "ok: $CASE"

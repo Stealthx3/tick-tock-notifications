@@ -3,6 +3,10 @@
 
 #include "notificationcenter.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
 #include <algorithm>
 #include <limits>
 
@@ -677,6 +681,38 @@ void NotificationCenter::add(const QVariantMap &n)
     if (showing && phase(id) == u"showing"_s) {
         Q_EMIT arrived(id);
     }
+}
+
+QByteArray NotificationCenter::recallSnapshotJson() const
+{
+    QJsonArray out;
+    std::vector<uint> ids = m_life.recallList(); // newest first
+    for (auto it = ids.rbegin(); it != ids.rend(); ++it) {
+        if (m_data.contains(*it)) {
+            QVariantMap d = m_data.value(*it);
+            d[u"id"_s] = *it;
+            out.append(QJsonObject::fromVariantMap(d));
+        }
+    }
+    return QJsonDocument(out).toJson(QJsonDocument::Compact);
+}
+
+void NotificationCenter::restoreRecallJson(const QByteArray &json)
+{
+    const QJsonArray list = QJsonDocument::fromJson(json).array();
+    uint next = 0x40000000u + m_restored;
+    for (const QJsonValue &v : list) {
+        QVariantMap d = v.toObject().toVariantMap();
+        if (d.isEmpty()) {
+            continue;
+        }
+        d[u"id"_s] = next++;
+        d[u"expired"_s] = true; // its app is not waiting for an answer any more
+        m_data[d.value(u"id"_s).toUInt()] = d;
+        m_life.addDocked(incoming(d), now());
+    }
+    m_restored = next - 0x40000000u;
+    rebuild();
 }
 
 void NotificationCenter::update(const QVariantMap &n)

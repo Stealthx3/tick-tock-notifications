@@ -370,3 +370,7 @@ KCrash auto-restart (`KCrash::AutoRestart`, as home does; DrKonqi still reports)
 ## Phase 7.1 and 7.6 (2026-12-06)
 
 Accessibility of pills and the recall list: `docs/accessibility.md`; e2e `a11y`. Exit check pre-run: `docs/exit-check.md` (14 rows pass, hand checks: plates per kind, Timepiece #89 sizes, physical screen; open: recall history not persisted).
+
+## Crash loop guard and recall across a crash (2026-12-06)
+
+Decisions (integration session, Phase-7-brief §7.2): after 3 restarts within 60 s the run starts without AutoRestart, so the next crash stays down (one warning line logged; DrKonqi still reports); the recall list survives a crash, not a logout. Built: `$XDG_RUNTIME_DIR/tick-tock/notifications.{running,crashes,recall}` (a leftover `running` marker counts as a crash; a clean quit removes `running` and `recall`). Restored notifications come back docked with their actions dimmed, under ids from 0x40000000 so they cannot meet the server's (it restarts at 1). e2e `crash` (list kept, works again) and `crashloop` (3 restarts, then down, guard logged). Not kept: the image of a notification that was not plain JSON (none today).

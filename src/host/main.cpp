@@ -36,6 +36,9 @@
 #include <QDBusPendingReply>
 #include <QDateTime>
 #include <QFile>
+#include <QCoreApplication>
+#include <QDir>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
@@ -777,20 +780,85 @@ private:
     const bool m_commitState = qEnvironmentVariableIntValue("TICKTOCK_NOTIFICATIONS_COMMIT_STATE") == 1;
 };
 
+namespace
+{
+// Crash bookkeeping in $XDG_RUNTIME_DIR/tick-tock/ (gone at logout):
+//   notifications.crashes   crash times in seconds, one per line
+//   notifications.running   present while a run is alive; one left behind
+//                           means the last run did not exit cleanly
+//   notifications.recall    the recall list, kept across a crash
+QString runtimeFile(const QString &name)
+{
+    QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (dir.isEmpty()) {
+        dir = QDir::tempPath();
+    }
+    dir += u"/tick-tock"_s;
+    QDir().mkpath(dir);
+    return dir + u"/"_s + name;
+}
+
+/// Notes a crash if the last run left its marker, drops crashes older than a
+/// minute, and returns how many are left (the restarts in the last 60 s).
+int crashesInLastMinute()
+{
+    const QString crashes = runtimeFile(u"notifications.crashes"_s);
+    const QString running = runtimeFile(u"notifications.running"_s);
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QList<qint64> times;
+    QFile in(crashes);
+    if (in.open(QIODevice::ReadOnly)) {
+        for (const QByteArray &l : in.readAll().split('\n')) {
+            bool ok = false;
+            const qint64 t = l.toLongLong(&ok);
+            if (ok && now - t < 60 && t <= now) {
+                times << t;
+            }
+        }
+    }
+    if (QFile::exists(running)) {
+        times << now;
+    }
+    QFile out(crashes);
+    if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        for (const qint64 t : times) {
+            out.write(QByteArray::number(t) + '\n');
+        }
+    }
+    QFile marker(running);
+    if (marker.open(QIODevice::WriteOnly)) {
+        marker.write(QByteArray::number(QCoreApplication::applicationPid()));
+    }
+    return int(times.size());
+}
+} // namespace
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
     app.setApplicationName(u"tick-tock-notifications"_s);
     app.setDesktopFileName(u"org.ticktock.Notifications"_s);
     app.setQuitOnLastWindowClosed(false);
-#ifdef TICKTOCK_NOTIFICATIONS_HAS_KCRASH
     // Restarted after a crash, as plasmashell and tick-tock-home are: the
     // notification server must not stay gone for the rest of the login. The
     // new run takes org.freedesktop.Notifications again (Server::init) and
-    // reads its settings anew. DrKonqi still reports. KCrash itself does not
-    // restart a process that crashes again right after starting.
+    // brings the recall list back. DrKonqi still reports. A loop guard: after
+    // three restarts within a minute this run starts without AutoRestart, so
+    // the next crash stays down.
+    const int recentCrashes = crashesInLastMinute();
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+        QFile::remove(runtimeFile(u"notifications.running"_s));
+        QFile::remove(runtimeFile(u"notifications.recall"_s)); // a clean quit starts empty
+    });
+#ifdef TICKTOCK_NOTIFICATIONS_HAS_KCRASH
     KCrash::initialize();
-    KCrash::setFlags(KCrash::AutoRestart);
+    if (recentCrashes >= 3) {
+        qWarning("tick-tock-notifications: %d crashes in the last minute; not restarting after the next one", recentCrashes);
+    } else {
+        KCrash::setFlags(KCrash::AutoRestart);
+    }
+#else
+    Q_UNUSED(recentCrashes)
 #endif
 
     QCommandLineParser parser;
@@ -838,6 +906,29 @@ int main(int argc, char **argv)
     if (!registered) {
         qWarning("tick-tock-notifications: cannot register on the session bus: %s", qPrintable(bus.lastError().message()));
     }
+    // The recall list survives a crash (not a logout: the runtime directory
+    // goes then). Brought back before the server starts, saved as it changes.
+    {
+        QFile in(runtimeFile(u"notifications.recall"_s));
+        if (in.open(QIODevice::ReadOnly)) {
+            QMetaObject::invokeMethod(center, "restoreRecallJson", Q_ARG(QByteArray, in.readAll()));
+        }
+    }
+    QTimer saveRecall;
+    saveRecall.setSingleShot(true);
+    saveRecall.setInterval(300);
+    QByteArray saved;
+    QObject::connect(&saveRecall, &QTimer::timeout, [&] {
+        QByteArray now;
+        QMetaObject::invokeMethod(center, "recallSnapshotJson", Q_RETURN_ARG(QByteArray, now));
+        if (now != saved) {
+            QSaveFile out(runtimeFile(u"notifications.recall"_s));
+            if (out.open(QIODevice::WriteOnly) && out.write(now) >= 0 && out.commit()) {
+                saved = now;
+            }
+        }
+    });
+    QObject::connect(center, SIGNAL(changed()), &saveRecall, SLOT(start()));
     source.start();
     return app.exec();
 }
