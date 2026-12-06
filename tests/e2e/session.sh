@@ -61,6 +61,14 @@ send() {
 }
 
 start() {
+    # The a11y case: an accessibility bus, and Qt told to use it.
+    if [ "$TT_CASE" = a11y ]; then
+        export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
+        for l in /usr/lib/at-spi-bus-launcher /usr/libexec/at-spi-bus-launcher; do
+            [ -x "$l" ] && { "$l" --launch-immediately >"$h/atspi.log" 2>&1 & break; }
+        done
+        sleep 1
+    fi
     # The hide delay comes from settings (shell settings list), in the
     # shell's one ticktockrc; the migrate case starts from the old file.
     # The speed case reads [Animation] AllEffects; the others run with no
@@ -674,6 +682,19 @@ crashloop)
     sleep 5
     check stays-down "none" "$(pgrep -f "^$TT_APP " | head -n 1 | grep . || echo none)"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
+    ;;
+a11y)
+    # 7.1: the pill and the recall list through AT-SPI (needs python-gobject).
+    if ! python3 -c 'import gi; gi.require_version("Atspi", "2.0")' 2>/dev/null; then
+        info "no python-gobject/Atspi here: a11y not walked"
+    else
+        python3 "$(dirname "$0")/atspi-notifications.py" \
+            --send "gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.Notify Tester 0 '' Hello 'World text' '@as []' '@a{sv} {}' 'int32 -1'" \
+            --recall "dbus-send --session --print-reply --dest=org.ticktock.Notifications /Notifications org.ticktock.Notifications.ToggleRecall" >"$h/atspi-walk.log" 2>&1
+        grep -E "^(ok|FAIL)" "$h/atspi-walk.log" | while IFS= read -r l; do
+            case "$l" in ok*) echo "check a11y ok ${l#ok }" >>"$r" ;; *) echo "check a11y FAIL ${l#FAIL }" >>"$r" ;; esac
+        done
+    fi
     ;;
 esac
 echo done >>"$r"

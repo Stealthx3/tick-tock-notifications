@@ -1,6 +1,6 @@
 # Artbook walk: notifications (plan task 7.5)
 
-2026-12-04. Plates `nt-*` (desktop) and the motion brief, motion guesses and shell settings list, in Ember. Renders: the end-to-end snapshots on the Dell, native, in nested headless KWin. Sizes come from the plates' generator (1920 px screen, clock 84 px; The Timepiece's clock here is 44 px).
+2026-12-04, closed out 2026-12-06 against main (marks: matches / fixed / decided / still differs). Plates `nt-*` (desktop) and the motion brief, motion guesses and shell settings list, in Ember. Renders: the end-to-end snapshots on the Dell, native, in nested headless KWin. Sizes come from the plates' generator (1920 px screen, clock 84 px; The Timepiece's clock here is 44 px).
 
 ## Plates
 
@@ -41,3 +41,24 @@ Not checked by eye: the motions themselves (snapshots are stills, and the tests 
 ## Decided
 
 The maintainer's rule for the walk (2026-12-04): a written rule wins over a plate; where no rule speaks, the plate counts. So the notification pie and the history pie are fans (rules 6.5 and 1.6), and the pill takes the plates' size.
+
+## Close-out (7.5, 2026-12-06)
+
+D = Decisions-answered-2026-12-01.md.
+
+| Plate | Item | Mark |
+|---|---|---|
+| nt-anatomy | Sizes beside the clock | **fixed**: sized from The Timepiece's clock, bigger on large screens (PRs 40, 41; maintainer, 2026-12-04, D "Desktop vs plate") |
+| nt-anatomy | App icons are the apps' own, not line glyphs | **decided**: rule 6.1 wins (D "Plates vs written rules") |
+| nt-anatomy | Hairlines brighter than 14 % white | **still differs**: a themes token (routed to themes); not ours to set |
+| nt-expanded | No file-name caption on the preview | **still differs**: libnotificationmanager gives the image, not a file name, and no rule asks for one; small, left until the maintainer wants it |
+| nt-variants | Download: glass fill, not a blue ring | **decided**: rule 6.8 wins over the older plate (D "Plates vs written rules") |
+| nt-variants | Call button colors | **still differs**: placeholders until themes has call colors (routed) |
+| nt-pie | Fan on the pill, not a full ring | **decided**: rule 6.5 (D "Plates vs written rules": the notification pie stays a fan) |
+| nt-pie | Dismiss | **decided**: destructive, a pull past the rim (D, 2026-12-04, "Dismiss"); built |
+| nt-pie | Hub second line | **decided**: D "Conflicts checked" (1): only with a description |
+| nt-pie | App actions has no artbook glyph | **still differs**: still names `application-menu`; routed to themes |
+| nt-history | Fan from the recall button, not a full pie | **decided**: rule 1.6 |
+| nt-history | Hub says "N notifications / History", plate "N new" | **decided**: D "Conflicts checked" (1) (no plate-style hub line); the count is on the hub's first line |
+
+Since the first walk: recall zoom (D "Conflicts checked" (3)), anti-aliasing (D 2026-12-05), expansions always on top (D "Notification pill expansion") and crash restart are all in. Not checked by eye: motions; the Timepiece-sized pills beside a Timepiece with timepiece#89 (hand check).
