@@ -338,6 +338,19 @@ Item {
     // the oldest (the case study puts them "beneath" the list; no plate
     // places them for every edge).
     // Fixed positions, not a Row: positioners lay out only when a frame is drawn.
+    // The recall list's buttons (a click, or the accessibility press).
+    function activateRecallControl(id) {
+        if (id === "more") {
+            // The next page of older rows.
+            center.scrollRecall(Math.max(1, center.recallFit - 1))
+        } else if (id === "clearAll") {
+            center.clearAll()
+            center.recallOpen = false
+        } else {
+            center.doNotDisturb = !center.doNotDisturb
+        }
+    }
+
     Item {
         id: recallControls
         objectName: "recallControls"
@@ -362,6 +375,12 @@ Item {
                 required property var modelData
                 required property int index
                 objectName: "recall-" + modelData.id
+                Accessible.role: modelData.id === "more" ? Accessible.StaticText : Accessible.Button
+                Accessible.name: modelData.id === "more" ? qsTr("%1 older").arg(root.center.recallOlder) : modelData.label
+                Accessible.ignored: !visible
+                Accessible.checkable: modelData.id === "dnd"
+                Accessible.checked: on
+                Accessible.onPressAction: if (modelData.id !== "more") root.activateRecallControl(modelData.id)
                 readonly property bool on: modelData.id === "dnd" && root.center.doNotDisturb
                 // Beside each other (plate nt-recall) until the "N more" count
                 // needs its place between them.
@@ -372,20 +391,10 @@ Item {
                 radius: height / 2
                 color: on ? "#f2a516" : themePalette.button // PLACEHOLDER
                 border.color: themePalette.mid
-                Text { id: label; anchors.centerIn: parent; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: Math.round(Math.max(11, 15 * recallControls.u / root.center.zoom) * root.center.zoom); color: themePalette.buttonText }
+                Text { id: label; anchors.centerIn: parent; Accessible.ignored: true; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: Math.round(Math.max(11, 15 * recallControls.u / root.center.zoom) * root.center.zoom); color: themePalette.buttonText }
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: {
-                        if (parent.modelData.id === "more") {
-                            // The next page of older rows.
-                            root.center.scrollRecall(Math.max(1, root.center.recallFit - 1))
-                        } else if (parent.modelData.id === "clearAll") {
-                            root.center.clearAll()
-                            root.center.recallOpen = false
-                        } else {
-                            root.center.doNotDisturb = !root.center.doNotDisturb
-                        }
-                    }
+                    onClicked: root.activateRecallControl(parent.modelData.id)
                 }
             }
         }

@@ -1,0 +1,21 @@
+# Accessibility (plan task 7.1)
+
+The notification pie is covered by the pie engine's survey (`docs/accessibility.md` there). This file covers the surfaces that are not a pie.
+
+| Item | Role | Name | Description |
+|---|---|---|---|
+| A notification (pill and bead as one) | static text | "App: title" (several from one app: "App, N new: title") | the text (or full message), then the time |
+| The bead, the count badge, the glyphs inside buttons | ignored | | decorative |
+| Quick replies, Answer and Decline | button | the action's label | |
+| Inline reply field | editable text | Reply | |
+| Recall: Clear all | button | Clear all | |
+| Recall: Do not disturb | button, checkable | Do not disturb | checked while on |
+| Recall: "N more" | static text | "N older" | |
+
+Hidden items (the reply field, the recall buttons while recall is closed) are ignored, not exposed. A docking notification is ignored.
+
+**Announcements.** A notification arriving says "App: title" politely (`Accessible.announce`, Polite). A fold, a dock and a fade say nothing. Opening recall brings no announcement; its items are reachable in the tree.
+
+**Check.** The e2e case `a11y` (`tests/e2e/atspi-notifications.py`): a notification arrives (announcement heard, pill named and described), recall opens (the two buttons have role and name, Do not disturb is checkable). It needs python-gobject and at-spi2-core; without them it reports "not walked".
+
+**Keyboard.** Nothing new: the surface takes no keyboard focus; the pie's keyboard path is the engine's. The inline reply field takes focus when it opens, as before.
