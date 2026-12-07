@@ -382,3 +382,10 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 ## E2E crash with a real fault (2026-12-06)
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
+
+## Test hooks and crash tests (2026-12-07, audit NT-10, NT-11, NT-23; integration's process item)
+
+- `CrashForTests` marks the process non-dumpable before its fault. Our crash e2e had sent cores through systemd-coredump to DrKonqi's launcher in the logged-in session (journal, 2026-12-06 22:38), whose "closed unexpectedly" notifications reached the live server and rewrote its recall file. With no dump that path is closed. KCrash still restarts.
+- `Snapshot` writes a file only in a test run (`TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1`).
+- The server takes `org.ticktock.Notifications` before it touches the runtime files, and exits (1) when another one holds it. A second copy, or `--help`, no longer counts a phantom crash or deletes the running one's recall list. e2e `second`.
+- e2e `crashloop` checks for 20 s that nothing comes back after the guard, not 6 s.
