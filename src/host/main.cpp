@@ -141,6 +141,28 @@ void migrateOldSettings(const KSharedConfig::Ptr &config)
 }
 } // namespace
 
+/// Starts its timer when it is not already running: a throttle. Restarting
+/// a single-shot timer on every change is a debounce, which a center that
+/// changes 20 times a second (an arc running) would put off for ever (NT-03).
+class Throttle : public QObject
+{
+    Q_OBJECT
+public:
+    explicit Throttle(int ms)
+    {
+        timer.setSingleShot(true);
+        timer.setInterval(ms);
+    }
+    QTimer timer;
+public Q_SLOTS:
+    void poke()
+    {
+        if (!timer.isActive()) {
+            timer.start();
+        }
+    }
+};
+
 class NotificationsHost : public QObject
 {
     Q_OBJECT
@@ -950,11 +972,9 @@ int main(int argc, char **argv)
             QMetaObject::invokeMethod(center, "restoreRecallJson", Q_ARG(QByteArray, in.readAll()));
         }
     }
-    QTimer saveRecall;
-    saveRecall.setSingleShot(true);
-    saveRecall.setInterval(300);
+    Throttle saveRecall(300);
     QByteArray saved;
-    QObject::connect(&saveRecall, &QTimer::timeout, [&] {
+    QObject::connect(&saveRecall.timer, &QTimer::timeout, [&] {
         QByteArray now;
         QMetaObject::invokeMethod(center, "recallSnapshotJson", Q_RETURN_ARG(QByteArray, now));
         if (now != saved) {
@@ -964,7 +984,7 @@ int main(int argc, char **argv)
             }
         }
     });
-    QObject::connect(center, SIGNAL(changed()), &saveRecall, SLOT(start()));
+    QObject::connect(center, SIGNAL(changed()), &saveRecall, SLOT(poke()));
     source.start();
     return app.exec();
 }

@@ -389,3 +389,8 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - `Snapshot` writes a file only in a test run (`TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1`).
 - The server takes `org.ticktock.Notifications` before it touches the runtime files, and exits (1) when another one holds it. A second copy, or `--help`, no longer counts a phantom crash or deletes the running one's recall list. e2e `second`.
 - e2e `crashloop` checks for 20 s that nothing comes back after the guard, not 6 s.
+## Timers, snoozes and restored ids (2026-12-07, audit NT-02, NT-03, NT-04, NT-12)
+
+- Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
+- The 50 ms redraw runs only while an arc visibly runs down or a bead docks (`Lifecycle::animating`). Snoozes and app timeouts wait on one single-shot timer. The recall file's save is throttled (at most every 300 ms), not debounced.
+- Snoozes end on the wall clock, re-read every 30 s, so a suspend does not push "Tomorrow" past 9:00. Snoozed entries are kept across a crash, still snoozed.
