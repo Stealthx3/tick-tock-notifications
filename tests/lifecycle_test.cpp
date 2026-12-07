@@ -22,6 +22,23 @@ class LifecycleTest : public QObject
     }
 
 private Q_SLOTS:
+    // NT-03: only a running arc (or a bead over the cap) needs redrawing.
+    void animatingOnlyWhileAnArcRuns()
+    {
+        Lifecycle l;
+        QVERIFY(!l.animating());
+        l.add(plain(1), 0);
+        QVERIFY(l.animating());
+        l.hold(1, true, 100);
+        QVERIFY(!l.animating());
+        l.hold(1, false, 200);
+        QVERIFY(l.animating());
+        l.snooze(1, 60 * 60 * 1000, 300);
+        QVERIFY(!l.animating());
+        QCOMPARE(l.snoozedUntil(1), Ms(60 * 60 * 1000));
+        QVERIFY(l.nextDue(300).has_value()); // the snooze: a timer, not a redraw
+    }
+
     void doNotDisturbHours()
     {
         const auto night = parseDndHours("22:00-07:00");

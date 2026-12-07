@@ -392,3 +392,8 @@ PR 42 (2026-12-05) was merged into `recall-zoom` after that branch had already l
 - Every rounded `Rectangle` has `antialiasing: true`: pill, ring, disc, pulse, count, quick replies, reply field, call buttons and the recall buttons.
 - The preview image is `smooth` and `mipmap`, and is decoded at the size drawn (NT-19).
 - e2e `lifecycle` (`arc-anti-aliased`) and `kinds` (`glass-anti-aliased`) count blended pixels along the curves in the snapshots (`tests/e2e/edgecheck.py`). The aliased arc scores 0.
+## Timers, snoozes and restored ids (2026-12-07, audit NT-02, NT-03, NT-04, NT-12)
+
+- Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
+- The 50 ms redraw runs only while an arc visibly runs down or a bead docks (`Lifecycle::animating`). Snoozes and app timeouts wait on one single-shot timer. The recall file's save is throttled (at most every 300 ms), not debounced.
+- Snoozes end on the wall clock, re-read every 30 s, so a suspend does not push "Tomorrow" past 9:00. Snoozed entries are kept across a crash, still snoozed.

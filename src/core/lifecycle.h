@@ -165,6 +165,13 @@ public:
     std::vector<Event> tick(Ms now);
     /// When the next thing happens on its own (for a timer), or nullopt.
     std::optional<Ms> nextDue(Ms now) const;
+    /// An arc is running down on screen now (it needs redrawing as time
+    /// passes), or a bead is over the cap and folds at once. Everything else
+    /// that is due (a snooze, an app's timeout) only needs a timer at
+    /// `nextDue`.
+    bool animating() const;
+    /// The snooze deadline of a snoozed one (0 otherwise).
+    Ms snoozedUntil(Id id) const;
 
     // ---- What to draw --------------------------------------------------------
     const Entry *find(Id id) const;
