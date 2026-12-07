@@ -387,3 +387,8 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 
 - The host's own crash bookkeeping (`notifications.crashes`, `notifications.running`) is gone; it uses `TickTock::CrashGuard` from tick-tock-pie-engine (#79): three KCrash restarts within 60 s and the next crash stays down. Its file is `$XDG_RUNTIME_DIR/tick-tock/tick-tock-notifications.crashes`.
 - Interface need: tick-tock-pie-engine at a commit with `TickTock::CrashGuard` (merge of #79 or later). Without it the host builds but does not restart after a crash (configure says so), and the crash e2e cases are left out.
+## Timers, snoozes and restored ids (2026-12-07, audit NT-02, NT-03, NT-04, NT-12)
+
+- Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
+- The 50 ms redraw runs only while an arc visibly runs down or a bead docks (`Lifecycle::animating`). Snoozes and app timeouts wait on one single-shot timer. The recall file's save is throttled (at most every 300 ms), not debounced.
+- Snoozes end on the wall clock, re-read every 30 s, so a suspend does not push "Tomorrow" past 9:00. Snoozed entries are kept across a crash, still snoozed.

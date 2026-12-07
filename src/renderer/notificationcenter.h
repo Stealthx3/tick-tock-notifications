@@ -209,7 +209,7 @@ public:
     Q_INVOKABLE void clearAll();
     /// The recall list as JSON, oldest first, for the host to keep across a
     /// crash; restoreRecall() puts it back (docked, actions dimmed, under new
-    /// ids that cannot meet the server's).
+    /// ids from 0x60000000, which meet neither the server's nor the jobs').
     Q_INVOKABLE QByteArray recallSnapshotJson() const;
     Q_INVOKABLE void restoreRecallJson(const QByteArray &json);
     /// Up to three quick replies (rule 6.4): Reply first when the app has
@@ -219,6 +219,15 @@ public:
 
     /// Tests: a manual clock. From the first call, time moves only here.
     Q_INVOKABLE void advance(int ms);
+    /// Tests: the wall clock (ms since the epoch) snoozes are set against;
+    /// from the first call it moves only here. A wall clock that runs on
+    /// while the monotonic one stands still is a suspend.
+    Q_INVOKABLE void setWallClock(qint64 msSinceEpoch);
+    /// Tests: the 50 ms redraw timer runs (only while an arc runs down).
+    Q_INVOKABLE bool ticking() const { return m_ticker.isActive(); }
+    /// Re-reads the wall clock for every snooze: one whose wall-clock time
+    /// came during a suspend wakes now. Run every 30 s, and by tests.
+    Q_INVOKABLE void rebaseSnoozes();
     /// Describes the state for tests: "id:app:phase" per notification,
     /// newest first, joined by "|".
     Q_INVOKABLE QString describe() const;
@@ -300,6 +309,11 @@ private:
     bool m_manualClock = false;
     Ms m_manual = 0;
     QTimer m_ticker; // redraws the arcs while one runs
-    QTimer m_minute; // refreshes "now" and the times
+    QTimer m_minute; // refreshes "now" and the times, re-reads the wall clock
+    QTimer m_wake; // single shot: the next snooze, timeout or fold while no arc runs
+    qint64 wallNow() const;
+    QHash<uint, qint64> m_snoozeWall; ///< each snooze's end, ms since the epoch
+    bool m_manualWall = false;
+    qint64 m_wall = 0;
     QString m_lastAction;
 };
