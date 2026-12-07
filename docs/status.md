@@ -382,3 +382,8 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 ## E2E crash with a real fault (2026-12-06)
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
+
+## Shared crash-loop guard (2026-12-07, audit SH-C2)
+
+- The host's own crash bookkeeping (`notifications.crashes`, `notifications.running`) is gone; it uses `TickTock::CrashGuard` from tick-tock-pie-engine (#79): three KCrash restarts within 60 s and the next crash stays down. Its file is `$XDG_RUNTIME_DIR/tick-tock/tick-tock-notifications.crashes`.
+- Interface need: tick-tock-pie-engine at a commit with `TickTock::CrashGuard` (merge of #79 or later). Without it the host builds but does not restart after a crash (configure says so), and the crash e2e cases are left out.
