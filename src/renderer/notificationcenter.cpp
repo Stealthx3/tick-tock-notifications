@@ -60,14 +60,55 @@ NotificationCenter::NotificationCenter(QObject *parent)
     m_elapsed.start();
     m_ticker.setInterval(50);
     connect(&m_ticker, &QTimer::timeout, this, &NotificationCenter::step);
+    m_wake.setSingleShot(true);
+    connect(&m_wake, &QTimer::timeout, this, &NotificationCenter::step);
     m_minute.setInterval(30000);
-    connect(&m_minute, &QTimer::timeout, this, &NotificationCenter::rebuild);
+    connect(&m_minute, &QTimer::timeout, this, [this] {
+        rebaseSnoozes();
+        rebuild();
+    });
     m_minute.start();
 }
 
 tn::Ms NotificationCenter::now() const
 {
     return m_manualClock ? m_manual : m_elapsed.elapsed();
+}
+
+qint64 NotificationCenter::wallNow() const
+{
+    return m_manualWall ? m_wall : QDateTime::currentMSecsSinceEpoch();
+}
+
+void NotificationCenter::setWallClock(qint64 msSinceEpoch)
+{
+    m_manualWall = true;
+    m_wall = msSinceEpoch;
+}
+
+void NotificationCenter::rebaseSnoozes()
+{
+    // The monotonic clock stands still during a suspend; the wall clock does
+    // not. A snooze set for 9:00 wakes at 9:00, however long the machine slept.
+    bool due = false;
+    for (auto it = m_snoozeWall.begin(); it != m_snoozeWall.end();) {
+        const tn::Ms until = m_life.snoozedUntil(it.key());
+        if (until == 0) {
+            it = m_snoozeWall.erase(it);
+            continue;
+        }
+        const tn::Ms byWall = now() + std::max<qint64>(0, it.value() - wallNow());
+        if (byWall < until) {
+            m_life.snooze(it.key(), byWall, now());
+        }
+        due = due || byWall <= now();
+        ++it;
+    }
+    if (due && !m_manualClock) {
+        step();
+    } else {
+        schedule();
+    }
 }
 
 qint64 NotificationCenter::clock() const
@@ -81,6 +122,7 @@ void NotificationCenter::advance(int ms)
         m_manualClock = true;
         m_manual = m_elapsed.elapsed();
         m_ticker.stop();
+        m_wake.stop();
     }
     // Step through due times so folds and docks happen in order.
     const tn::Ms target = m_manual + std::max(0, ms);
@@ -577,11 +619,23 @@ void NotificationCenter::schedule()
     if (m_manualClock) {
         return;
     }
-    const bool running = m_life.nextDue(now()).has_value() || !m_docking.isEmpty();
-    if (running && !m_ticker.isActive()) {
-        m_ticker.start();
-    } else if (!running && m_ticker.isActive()) {
-        m_ticker.stop();
+    // Redraw at 20 Hz only while an arc visibly runs down or a bead docks.
+    // Anything else that is due (a snooze, an app's timeout, a held arc's
+    // fold once let go) gets one timer for when it is due: a snooze until
+    // tomorrow must not keep the process (and the recall file's save) busy.
+    if (m_life.animating() || !m_docking.isEmpty()) {
+        m_wake.stop();
+        if (!m_ticker.isActive()) {
+            m_ticker.start();
+        }
+        return;
+    }
+    m_ticker.stop();
+    if (const auto due = m_life.nextDue(now())) {
+        const qint64 in = std::clamp<qint64>(*due - now(), 0, std::numeric_limits<int>::max());
+        m_wake.start(int(in));
+    } else {
+        m_wake.stop();
     }
 }
 
@@ -694,25 +748,46 @@ QByteArray NotificationCenter::recallSnapshotJson() const
             out.append(QJsonObject::fromVariantMap(d));
         }
     }
+    // Snoozed ones too, with the wall-clock time they come back (NT-12).
+    for (auto it = m_snoozeWall.cbegin(); it != m_snoozeWall.cend(); ++it) {
+        if (m_life.snoozedUntil(it.key()) > 0 && m_data.contains(it.key())) {
+            QVariantMap d = m_data.value(it.key());
+            d[u"id"_s] = it.key();
+            d[u"snoozeWall"_s] = it.value();
+            out.append(QJsonObject::fromVariantMap(d));
+        }
+    }
     return QJsonDocument(out).toJson(QJsonDocument::Compact);
 }
 
 void NotificationCenter::restoreRecallJson(const QByteArray &json)
 {
     const QJsonArray list = QJsonDocument::fromJson(json).array();
-    uint next = 0x40000000u + m_restored;
+    // Their own range: the server's ids start at 1 and the jobs' at
+    // 0x40000000 (notificationsource.cpp), so a restored one meets neither.
+    constexpr uint restoredBase = 0x60000000u;
+    uint next = restoredBase + m_restored;
     for (const QJsonValue &v : list) {
         QVariantMap d = v.toObject().toVariantMap();
         if (d.isEmpty()) {
             continue;
         }
-        d[u"id"_s] = next++;
+        const uint id = next++;
+        const qint64 wakeAt = d.take(u"snoozeWall"_s).toLongLong();
+        d[u"id"_s] = id;
         d[u"expired"_s] = true; // its app is not waiting for an answer any more
-        m_data[d.value(u"id"_s).toUInt()] = d;
+        m_data[id] = d;
         m_life.addDocked(incoming(d), now());
+        if (wakeAt > 0) {
+            // Still snoozed: it comes back when it was due (now, if that
+            // time passed while the server was down).
+            m_snoozeWall[id] = wakeAt;
+            m_life.snooze(id, now() + std::max<qint64>(0, wakeAt - wallNow()), now());
+        }
     }
-    m_restored = next - 0x40000000u;
+    m_restored = next - restoredBase;
     rebuild();
+    schedule();
 }
 
 void NotificationCenter::update(const QVariantMap &n)
@@ -960,7 +1035,7 @@ void NotificationCenter::dismiss(uint id)
 
 void NotificationCenter::snooze(uint id, const QString &choice)
 {
-    const QDateTime t = QDateTime::currentDateTime();
+    const QDateTime t = QDateTime::fromMSecsSinceEpoch(wallNow());
     qint64 delta = 0;
     if (choice == u"10min"_s) {
         delta = 10 * 60 * 1000;
@@ -976,6 +1051,7 @@ void NotificationCenter::snooze(uint id, const QString &choice)
     } else {
         return;
     }
+    m_snoozeWall[id] = wallNow() + delta; // the wall clock decides (NT-04)
     m_life.snooze(id, now() + delta, now());
     note(u"snooze:%1:%2"_s.arg(id).arg(choice));
     rebuild();
