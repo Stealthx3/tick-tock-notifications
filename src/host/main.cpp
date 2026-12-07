@@ -61,6 +61,7 @@
 #include <string_view>
 
 #include <KConfigGroup>
+#include <notificationmanager/server.h>
 #include <KConfigWatcher>
 #include <KSharedConfig>
 #include <LayerShellQt/Window>
@@ -198,6 +199,9 @@ public:
         connect(m_center, SIGNAL(copyRequested(QString)), this, SLOT(onCopy(QString)));
         connect(m_center, SIGNAL(muteChanged(QString, bool)), this, SLOT(onMute(QString, bool)));
         connect(m_center, SIGNAL(doNotDisturbChanged(bool)), this, SLOT(onDoNotDisturb(bool)));
+        connect(&NotificationManager::Server::self(), &NotificationManager::Server::inhibitedByApplicationChanged, this, [this] {
+            applyDoNotDisturb();
+        });
         // An output coming or going: back onto the one The Timepiece named,
         // or the primary screen.
         connect(qApp, &QGuiApplication::screenAdded, this, [this] { followScreen(m_wantScreen); });
@@ -401,7 +405,7 @@ public Q_SLOTS:
         }
         if (hours != m_hours) {
             m_hours = hours;
-            m_hoursOff = false;
+            m_hoursOffUntil = QDateTime();
         }
         applyDoNotDisturb();
         QVariantMap appDelays;
@@ -577,7 +581,9 @@ private Q_SLOTS:
             return; // the settings or the hours: the switch is as it was
         }
         // Turned off within the hours, it stays off until they end.
-        m_hoursOff = !on && inHours();
+        // Until the end of this span only, however long the machine sleeps
+        // (NT-14).
+        m_hoursOffUntil = !on && inHours() ? spanEnd() : QDateTime();
         if (m_settings.doNotDisturb() == on) {
             return; // read from the file: nothing to write
         }
@@ -663,11 +669,15 @@ private:
     void applyDoNotDisturb()
     {
         const bool within = inHours();
-        if (!within) {
-            m_hoursOff = false;
+        const bool offByHand = m_hoursOffUntil.isValid() && QDateTime::currentDateTime() < m_hoursOffUntil;
+        if (!offByHand) {
+            m_hoursOffUntil = QDateTime();
         }
+        // An app asking for quiet (org.freedesktop.Notifications.Inhibit: a
+        // call, a presentation) is Do not disturb while it lasts (NT-34).
+        const bool inhibited = NotificationManager::Server::self().inhibitedByApplication();
         m_applyingDnd = true;
-        m_center->setProperty("doNotDisturb", m_settings.doNotDisturb() || (within && !m_hoursOff));
+        m_center->setProperty("doNotDisturb", m_settings.doNotDisturb() || (within && !offByHand) || inhibited);
         m_applyingDnd = false;
     }
     /// Puts the surface on the output named `name`; the primary screen when
@@ -770,7 +780,17 @@ private:
     bool m_pieWasOpen = false;
     bool m_overlay = false;
     std::optional<ticktock::notifications::DndHours> m_hours;
-    bool m_hoursOff = false; ///< turned off by hand within the current span
+    QDateTime m_hoursOffUntil; ///< turned off by hand: until the current span ends
+    /// When the current span of the hours ends (the first minute outside it).
+    QDateTime spanEnd() const
+    {
+        QDateTime t = QDateTime::currentDateTime();
+        t.setTime(QTime(t.time().hour(), t.time().minute()));
+        for (int i = 0; i < 24 * 60 && m_hours && m_hours->contains(t.time().hour() * 60 + t.time().minute()); ++i) {
+            t = t.addSecs(60);
+        }
+        return t;
+    }
     bool m_applyingDnd = false;
     QTimer m_hoursTimer;
     QString m_wantScreen; ///< what The Timepiece last reported

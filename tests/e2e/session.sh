@@ -597,6 +597,16 @@ dnd)
     hours '+2 hours' '+3 hours'
     waitmatch DoNotDisturb "boolean false" 80
     check off-again "boolean false" "$(prop DoNotDisturb)"
+    # NT-34: an app's inhibition (Inhibit) is Do not disturb while it lasts.
+    call SetDoNotDisturb boolean:false >/dev/null
+    "$TT_JOB" --inhibit --hold 3000 >"$h/inhibit.log" 2>&1 &
+    sleep 0.8
+    check inhibited-is-dnd "boolean true" "$(prop DoNotDisturb)"
+    q=$(send Quiet "During a call" "b")
+    sleep 0.5
+    checkmatch inhibited-goes-to-recall "*$q:Quiet:docked*" "$(prop State)"
+    sleep 3
+    check uninhibited "boolean false" "$(prop DoNotDisturb)"
     ;;
 onepie)
     # One pie at a time across the session (tick-tock-pie-engine#35): a pie

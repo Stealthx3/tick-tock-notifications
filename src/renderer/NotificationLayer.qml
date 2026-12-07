@@ -42,6 +42,9 @@ Item {
     readonly property bool pieClosing: pieView.closing === true || !!controls.closing
     /// The pie's pointer goes through this, for pull past the rim (rule 2.14).
     readonly property alias controls: controls
+    /// The amber of the arcs and the switched-on Do not disturb button.
+    /// PLACEHOLDER until tick-tock-themes has the token (NT-21).
+    readonly property color amber: "#f2a516"
     /// Which pie is open: "", "notification" or "history".
     property string openPie: ""
     /// The notification whose pie is open (its arc waits, rule 6.2).
@@ -96,7 +99,14 @@ Item {
         // sound yet: it stays silent).
         // Apps defer to these (the server advertises "sound"; open point 28,
         // decided), except one that asks for no sound at all.
-        function onArrived(id) { if (!root.center.silent(id)) sounds.play("notificationArrive") }
+        function onArrived(id) {
+            if (!root.center.silent(id))
+                sounds.play("notificationArrive")
+            // Every arrival is announced, a bead's later ones too (NT-16).
+            const n = root.center.notification(id)
+            if (n && n.title !== undefined)
+                root.Accessible.announce((n.appName || n.app) + ": " + n.title, Accessible.Polite)
+        }
         function onFolded(id) { if (!root.center.silent(id)) sounds.play("notificationFold") }
     }
 
@@ -357,7 +367,16 @@ Item {
         visible: root.center.recallOpen
         // Clear all, the "N more" count beside it (open point 26), Do not disturb.
         readonly property real u: root.center.uiScale
-        width: (root.center.recallOlder > 0 ? 420 : 320) * u
+        // Each button as wide as its label needs (a translation may be
+        // longer), at least the plate's width (NT-20).
+        readonly property real labelSize: Math.round(Math.max(11, 15 * u / root.center.zoom) * root.center.zoom)
+        TextMetrics { id: clearMetrics; text: qsTr("Clear all"); font.pixelSize: recallControls.labelSize }
+        TextMetrics { id: dndMetrics; text: qsTr("Do not disturb"); font.pixelSize: recallControls.labelSize }
+        readonly property real clearW: Math.max(126 * u, clearMetrics.width + 28 * u)
+        readonly property real moreW: 90 * u
+        readonly property real dndW: Math.max(184 * u, dndMetrics.width + 28 * u)
+        readonly property real spacing: 10 * u
+        width: clearW + spacing + (root.center.recallOlder > 0 ? moreW + spacing : 0) + dndW
         height: Math.round(36 * u)
         // Past the band's far edge (the center keeps it on screen).
         readonly property real slotX: root.center.recallControlsAt.x
@@ -367,9 +386,9 @@ Item {
         ThemePalette { id: themePalette }
         Repeater {
             model: [
-                { id: "clearAll", label: "Clear all", at: 0, w: 126 },
+                { id: "clearAll", label: qsTr("Clear all"), at: 0, w: 126 },
                 { id: "more", label: "", at: 136, w: 90 },
-                { id: "dnd", label: "Do not disturb", at: 236, w: 184 }
+                { id: "dnd", label: qsTr("Do not disturb"), at: 236, w: 184 }
             ]
             delegate: Rectangle {
                 required property var modelData
@@ -384,14 +403,16 @@ Item {
                 readonly property bool on: modelData.id === "dnd" && root.center.doNotDisturb
                 // Beside each other (plate nt-recall) until the "N more" count
                 // needs its place between them.
-                x: (modelData.id === "dnd" && root.center.recallOlder === 0 ? 136 : modelData.at) * recallControls.u
-                width: modelData.w * recallControls.u
+                x: modelData.id === "clearAll" ? 0
+                    : modelData.id === "more" ? recallControls.clearW + recallControls.spacing
+                    : recallControls.clearW + recallControls.spacing + (root.center.recallOlder > 0 ? recallControls.moreW + recallControls.spacing : 0)
+                width: modelData.id === "clearAll" ? recallControls.clearW : modelData.id === "more" ? recallControls.moreW : recallControls.dndW
                 visible: modelData.id !== "more" || root.center.recallOlder > 0
                 height: recallControls.height
                 radius: height / 2
-                color: on ? "#f2a516" : themePalette.button // PLACEHOLDER
+                color: on ? root.amber : themePalette.button
                 border.color: themePalette.mid
-                Text { id: label; anchors.centerIn: parent; Accessible.ignored: true; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: Math.round(Math.max(11, 15 * recallControls.u / root.center.zoom) * root.center.zoom); color: themePalette.buttonText }
+                Text { id: label; anchors.centerIn: parent; Accessible.ignored: true; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: recallControls.labelSize; elide: Text.ElideRight; width: Math.min(implicitWidth, parent.width - 12 * recallControls.u); color: themePalette.buttonText }
                 MouseArea {
                     anchors.fill: parent
                     onClicked: root.activateRecallControl(parent.modelData.id)
