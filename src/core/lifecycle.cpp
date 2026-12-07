@@ -421,6 +421,25 @@ std::optional<Ms> Lifecycle::nextDue(Ms now) const
     return next;
 }
 
+bool Lifecycle::animating() const
+{
+    if (overCap()) {
+        return true;
+    }
+    for (const auto &[id, e] : m_entries) {
+        if (counts(e)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+Ms Lifecycle::snoozedUntil(Id id) const
+{
+    const Entry *e = find(id);
+    return e && e->phase == Phase::Snoozed ? e->snoozeUntil : 0;
+}
+
 const Entry *Lifecycle::find(Id id) const
 {
     const auto it = m_entries.find(id);
