@@ -149,6 +149,7 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
         {u"app"_s, key},
         {u"appName"_s, appName.isEmpty() ? key : appName},
         {u"appIcon"_s, appIcon},
+        {u"desktopEntry"_s, n.desktopEntry()},
         {u"title"_s, n.summary()},
         {u"text"_s, plainOneLine(n.rawBody().isEmpty() ? n.body() : n.rawBody())},
         {u"body"_s, unwrap(n.body())},
@@ -208,7 +209,7 @@ void NotificationSource::onRemoved(uint id)
 
 void NotificationSource::onClose(uint id)
 {
-    if (id >= kJobIdBase) {
+    if (m_jobRows.contains(id)) {
         const QPersistentModelIndex idx = m_jobRows.value(id);
         if (idx.isValid() && m_jobs) {
             m_jobs->close(idx);
@@ -294,7 +295,7 @@ void NotificationSource::onLaunch(uint id)
 {
     QUrl url;
     QString entry;
-    if (id >= kJobIdBase) {
+    if (m_jobRows.contains(id)) {
         // A download: open what it made.
         const QPersistentModelIndex idx = m_jobRows.value(id);
         if (const auto *job = idx.isValid() ? idx.data(Notifications::JobDetailsRole).value<Job *>() : nullptr) {
@@ -305,6 +306,15 @@ void NotificationSource::onLaunch(uint id)
         const Known k = m_known.value(id);
         url = k.urls.value(0);
         entry = k.desktopEntry;
+    } else {
+        // Restored after a crash (the server no longer knows it): start its
+        // app from what the center kept.
+        QVariantMap n;
+        QMetaObject::invokeMethod(m_center, "notification", Q_RETURN_ARG(QVariantMap, n), Q_ARG(uint, id));
+        entry = n.value(u"desktopEntry"_s).toString();
+        if (entry.isEmpty() && KService::serviceByDesktopName(n.value(u"app"_s).toString())) {
+            entry = n.value(u"app"_s).toString();
+        }
     }
     withActivationToken(entry, [url, entry](const QString &token) {
         if (url.isValid()) {

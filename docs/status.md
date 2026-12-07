@@ -388,3 +388,8 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - Settings opens Tick-Tock's own page (System Settings → Tick-Tock → Notifications, `kcm_ticktock_notifications` from tick-tock-themes), whose hide delay and mute this server reads. Plasma's page is only the fallback where that page is not installed. Opening it at the app's own row needs an argument the page does not take yet (themes).
 - The expanded pill previews the notification's own image (the image-data and image-path hints) through an image provider (`image://notification/<id>`), as well as an icon given as a file path.
 - e2e `icon` (`preview-shown`) and the new `slices`, which runs every slice of the notification pie.
+## Timers, snoozes and restored ids (2026-12-07, audit NT-02, NT-03, NT-04, NT-12)
+
+- Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
+- The 50 ms redraw runs only while an arc visibly runs down or a bead docks (`Lifecycle::animating`). Snoozes and app timeouts wait on one single-shot timer. The recall file's save is throttled (at most every 300 ms), not debounced.
+- Snoozes end on the wall clock, re-read every 30 s, so a suspend does not push "Tomorrow" past 9:00. Snoozed entries are kept across a crash, still snoozed.
