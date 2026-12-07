@@ -450,6 +450,10 @@ QVariantMap NotificationCenter::row(uint id, int slot, bool docking, const QPoin
     const qint64 created = r.value(u"created"_s).toLongLong();
     if (e && e->kind == tn::Kind::Reminder && eventTime > 0) {
         r[u"time"_s] = locale.toString(QDateTime::fromMSecsSinceEpoch(eventTime).time(), QLocale::ShortFormat);
+    } else if (e && e->kind == tn::Kind::Reminder && created > 0) {
+        // No event time from the app (no standard carries it; open point):
+        // a time of day all the same, never "now" (plate nt-variants; NT-30).
+        r[u"time"_s] = locale.toString(QDateTime::fromMSecsSinceEpoch(created).time(), QLocale::ShortFormat);
     } else if (created <= 0 || QDateTime::currentMSecsSinceEpoch() - created < 60000) {
         r[u"time"_s] = u"now"_s;
     } else {
@@ -498,7 +502,10 @@ void NotificationCenter::rebuild()
             }
             r[u"title"_s] = u"%1 · %2 new"_s.arg(r.value(u"appName"_s).toString()).arg(ids.size());
             if (who.size() > 2) {
-                r[u"text"_s] = u"%1, %2 and %3 others"_s.arg(who.at(0), who.at(1)).arg(who.size() - 2);
+                // NT-29: "and 1 other", "and 2 others" (plate nt-variants).
+                const qsizetype rest = who.size() - 2;
+                r[u"text"_s] = rest == 1 ? u"%1, %2 and %3"_s.arg(who.at(0), who.at(1), who.at(2))
+                                         : u"%1, %2 and %3 others"_s.arg(who.at(0), who.at(1)).arg(rest);
             } else if (!who.isEmpty()) {
                 r[u"text"_s] = who.join(u" and "_s);
             }

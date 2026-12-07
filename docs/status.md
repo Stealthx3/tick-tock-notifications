@@ -382,3 +382,14 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 ## E2E crash with a real fault (2026-12-06)
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
+
+## Pill fixes from the audit (2026-12-07: NT-06, NT-09, NT-15, NT-29, NT-30, NT-35, NT-36, NT-37, LW-18, LW-19)
+
+- The fold is seen: the pill stays drawn while its width runs down into the bead (e2e `fold`, at ten times the standard motion).
+- The pill's text is laid out in the pill as drawn, so nothing sits past its rounded ends while it grows or folds.
+- Collapsed, the text is one line, so it no longer runs under the pill's bottom in recall.
+- A call shows no time, and keeps room for Answer and Decline when expanded.
+- A long app name is elided in the middle, within 40 % of the row.
+- A group of three names all three ("Sam, Priya and Ben"); four or more say "and N others".
+- A reminder shows a time of day, never "now". The event time is still an open point: no standard carries it.
+- A right click, or a held press, anywhere on an expanded pill opens its pie.
