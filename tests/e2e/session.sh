@@ -699,6 +699,32 @@ crashloop)
     check stays-down "none" "$(owner || echo none)"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
     ;;
+replykeys)
+    # NT-07: after a reply in recall the keys are recall's again (Esc closes
+    # it); a reply field whose notification goes lets the keyboard go.
+    call SetDoNotDisturb boolean:true >/dev/null
+    id=$(send Chat Ann "In recall" '["inline-reply","Reply"]' "$nohints" 0)
+    call SetDoNotDisturb boolean:false >/dev/null
+    waitmatch Waiting "int32 1" 30
+    call ToggleRecall >/dev/null; sleep 0.6
+    p=$(call ItemCenter string:pill); "$TT_FAKE" move "$(xof "$p")" "$(yof "$p")" sleep 150 click right sleep 700
+    check recall-pie-open "boolean true" "$(prop PieOpen)"
+    "$TT_FAKE" key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 28 sleep 700
+    check reply-field-open "reply-field:$id" "$(prop LastAction)"
+    "$TT_FAKE" key 28 sleep 400
+    check recall-still-open "boolean true" "$(prop RecallOpen)"
+    "$TT_FAKE" key 1 sleep 500
+    check esc-closes-recall-after-reply "boolean false" "$(prop RecallOpen)"
+    id2=$(send Chat Bob "Showing" '["inline-reply","Reply"]' "$nohints" 0)
+    waitmatch Beads "*:$id2:*" 30
+    p=$(call ItemCenter string:pill); "$TT_FAKE" move "$(xof "$p")" "$(yof "$p")" sleep 150 click right sleep 700
+    "$TT_FAKE" key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 28 sleep 700
+    check reply-field-open-2 "reply-field:$id2" "$(prop LastAction)"
+    check keyboard-while-replying "boolean true" "$(prop WantsKeyboard)"
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$id2" >/dev/null
+    sleep 0.6
+    check keyboard-let-go "boolean false" "$(prop WantsKeyboard)"
+    ;;
 a11y)
     # 7.1: the pill and the recall list through AT-SPI (needs python-gobject).
     if ! python3 -c 'import gi; gi.require_version("Atspi", "2.0")' 2>/dev/null; then
