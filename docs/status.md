@@ -382,3 +382,13 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 ## E2E crash with a real fault (2026-12-06)
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
+
+## Anti-aliasing on main (2026-12-07, audit NT-01)
+
+PR 42 (2026-12-05) was merged into `recall-zoom` after that branch had already landed, so its anti-aliasing never reached main. Main has carried aliased edges since; the audit found it in the 1366×768 renders. Re-landed and extended:
+- The countdown arc and the download glass are `Shape`s with `preferredRendererType: Shape.CurveRenderer` (fix-pass rule 5; pie-engine OC-2, OC-3).
+  - The paused arc's dashes need Qt 6.11's curve renderer. Older Qt draws the pause solid.
+  - The glass is the circle's segment below the level, not a Canvas clip (LW-50).
+- Every rounded `Rectangle` has `antialiasing: true`: pill, ring, disc, pulse, count, quick replies, reply field, call buttons and the recall buttons.
+- The preview image is `smooth` and `mipmap`, and is decoded at the size drawn (NT-19).
+- e2e `lifecycle` (`arc-anti-aliased`) and `kinds` (`glass-anti-aliased`) count blended pixels along the curves in the snapshots (`tests/e2e/edgecheck.py`). The aliased arc scores 0.
