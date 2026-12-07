@@ -127,11 +127,11 @@ await_restart() { # old pid
 }
 # Anti-aliased edges (NT-01): blended pixels along a bead's curve in a
 # snapshot, at least <min>. Python 3 reads the PNG (tests/e2e/edgecheck.py).
-edgecheck() { # name png mode min
+edgecheck() { # name png bead-rect mode min
     if ! command -v python3 >/dev/null; then info "no python3: $1 not checked"; return; fi
-    n=$(python3 "$(dirname "$0")/edgecheck.py" "$2" "$(call ItemRect string:bead)" "$3" 2>>"$h/edgecheck.log")
+    n=$(python3 "$(dirname "$0")/edgecheck.py" "$2" "$3" "$4" 2>>"$h/edgecheck.log")
     info "$1: $n blended pixels"
-    check "$1" yes "$([ -n "$n" ] && [ "$n" -ge "$4" ] && echo yes || echo no)"
+    check "$1" yes "$([ -n "$n" ] && [ "$n" -ge "$5" ] && echo yes || echo no)"
 }
 waitname() {
     i=0
@@ -165,9 +165,11 @@ lifecycle)
     check over-the-recall-button "$(xof "$dock")" "$(echo "$bead" | cut -d: -f3 | cut -d, -f1)"
     checkmatch input-on-the-pill "*,*,*,*" "$(prop InputRegion)"
     call Snapshot "string:$h/arrive.png" >/dev/null
-    edgecheck arc-anti-aliased "$h/arrive.png" arc 12
+    arrived_bead=$(call ItemRect string:bead)
     sleep 2
     checkmatch still-running-at-2s "$id:Tester:showing" "$(prop State)"
+    # Read after the timing checks: decoding the PNG takes a moment.
+    edgecheck arc-anti-aliased "$h/arrive.png" "$arrived_bead" arc 12
     # 3 s from settings, not the 5 s default.
     waitmatch State "$id:Tester:docked" 25
     check folded-and-docked "$id:Tester:docked" "$(prop State)"
@@ -290,7 +292,7 @@ kinds)
     waitmatch Beads "*download:1:0.6*" 30
     checkmatch download-fills "*download:1:0.6*" "$(prop Beads)"
     call Snapshot "string:$h/kinds.png" >/dev/null
-    edgecheck glass-anti-aliased "$h/kinds.png" glass 18
+    edgecheck glass-anti-aliased "$h/kinds.png" "$(call ItemRect string:bead)" glass 18
     ;;
 edges)
     # The expanded pill grows away from the edge at every placement The
