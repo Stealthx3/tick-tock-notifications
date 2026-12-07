@@ -386,3 +386,8 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 ## An expanded group lists its members (2026-12-07, audit NT-31)
 
 Hovered, a bead shared by several notifications from one app lists them, newest first: the sender, one line and a click to open each. Five at most, then "N more" (plate nt-variants: "expanding lists them"). e2e `kinds` (`group-lists-members`).
+## Timers, snoozes and restored ids (2026-12-07, audit NT-02, NT-03, NT-04, NT-12)
+
+- Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
+- The 50 ms redraw runs only while an arc visibly runs down or a bead docks (`Lifecycle::animating`). Snoozes and app timeouts wait on one single-shot timer. The recall file's save is throttled (at most every 300 ms), not debounced.
+- Snoozes end on the wall clock, re-read every 30 s, so a suspend does not push "Tomorrow" past 9:00. Snoozed entries are kept across a crash, still snoozed.
