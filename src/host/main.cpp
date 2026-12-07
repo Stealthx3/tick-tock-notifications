@@ -878,6 +878,8 @@ int main(int argc, char **argv)
     parser.process(app);
 
     QQmlApplicationEngine engine;
+    auto *images = new NotificationImages; // the engine owns it
+    engine.addImageProvider(u"notification"_s, images);
     engine.load(QUrl(u"qrc:/qt/qml/org/ticktock/notificationshost/NotificationsSurface.qml"_s));
     if (engine.rootObjects().isEmpty()) {
         qCritical("tick-tock-notifications: could not load the surface (are org.ticktock.notifications and org.ticktock.pieengine installed?)");
@@ -904,6 +906,7 @@ int main(int argc, char **argv)
     NotificationsHost host(window, fixedMotion);
     NotificationSource source(center);
     source.setWindow(window);
+    source.setImages(images);
 
     auto bus = QDBusConnection::sessionBus();
     bool registered = bus.registerObject(u"/Notifications"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals);

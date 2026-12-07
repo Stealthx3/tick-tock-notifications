@@ -691,6 +691,9 @@ QByteArray NotificationCenter::recallSnapshotJson() const
         if (m_data.contains(*it)) {
             QVariantMap d = m_data.value(*it);
             d[u"id"_s] = *it;
+            if (d.value(u"image"_s).toString().startsWith(u"image://"_s)) {
+                d.remove(u"image"_s); // held in this process only
+            }
             out.append(QJsonObject::fromVariantMap(d));
         }
     }

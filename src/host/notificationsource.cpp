@@ -18,6 +18,7 @@
 
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/OpenUrlJob>
+#include <KPluginMetaData>
 #include <KService>
 
 #include <notificationmanager/job.h>
@@ -130,6 +131,16 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
     } else {
         iconName = n.icon();
     }
+    // The app's own image (image-data or image-path, decoded by the library):
+    // a chat's avatar, a screenshot, an album cover (NT-32).
+    if (m_images) {
+        if (!n.image().isNull()) {
+            m_images->put(n.id(), n.image());
+            image = u"image://notification/%1?%2"_s.arg(n.id()).arg(++m_imageSerial);
+        } else {
+            m_images->drop(n.id());
+        }
+    }
     // The bead shows the app's icon (rule 6.1): the app's own (from its
     // desktop entry), else the icon name the notification carries.
     const QString appIcon = n.applicationIconName().isEmpty() ? iconName : n.applicationIconName();
@@ -189,6 +200,9 @@ void NotificationSource::onReplaced(uint replacedId, const Notification &n)
 void NotificationSource::onRemoved(uint id)
 {
     m_known.remove(id);
+    if (m_images) {
+        m_images->drop(id);
+    }
     QMetaObject::invokeMethod(m_center, "remove", Q_ARG(uint, id));
 }
 
@@ -320,7 +334,14 @@ void NotificationSource::onReply(uint id, const QString &text)
 
 void NotificationSource::onConfigure(uint id)
 {
-    // Plasma's own settings page for this app's notifications.
+    // Tick-Tock's own page (System Settings → Tick-Tock → Notifications,
+    // tick-tock-themes): the hide delay and mute there are what this server
+    // reads. Plasma's page sets things it never reads (NT-33), so it is only
+    // the fallback where Tick-Tock's page is not installed.
+    if (KPluginMetaData::findPluginById(u"plasma/kcms/systemsettings"_s, u"kcm_ticktock_notifications"_s).isValid()) {
+        QProcess::startDetached(u"kcmshell6"_s, {u"kcm_ticktock_notifications"_s});
+        return;
+    }
     const Known k = m_known.value(id);
     QStringList args{u"kcm_notifications"_s};
     if (!k.desktopEntry.isEmpty()) {
