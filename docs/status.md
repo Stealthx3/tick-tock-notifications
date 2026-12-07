@@ -382,3 +382,9 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 ## E2E crash with a real fault (2026-12-06)
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
+
+## Timers, snoozes and restored ids (2026-12-07, audit NT-02, NT-03, NT-04, NT-12)
+
+- Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
+- The 50 ms redraw runs only while an arc visibly runs down or a bead docks (`Lifecycle::animating`). Snoozes and app timeouts wait on one single-shot timer. The recall file's save is throttled (at most every 300 ms), not debounced.
+- Snoozes end on the wall clock, re-read every 30 s, so a suspend does not push "Tomorrow" past 9:00. Snoozed entries are kept across a crash, still snoozed.

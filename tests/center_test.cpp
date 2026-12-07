@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDateTime>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -360,6 +361,77 @@ private Q_SLOTS:
         c.setProgress(9, 0.5, true);
         QCOMPARE(c.beads()->get(0).value(u"progress"_s).toReal(), 0.5);
         QCOMPARE(c.beads()->get(0).value(u"kind"_s).toString(), u"download"_s);
+    }
+
+    // NT-02: restored ids meet neither the server's nor the download jobs'.
+    void restoredIdsMeetNoJobs()
+    {
+        NotificationCenter first;
+        first.advance(0);
+        first.add(note(1, u"Chat"_s, u"Ann"_s, {{u"expireTimeout"_s, 0}}));
+        first.add(note(2, u"Mail"_s, u"Bob"_s, {{u"expireTimeout"_s, 0}}));
+        first.advance(10000);
+        const QByteArray json = first.recallSnapshotJson();
+
+        NotificationCenter c;
+        c.advance(0);
+        c.restoreRecallJson(json);
+        const uint jobId = 0x40000001u; // the first download's id (notificationsource.cpp)
+        c.add(note(jobId, u"org.kde.dolphin"_s, u"Copying"_s, {{u"kind"_s, u"download"_s}}));
+        const QString d = c.describe();
+        QVERIFY2(d.contains(u"%1:Chat:docked"_s.arg(0x60000000u)), qPrintable(d));
+        QVERIFY2(d.contains(u"%1:Mail:docked"_s.arg(0x60000001u)), qPrintable(d));
+        QVERIFY2(d.contains(u"%1:org.kde.dolphin:showing"_s.arg(jobId)), qPrintable(d));
+    }
+
+    // NT-03: the 50 ms redraw runs only while an arc runs down; a snooze
+    // waits on a single timer.
+    void tickerOnlyWhileAnArcRuns()
+    {
+        NotificationCenter c; // the real clock: schedule() runs
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        QVERIFY(c.ticking());
+        c.snooze(1, u"1hour"_s);
+        QCOMPARE(c.phase(1), u"snoozed"_s);
+        QVERIFY(!c.ticking());
+    }
+
+    // NT-04: a snooze ends on the wall clock, even when the monotonic clock
+    // stood still (a suspend).
+    void snoozeFollowsTheWallClock()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        const QDateTime night(QDate(2026, 12, 7), QTime(23, 0));
+        c.setWallClock(night.toMSecsSinceEpoch());
+        c.add(note(1, u"Chat"_s, u"Ann"_s, {{u"expireTimeout"_s, 0}}));
+        c.snooze(1, u"tomorrow"_s);
+        QCOMPARE(c.phase(1), u"snoozed"_s);
+        // Ten hours asleep: no monotonic time passed.
+        c.setWallClock(QDateTime(QDate(2026, 12, 8), QTime(9, 0, 1)).toMSecsSinceEpoch());
+        c.rebaseSnoozes();
+        c.advance(0);
+        QCOMPARE(c.phase(1), u"showing"_s);
+    }
+
+    // NT-12: a snoozed one is kept across a crash, still snoozed.
+    void snoozedKeptAcrossARestart()
+    {
+        const qint64 wall = QDateTime(QDate(2026, 12, 7), QTime(12, 0)).toMSecsSinceEpoch();
+        NotificationCenter first;
+        first.advance(0);
+        first.setWallClock(wall);
+        first.add(note(1, u"Chat"_s, u"Ann"_s, {{u"expireTimeout"_s, 0}}));
+        first.snooze(1, u"1hour"_s);
+        const QByteArray json = first.recallSnapshotJson();
+
+        NotificationCenter c;
+        c.advance(0);
+        c.setWallClock(wall + 60 * 1000);
+        c.restoreRecallJson(json);
+        QCOMPARE(c.phase(0x60000000u), u"snoozed"_s);
+        c.advance(59 * 60 * 1000);
+        QCOMPARE(c.phase(0x60000000u), u"showing"_s);
     }
 };
 
