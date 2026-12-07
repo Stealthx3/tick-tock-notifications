@@ -382,3 +382,7 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 ## E2E crash with a real fault (2026-12-06)
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
+
+## An expanded group lists its members (2026-12-07, audit NT-31)
+
+Hovered, a bead shared by several notifications from one app lists them, newest first: the sender, one line and a click to open each. Five at most, then "N more" (plate nt-variants: "expanding lists them"). e2e `kinds` (`group-lists-members`).
