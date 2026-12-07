@@ -344,8 +344,8 @@ private Q_SLOTS:
         c.setDoNotDisturb(false);
         c.add(note(4, u"Other"_s, u"d"_s));
         QCOMPARE(arrived.count(), 2);
-        c.update(note(4, u"Other"_s, u"d replaced"_s)); // arrives again
-        QCOMPARE(arrived.count(), 3);
+        c.update(note(4, u"Other"_s, u"d replaced"_s)); // showing: no second chime (NT-05)
+        QCOMPARE(arrived.count(), 2);
         c.add(note(5, u"Quiet"_s, u"e"_s, {{u"silent"_s, true}}));
         QVERIFY(c.silent(5)); // suppress-sound: the layer plays nothing
         QVERIFY(!c.silent(4));
@@ -381,6 +381,8 @@ private Q_SLOTS:
         c.update(note(1, u"Player"_s, u"Song 4"_s));
         QCOMPARE(c.phase(1), u"showing"_s);
         QCOMPARE(arrived.count(), 2);
+    }
+
     // NT-02: restored ids meet neither the server's nor the download jobs'.
     void restoredIdsMeetNoJobs()
     {
