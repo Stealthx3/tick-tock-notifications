@@ -88,6 +88,25 @@ private Q_SLOTS:
         QVERIFY(g.first.y < 750);
     }
 
+    // LW-10: an open Timepiece in the bottom-left corner, its recall button
+    // left of the clock: away from the clock would put the pills off the
+    // screen, so they run toward it, and stay on screen.
+    void pillsStayOnScreenInACorner()
+    {
+        Anchor a;
+        a.edge = Edge::Bottom;
+        a.recall = {40, 726, 34, 34};
+        a.clock = {80, 716, 48, 48};
+        a.footprint = {6, 716, 300, 48};
+        const ListMetrics m = listMetrics(48);
+        QCOMPARE(listGeometry(a, m).pillSide.x, -1.0); // screen unknown: as before
+        const ListGeometry g = listGeometry(a, m, 1366);
+        QCOMPARE(g.pillSide.x, 1.0);
+        const Rect r = expandedPillRect(g, 0, m.pillThickness, m);
+        QVERIFY(r.x >= 0);
+        QVERIFY(r.right() <= 1366);
+    }
+
     void onTheTopEdgeTheListGrowsDown()
     {
         Anchor a;

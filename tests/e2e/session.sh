@@ -597,6 +597,16 @@ dnd)
     hours '+2 hours' '+3 hours'
     waitmatch DoNotDisturb "boolean false" 80
     check off-again "boolean false" "$(prop DoNotDisturb)"
+    # NT-42: the recall button turns it on, and a second click turns it off.
+    printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1
+    call SetDoNotDisturb boolean:false >/dev/null
+    for k in 1 2; do send "R$k" "t$k" "b" >/dev/null; done; sleep 4
+    call ToggleRecall >/dev/null; sleep 0.6
+    d=$(call ItemCenter string:recall-dnd); info "dnd button at $d"
+    "$TT_FAKE" move "$(xof "$d")" "$(yof "$d")" sleep 200 click left sleep 800
+    check button-turns-it-on "boolean true" "$(prop DoNotDisturb)"
+    "$TT_FAKE" click left sleep 800
+    check button-turns-it-off "boolean false" "$(prop DoNotDisturb)"
     ;;
 onepie)
     # One pie at a time across the session (tick-tock-pie-engine#35): a pie

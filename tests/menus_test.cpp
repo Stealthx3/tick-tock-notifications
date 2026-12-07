@@ -152,6 +152,17 @@ private Q_SLOTS:
         QCOMPARE(ids(items[0].toObject().value(u"items").toArray()), (QStringList{u"n3"_s, u"n1"_s}));
     }
 
+    // LW-43: a notification that can neither run its default action nor
+    // start anything is dimmed in the history pie, as Open is.
+    void historyDimsWhatCannotOpen()
+    {
+        HistoryApp chat{"chat", "Chat", {{3, "Ann"}, {1, "Bob"}}};
+        chat.notOpenable = {1};
+        const QJsonArray leaves = parse(historyMenu({chat})).value(u"menu").toObject().value(u"items").toArray()[0].toObject().value(u"items").toArray();
+        QVERIFY(!leaves[0].toObject().contains(u"enabled")); // Ann opens
+        QCOMPARE(leaves[1].toObject().value(u"enabled").toBool(true), false); // Bob cannot
+    }
+
     void escapesControlCharacters()
     {
         QCOMPARE(jsonString("a\nb\x01"), std::string("\"a\\nb\\u0001\""));

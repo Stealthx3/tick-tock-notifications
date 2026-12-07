@@ -376,7 +376,7 @@ void NotificationCenter::scrollRecall(int rows)
 void NotificationCenter::applyFit()
 {
     m_life.setMaxBeads(m_screen.isEmpty() ? 0
-                                          : std::size_t(tn::rowsThatFit(tn::listGeometry(m_anchor, m_base), m_screen.height(),
+                                          : std::size_t(tn::rowsThatFit(tn::listGeometry(m_anchor, m_base, m_screen.width()), m_screen.height(),
                                                                         std::max(m_base.bead, m_base.pillThickness) / 2)));
     settle();
 }
@@ -393,7 +393,7 @@ void NotificationCenter::settle()
 
 tn::ListGeometry NotificationCenter::geometry() const
 {
-    return tn::listGeometry(m_anchor, m_metrics);
+    return tn::listGeometry(m_anchor, m_metrics, m_screen.isEmpty() ? 0 : m_screen.width());
 }
 
 QPointF NotificationCenter::dockPoint() const
@@ -886,7 +886,12 @@ QString NotificationCenter::historyMenu() const
             a.icon = m_data.value(ids.front()).value(u"appIcon"_s).toString().toStdString();
         }
         for (tn::Id id : ids) {
-            a.notifications.emplace_back(id, m_data.value(id).value(u"title"_s).toString().toStdString());
+            const QVariantMap n = m_data.value(id);
+            a.notifications.emplace_back(id, n.value(u"title"_s).toString().toStdString());
+            const bool openable = (n.value(u"hasDefault"_s).toBool() && !n.value(u"expired"_s).toBool()) || n.value(u"launchable"_s).toBool();
+            if (!openable) {
+                a.notOpenable.push_back(id);
+            }
         }
         apps.push_back(a);
     }
