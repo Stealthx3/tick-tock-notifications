@@ -724,6 +724,23 @@ replykeys)
     gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$id2" >/dev/null
     sleep 0.6
     check keyboard-let-go "boolean false" "$(prop WantsKeyboard)"
+    # LW-71: a reply typed in recall by the pointer (Reply, o, k, Enter):
+    # then Esc closes recall, and so does a click outside the list.
+    for how in esc click; do
+        call ToggleRecall >/dev/null; sleep 0.6
+        check "recall-open-$how" "boolean true" "$(prop RecallOpen)"
+        p=$(call ItemCenter string:pill); "$TT_FAKE" move "$(xof "$p")" "$(yof "$p")" sleep 600
+        rb=$(call ItemCenter string:quick-reply); info "Reply at $rb"
+        "$TT_FAKE" move "$(xof "$rb")" "$(yof "$rb")" sleep 150 click left sleep 700
+        "$TT_FAKE" key 24 key 37 sleep 200 key 28 sleep 800
+        check "typed-reply-$how" "reply:$id:ok" "$(prop LastAction)"
+        if [ "$how" = esc ]; then
+            "$TT_FAKE" key 1 sleep 500
+        else
+            "$TT_FAKE" move 100 100 sleep 200 click left sleep 500
+        fi
+        check "recall-closed-by-$how-after-reply" "boolean false" "$(prop RecallOpen)"
+    done
     ;;
 a11y)
     # 7.1: the pill and the recall list through AT-SPI (needs python-gobject).

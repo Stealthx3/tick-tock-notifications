@@ -383,9 +383,10 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
 
-## Keyboard after a reply (2026-12-07, audit NT-07, input IN-5)
+## Keyboard after a reply (2026-12-07, audit NT-07, input IN-5, live walk LW-71)
 
 - A reply sent or let go hands the keys back to recall when it is open (Esc closes it, the arrows scroll), else to the layer.
 - A reply field whose notification goes away (the app closed it) no longer keeps the keyboard.
 - While a reply field is open in recall, the list's input area is off, so presses reach the field (IN-5).
-- e2e `replykeys`; test property `WantsKeyboard`.
+- The keys go back one event later, once the list's input area is on again (LW-71: after a reply typed in recall, Esc and outside clicks closed nothing).
+- e2e `replykeys` (the pie path and the pointer path, Esc and an outside click); test property `WantsKeyboard`.

@@ -89,8 +89,14 @@ Item {
         regionChanged()
         // The reply is sent or let go: the keys go back to recall when it is
         // open (Esc closes it, the arrows scroll), else to the layer (NT-07).
+        // Later, once recallInput is enabled again (LW-71).
         if (replyingTo === 0)
-            (recallShown ? recallInput : root).forceActiveFocus()
+            Qt.callLater(root.keysAfterReply)
+    }
+    function keysAfterReply() {
+        if (replyingTo !== 0 || pie.open)
+            return
+        (recallShown ? recallInput : root).forceActiveFocus()
     }
     onFullInputChanged: regionChanged()
 
