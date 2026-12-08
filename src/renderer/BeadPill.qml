@@ -393,6 +393,7 @@ Item {
             }
             Image {
                 id: preview
+                objectName: "preview"
                 anchors.top: bodyText.bottom
                 visible: bp.expanded && source != ""
                 source: bp.image !== undefined && bp.image !== null ? bp.image : ""
