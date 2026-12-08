@@ -752,6 +752,7 @@ replykeys)
             "$TT_FAKE" move 100 100 sleep 200 click left sleep 500
         fi
         check "recall-closed-by-$how-after-reply" "boolean false" "$(prop RecallOpen)"
+    done
     ;;
 slices)
     # Every slice of the notification pie does what it says (audit walk
