@@ -393,6 +393,11 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - A group of three names all three ("Sam, Priya and Ben"); four or more say "and N others".
 - A reminder shows a time of day, never "now". The event time is still an open point: no standard carries it.
 - A right click, or a held press, anywhere on an expanded pill opens its pie.
+## The Settings slice and image previews (2026-12-07, audit NT-32, NT-33)
+
+- Settings opens Tick-Tock's own page (System Settings → Tick-Tock → Notifications, `kcm_ticktock_notifications` from tick-tock-themes), whose hide delay and mute this server reads. Plasma's page is only the fallback where that page is not installed. Opening it at the app's own row needs an argument the page does not take yet (themes).
+- The expanded pill previews the notification's own image (the image-data and image-path hints) through an image provider (`image://notification/<id>`), as well as an icon given as a file path.
+- e2e `icon` (`preview-shown`) and the new `slices`, which runs every slice of the notification pie.
 ## Timers, snoozes and restored ids (2026-12-07, audit NT-02, NT-03, NT-04, NT-12)
 
 - Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
