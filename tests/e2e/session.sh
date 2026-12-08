@@ -721,6 +721,30 @@ crashloop)
     check stays-down "none" "$(owner || echo none)"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
     ;;
+holdpick)
+    # NT-38 (rule 6.5, press and hold): one stroke. Press and hold the pill,
+    # the pie opens under the held button, aim at Copy, let go: Copy is
+    # chosen. The stroke is one fake-input run (a held button would be let
+    # go when its client goes), in the background so the pie can be read
+    # while the button is still down.
+    slice() { pr=$(call ItemRect string:pill); ax=$(echo "$pr" | awk -F, '{ printf "%d", $1 + $3 / 2 }'); ay=$(yof "$pr")
+        echo "$1" | awk -v ax="$ax" -v ay="$ay" '{ t=(180-($1+0.5)*22.5)*3.14159265/180; printf "%d %d", ax+120*cos(t), ay-120*sin(t) }'; }
+    id=$(send Chat Ann "Hold me" '["default","Open"]' "$nohints" 0)
+    waitmatch Beads "*:$id:*" 20
+    p=$(call ItemCenter string:pill); px=$(xof "$p"); py=$(yof "$p")
+    "$TT_FAKE" move "$px" "$py" sleep 800
+    set -- $(slice 0); sx=$1; sy=$2; info "pill at $p, Copy at $sx,$sy"
+    "$TT_FAKE" move "$px" "$py" sleep 100 down left sleep 1500 \
+        move $(((px + sx) / 2)) $(((py + sy) / 2)) sleep 150 move "$sx" "$sy" sleep 1200 up left sleep 100 &
+    stroke=$!
+    sleep 1.2
+    check pie-open-while-held "boolean true" "$(prop PieOpen)"
+    sleep 1.4
+    check still-held-over-copy "boolean true" "$(prop PieOpen)"
+    wait "$stroke"; sleep 0.7
+    check held-release-chooses "copy:$id" "$(prop LastAction)"
+    check pie-closed-after-release "boolean false" "$(prop PieOpen)"
+    ;;
 slices)
     # Every slice of the notification pie does what it says (audit walk
     # rows N04-N15). The fan sits on the pill's top edge, eight slices over

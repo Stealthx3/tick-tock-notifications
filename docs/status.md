@@ -402,3 +402,9 @@ PR 42 (2026-12-05) was merged into `recall-zoom` after that branch had already l
 - Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
 - The 50 ms redraw runs only while an arc visibly runs down or a bead docks (`Lifecycle::animating`). Snoozes and app timeouts wait on one single-shot timer. The recall file's save is throttled (at most every 300 ms), not debounced.
 - Snoozes end on the wall clock, re-read every 30 s, so a suspend does not push "Tomorrow" past 9:00. Snoozed entries are kept across a crash, still snoozed.
+
+## Press and hold, then let go over a slice (2026-12-07, audit NT-38)
+
+- Not reproduced. In one held stroke the pie opens under the held button, the stroke aims, and the release chooses the slice (e2e `holdpick`, on the Dell at 1366x768). The pie engine shows the same in engine#89.
+- The audit's walk most likely pressed and released in two fake-input runs. KWin lets go of a fake-input button when its client goes, so the hub took the release (it keeps the pie open) and the later "up" had no press behind it. A held stroke must stay in one fake-input run (see `holdpick`).
+
