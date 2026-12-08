@@ -12,6 +12,9 @@
 #pragma once
 
 #include <QHash>
+#include <QImage>
+#include <QMutex>
+#include <QQuickImageProvider>
 #include <QObject>
 #include <QPersistentModelIndex>
 #include <QUrl>
@@ -26,6 +29,47 @@ class JobsModel;
 }
 
 class QWindow;
+
+/// The notifications' own images (the image-data and image-path hints,
+/// decoded by libnotificationmanager), for the expanded pill's preview:
+/// image://notification/<id>. Asked for from the image loader's thread.
+class NotificationImages : public QQuickImageProvider
+{
+public:
+    NotificationImages()
+        : QQuickImageProvider(QQuickImageProvider::Image)
+    {
+    }
+    void put(uint id, const QImage &image)
+    {
+        const QMutexLocker lock(&m_lock);
+        m_images.insert(id, image);
+    }
+    void drop(uint id)
+    {
+        const QMutexLocker lock(&m_lock);
+        m_images.remove(id);
+    }
+    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override
+    {
+        QImage image;
+        {
+            const QMutexLocker lock(&m_lock);
+            image = m_images.value(id.section(u'?', 0, 0).toUInt());
+        }
+        if (size) {
+            *size = image.size();
+        }
+        if (!image.isNull() && requestedSize.isValid() && !requestedSize.isEmpty()) {
+            image = image.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
+        return image;
+    }
+
+private:
+    QMutex m_lock;
+    QHash<uint, QImage> m_images;
+};
 
 class NotificationSource : public QObject
 {
@@ -42,6 +86,8 @@ public:
 
     /// The surface, for activation tokens when an action raises the app.
     void setWindow(QWindow *window) { m_window = window; }
+    /// Where the notifications' own images go (owned by the QML engine).
+    void setImages(NotificationImages *images) { m_images = images; }
 
 private Q_SLOTS:
     void onAdded(const NotificationManager::Notification &n);
@@ -73,6 +119,8 @@ private:
 
     QObject *m_center;
     QWindow *m_window = nullptr;
+    NotificationImages *m_images = nullptr;
+    mutable uint m_imageSerial = 0; ///< a new URL per image, so a replaced one is not cached
     std::shared_ptr<NotificationManager::JobsModel> m_jobs;
     struct Known {
         QString service;
