@@ -64,6 +64,14 @@ start() {
     # A real fault for the crash cases: a signal sent with kill is returned from
     # by KCrash's handler where no DrKonqi starts (CI), so the process lives on.
     case "$TT_CASE" in crash|crashloop) export TICKTOCK_NOTIFICATIONS_TEST_CRASH=1 ;; esac
+    # The slices case: an app the server knows, so its notifications can be
+    # configured (libnotificationmanager: an installed desktop entry that is
+    # shown). Written before the app starts, so its service cache sees it.
+    if [ "$TT_CASE" = slices ]; then
+        mkdir -p "$XDG_DATA_HOME/applications"
+        printf '[Desktop Entry]\nType=Application\nName=Tick-Tock e2e\nExec=true\nIcon=dialog-information\n' \
+            >"$XDG_DATA_HOME/applications/org.ticktock.e2e.desktop"
+    fi
     # The a11y case: an accessibility bus, and Qt told to use it.
     if [ "$TT_CASE" = a11y ]; then
         export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
@@ -125,6 +133,14 @@ await_restart() { # old pid
     done
     restart_tenths=$((i * 2)); return 1
 }
+# Anti-aliased edges (NT-01): blended pixels along a bead's curve in a
+# snapshot, at least <min>. Python 3 reads the PNG (tests/e2e/edgecheck.py).
+edgecheck() { # name png bead-rect mode min
+    if ! command -v python3 >/dev/null; then info "no python3: $1 not checked"; return; fi
+    n=$(python3 "$(dirname "$0")/edgecheck.py" "$2" "$3" "$4" 2>>"$h/edgecheck.log")
+    info "$1: $n blended pixels"
+    check "$1" yes "$([ -n "$n" ] && [ "$n" -ge "$5" ] && echo yes || echo no)"
+}
 waitname() {
     i=0
     while [ "$i" -lt 50 ]; do
@@ -157,8 +173,11 @@ lifecycle)
     check over-the-recall-button "$(xof "$dock")" "$(echo "$bead" | cut -d: -f3 | cut -d, -f1)"
     checkmatch input-on-the-pill "*,*,*,*" "$(prop InputRegion)"
     call Snapshot "string:$h/arrive.png" >/dev/null
+    arrived_bead=$(call ItemRect string:bead)
     sleep 2
     checkmatch still-running-at-2s "$id:Tester:showing" "$(prop State)"
+    # Read after the timing checks: decoding the PNG takes a moment.
+    edgecheck arc-anti-aliased "$h/arrive.png" "$arrived_bead" arc 12
     # 3 s from settings, not the 5 s default.
     waitmatch State "$id:Tester:docked" 25
     check folded-and-docked "$id:Tester:docked" "$(prop State)"
@@ -281,6 +300,7 @@ kinds)
     waitmatch Beads "*download:1:0.6*" 30
     checkmatch download-fills "*download:1:0.6*" "$(prop Beads)"
     call Snapshot "string:$h/kinds.png" >/dev/null
+    edgecheck glass-anti-aliased "$h/kinds.png" "$(call ItemRect string:bead)" glass 18
     ;;
 edges)
     # The expanded pill grows away from the edge at every placement The
@@ -719,6 +739,30 @@ crashloop)
     check stays-down "none" "$(owner || echo none)"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
     ;;
+holdpick)
+    # NT-38 (rule 6.5, press and hold): one stroke. Press and hold the pill,
+    # the pie opens under the held button, aim at Copy, let go: Copy is
+    # chosen. The stroke is one fake-input run (a held button would be let
+    # go when its client goes), in the background so the pie can be read
+    # while the button is still down.
+    slice() { pr=$(call ItemRect string:pill); ax=$(echo "$pr" | awk -F, '{ printf "%d", $1 + $3 / 2 }'); ay=$(yof "$pr")
+        echo "$1" | awk -v ax="$ax" -v ay="$ay" '{ t=(180-($1+0.5)*22.5)*3.14159265/180; printf "%d %d", ax+120*cos(t), ay-120*sin(t) }'; }
+    id=$(send Chat Ann "Hold me" '["default","Open"]' "$nohints" 0)
+    waitmatch Beads "*:$id:*" 20
+    p=$(call ItemCenter string:pill); px=$(xof "$p"); py=$(yof "$p")
+    "$TT_FAKE" move "$px" "$py" sleep 800
+    set -- $(slice 0); sx=$1; sy=$2; info "pill at $p, Copy at $sx,$sy"
+    "$TT_FAKE" move "$px" "$py" sleep 100 down left sleep 1500 \
+        move $(((px + sx) / 2)) $(((py + sy) / 2)) sleep 150 move "$sx" "$sy" sleep 1200 up left sleep 100 &
+    stroke=$!
+    sleep 1.2
+    check pie-open-while-held "boolean true" "$(prop PieOpen)"
+    sleep 1.4
+    check still-held-over-copy "boolean true" "$(prop PieOpen)"
+    wait "$stroke"; sleep 0.7
+    check held-release-chooses "copy:$id" "$(prop LastAction)"
+    check pie-closed-after-release "boolean false" "$(prop PieOpen)"
+    ;;
 slices)
     # Every slice of the notification pie does what it says (audit walk
     # rows N04-N15). The fan sits on the pill's top edge, eight slices over
@@ -736,7 +780,7 @@ slices)
     "$TT_FAKE" key 106 sleep 300 key 28 sleep 700
     check app-action "action:$id:yes" "$(prop LastAction)"; shut
     checkmatch app-told-yes "*ActionInvoked*uint32 $id*\"yes\"*" "$(signals | tr '\n' ' ')"
-    id=$(send Chat Ann "Settings" '["default","Open"]' '{"desktop-entry": <"org.kde.dolphin">}' 0)
+    id=$(send Chat Ann "Settings" '["default","Open"]' '{"desktop-entry": <"org.ticktock.e2e">}' 0)
     waitmatch Beads "*:$id:*" 20
     openpie; pick 1; check settings "settings:$id" "$(prop LastAction)"; shut
     sleep 1

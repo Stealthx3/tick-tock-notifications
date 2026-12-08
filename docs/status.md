@@ -394,6 +394,15 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - The amber is one property of the layer, until themes has a token.
 - A download shows its percentage where the time usually is.
 - Hidden arcs are not worked out on every tick.
+## Anti-aliasing on main (2026-12-07, audit NT-01)
+
+PR 42 (2026-12-05) was merged into `recall-zoom` after that branch had already landed, so its anti-aliasing never reached main. Main has carried aliased edges since; the audit found it in the 1366×768 renders. Re-landed and extended:
+- The countdown arc and the download glass are `Shape`s with `preferredRendererType: Shape.CurveRenderer` (fix-pass rule 5; pie-engine OC-2, OC-3).
+  - The paused arc's dashes need Qt 6.11's curve renderer. Older Qt draws the pause solid.
+  - The glass is the circle's segment below the level, not a Canvas clip (LW-50).
+- Every rounded `Rectangle` has `antialiasing: true`: pill, ring, disc, pulse, count, quick replies, reply field, call buttons and the recall buttons.
+- The preview image is `smooth` and `mipmap`, and is decoded at the size drawn (NT-19).
+- e2e `lifecycle` (`arc-anti-aliased`) and `kinds` (`glass-anti-aliased`) count blended pixels along the curves in the snapshots (`tests/e2e/edgecheck.py`). The aliased arc scores 0.
 ## The Settings slice and image previews (2026-12-07, audit NT-32, NT-33)
 
 - Settings opens Tick-Tock's own page (System Settings → Tick-Tock → Notifications, `kcm_ticktock_notifications` from tick-tock-themes), whose hide delay and mute this server reads. Plasma's page is only the fallback where that page is not installed. Opening it at the app's own row needs an argument the page does not take yet (themes).
@@ -404,3 +413,9 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
 - The 50 ms redraw runs only while an arc visibly runs down or a bead docks (`Lifecycle::animating`). Snoozes and app timeouts wait on one single-shot timer. The recall file's save is throttled (at most every 300 ms), not debounced.
 - Snoozes end on the wall clock, re-read every 30 s, so a suspend does not push "Tomorrow" past 9:00. Snoozed entries are kept across a crash, still snoozed.
+
+## Press and hold, then let go over a slice (2026-12-07, audit NT-38)
+
+- Not reproduced. In one held stroke the pie opens under the held button, the stroke aims, and the release chooses the slice (e2e `holdpick`, on the Dell at 1366x768). The pie engine shows the same in engine#89.
+- The audit's walk most likely pressed and released in two fake-input runs. KWin lets go of a fake-input button when its client goes, so the hub took the release (it keeps the pie open) and the later "up" had no press behind it. A held stroke must stay in one fake-input run (see `holdpick`).
+
