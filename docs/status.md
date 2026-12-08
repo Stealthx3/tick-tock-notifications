@@ -383,6 +383,11 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
 
+## The Settings slice and image previews (2026-12-07, audit NT-32, NT-33)
+
+- Settings opens Tick-Tock's own page (System Settings → Tick-Tock → Notifications, `kcm_ticktock_notifications` from tick-tock-themes), whose hide delay and mute this server reads. Plasma's page is only the fallback where that page is not installed. Opening it at the app's own row needs an argument the page does not take yet (themes).
+- The expanded pill previews the notification's own image (the image-data and image-path hints) through an image provider (`image://notification/<id>`), as well as an icon given as a file path.
+- e2e `icon` (`preview-shown`) and the new `slices`, which runs every slice of the notification pie.
 ## Timers, snoozes and restored ids (2026-12-07, audit NT-02, NT-03, NT-04, NT-12)
 
 - Restored recall entries take ids from 0x60000000; the download jobs keep 0x40000000. Jobs are recognised by their row, not by an id range. A restored entry's Open starts its app from the desktop entry it kept.
