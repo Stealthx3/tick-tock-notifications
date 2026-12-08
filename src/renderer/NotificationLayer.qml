@@ -377,6 +377,7 @@ Item {
                 required property var modelData
                 required property int index
                 objectName: "recall-" + modelData.id
+                antialiasing: true
                 Accessible.role: modelData.id === "more" ? Accessible.StaticText : Accessible.Button
                 Accessible.name: modelData.id === "more" ? qsTr("%1 older").arg(root.center.recallOlder) : modelData.label
                 Accessible.ignored: !visible

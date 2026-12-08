@@ -288,6 +288,7 @@ Item {
     Rectangle {
         id: pill
         objectName: "pill"
+        antialiasing: true
         readonly property real open: (bp.docking || bp.landing) ? 0 : 1
         width: bp.fullLen * open
         height: bp.expanded ? Math.max(bp.thick, Math.min(content.implicitHeight + bp.px(16), bp.host.height - 2 * bp.margin)) : bp.thick
@@ -397,6 +398,10 @@ Item {
                 height: visible ? Math.min(bp.px(220), implicitHeight * width / Math.max(1, implicitWidth)) + bp.px(6) : 0
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
+                smooth: true
+                mipmap: true
+                // Decoded at the size drawn, not the source's (NT-19).
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
             }
             // A download's progress in words (the glass is in the bead).
             Text {
@@ -422,6 +427,7 @@ Item {
                         required property var modelData
                         required property int index
                         objectName: "quick-" + modelData.key
+                        antialiasing: true
                         Accessible.role: Accessible.Button
                         Accessible.name: modelData.label
                         Accessible.onPressAction: modelData.key === "reply" ? bp.host.replyingTo = bp.nid : bp.center.invoke(bp.nid, modelData.key)
@@ -457,6 +463,7 @@ Item {
             // Reply: KDE's inline reply, typed here.
             Rectangle {
                 id: replyField
+                antialiasing: true
                 anchors.top: replies.bottom
                 visible: bp.replying
                 width: parent.width
@@ -497,6 +504,7 @@ Item {
                 required property var modelData
                 required property int index
                 objectName: "call-" + modelData.key
+                antialiasing: true
                 visible: !bp.docking
                 // Round, Decline then Answer (plate nt-variants): Answer is the
                 // app's first action, Decline its second.
@@ -530,12 +538,14 @@ Item {
         readonly property real disc: Math.round(bp.bead * 60 / 74)
         Rectangle {
             anchors.fill: parent
+            antialiasing: true
             radius: width / 2
             color: themePalette.window
             border.color: themePalette.mid
         }
         Rectangle {
             anchors.centerIn: parent
+            antialiasing: true
             width: beadItem.disc
             height: width
             radius: width / 2
@@ -543,23 +553,44 @@ Item {
         }
         // A download's progress fills the bead like glass filling with water,
         // in the app's color (rule 6.8, motion brief).
-        Canvas {
+        // The filled part is the circle's own segment below the level (a
+        // curve, so its edge is anti-aliased; no clip).
+        Item {
             id: glass
+            objectName: "glass"
             anchors.centerIn: parent
             width: beadItem.disc
             height: width
-            visible: bp.kind === "download" && bp.progress >= 0
-            property real level: bp.progress
-            onLevelChanged: requestPaint()
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.reset()
-                ctx.beginPath()
-                ctx.arc(width / 2, height / 2, width / 2 - 1, 0, 2 * Math.PI)
-                ctx.clip()
-                ctx.fillStyle = bp.color
-                const h = height * Math.max(0, Math.min(1, level))
-                ctx.fillRect(0, height - h, width, h)
+            visible: bp.kind === "download" && bp.progress > 0
+            readonly property real level: Math.max(0, Math.min(1, bp.progress))
+            readonly property real r: width / 2
+            // Half the angle the filled segment spans, seen from the centre.
+            readonly property real half: Math.acos(1 - 2 * level)
+            Rectangle {
+                anchors.fill: parent
+                antialiasing: true
+                radius: width / 2
+                color: bp.color
+                visible: glass.level >= 0.999
+            }
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                visible: glass.level < 0.999
+                ShapePath {
+                    strokeWidth: -1
+                    fillColor: bp.color
+                    startX: glass.r + glass.r * Math.sin(glass.half)
+                    startY: glass.r + glass.r * Math.cos(glass.half)
+                    PathArc {
+                        x: glass.r - glass.r * Math.sin(glass.half)
+                        y: glass.r + glass.r * Math.cos(glass.half)
+                        radiusX: glass.r
+                        radiusY: glass.r
+                        useLargeArc: glass.level > 0.5
+                        direction: PathArc.Clockwise
+                    }
+                }
             }
         }
         // The app's icon (rule 6.1), full color; the letter when the icon
@@ -589,6 +620,9 @@ Item {
             id: arc
             objectName: "arc"
             anchors.fill: parent
+            // Anti-aliased curves and round caps (dashed while paused needs
+            // Qt 6.11's curve renderer; older Qt draws the pause solid).
+            preferredRendererType: Shape.CurveRenderer
             visible: !bp.inRecall && !bp.docking
             readonly property real f: bp.center.fraction(bp.nid, bp.center.clock)
             ShapePath {
@@ -611,6 +645,7 @@ Item {
         }
         Rectangle {
             id: pulse
+            antialiasing: true
             visible: bp.isCall && !bp.docking && bp.ms > 0
             anchors.centerIn: parent
             width: parent.width
@@ -634,6 +669,7 @@ Item {
         // Several from one app share a bead with a count (rule 6.8).
         Rectangle {
             objectName: "count"
+            antialiasing: true
             visible: bp.count > 1
             anchors.right: parent.right
             anchors.top: parent.top
