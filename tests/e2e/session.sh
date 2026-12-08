@@ -701,37 +701,39 @@ crashloop)
     ;;
 replykeys)
     # NT-07: after a reply in recall the keys are recall's again (Esc closes
-    # it); a reply field whose notification goes lets the keyboard go.
+    # it); a reply field whose notification goes lets the keyboard go. The
+    # reply field opens from the pill's Reply button.
+    replyfield() { call ItemCenter string:replyInput; }
+    # From elsewhere first: a pill under a pointer that never moved is not hovered.
+    openreply() { p=$(call ItemCenter string:pill); "$TT_FAKE" move 100 100 sleep 150 move "$(xof "$p")" "$(yof "$p")" sleep 600
+        rb=$(call ItemCenter string:quick-reply); info "Reply at $rb"
+        "$TT_FAKE" move "$(xof "$rb")" "$(yof "$rb")" sleep 150 click left sleep 700; }
     call SetDoNotDisturb boolean:true >/dev/null
     id=$(send Chat Ann "In recall" '["inline-reply","Reply"]' "$nohints" 0)
     call SetDoNotDisturb boolean:false >/dev/null
     waitmatch Waiting "int32 1" 30
     call ToggleRecall >/dev/null; sleep 0.6
-    p=$(call ItemCenter string:pill); "$TT_FAKE" move "$(xof "$p")" "$(yof "$p")" sleep 150 click right sleep 700
-    check recall-pie-open "boolean true" "$(prop PieOpen)"
-    "$TT_FAKE" key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 28 sleep 700
-    check reply-field-open "reply-field:$id" "$(prop LastAction)"
+    openreply
+    check reply-field-open yes "$([ -n "$(replyfield)" ] && echo yes || echo no)"
     "$TT_FAKE" key 28 sleep 400
+    check reply-field-closed yes "$([ -z "$(replyfield)" ] && echo yes || echo no)"
     check recall-still-open "boolean true" "$(prop RecallOpen)"
     "$TT_FAKE" key 1 sleep 500
     check esc-closes-recall-after-reply "boolean false" "$(prop RecallOpen)"
     id2=$(send Chat Bob "Showing" '["inline-reply","Reply"]' "$nohints" 0)
     waitmatch Beads "*:$id2:*" 30
-    p=$(call ItemCenter string:pill); "$TT_FAKE" move "$(xof "$p")" "$(yof "$p")" sleep 150 click right sleep 700
-    "$TT_FAKE" key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 106 sleep 150 key 28 sleep 700
-    check reply-field-open-2 "reply-field:$id2" "$(prop LastAction)"
+    openreply
+    check reply-field-open-2 yes "$([ -n "$(replyfield)" ] && echo yes || echo no)"
     check keyboard-while-replying "boolean true" "$(prop WantsKeyboard)"
     gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$id2" >/dev/null
-    sleep 0.6
+    "$TT_FAKE" move 100 100 sleep 600
     check keyboard-let-go "boolean false" "$(prop WantsKeyboard)"
     # LW-71: a reply typed in recall by the pointer (Reply, o, k, Enter):
     # then Esc closes recall, and so does a click outside the list.
     for how in esc click; do
         call ToggleRecall >/dev/null; sleep 0.6
         check "recall-open-$how" "boolean true" "$(prop RecallOpen)"
-        p=$(call ItemCenter string:pill); "$TT_FAKE" move "$(xof "$p")" "$(yof "$p")" sleep 600
-        rb=$(call ItemCenter string:quick-reply); info "Reply at $rb"
-        "$TT_FAKE" move "$(xof "$rb")" "$(yof "$rb")" sleep 150 click left sleep 700
+        openreply
         "$TT_FAKE" key 24 key 37 sleep 200 key 28 sleep 800
         check "typed-reply-$how" "reply:$id:ok" "$(prop LastAction)"
         if [ "$how" = esc ]; then
