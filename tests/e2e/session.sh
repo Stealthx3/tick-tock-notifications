@@ -64,14 +64,8 @@ start() {
     # A real fault for the crash cases: a signal sent with kill is returned from
     # by KCrash's handler where no DrKonqi starts (CI), so the process lives on.
     case "$TT_CASE" in crash|crashloop) export TICKTOCK_NOTIFICATIONS_TEST_CRASH=1 ;; esac
-    # The slices case: an app the server knows, so its notifications can be
-    # configured (libnotificationmanager: an installed desktop entry that is
-    # shown). Written before the app starts, so its service cache sees it.
-    if [ "$TT_CASE" = slices ]; then
-        mkdir -p "$XDG_DATA_HOME/applications"
-        printf '[Desktop Entry]\nType=Application\nName=Tick-Tock e2e\nExec=true\nIcon=dialog-information\n' \
-            >"$XDG_DATA_HOME/applications/org.ticktock.e2e.desktop"
-    fi
+    # The slices case's installed app (org.ticktock.e2e) is written by
+    # run-e2e.sh, before KWin builds the service cache.
     # The a11y case: an accessibility bus, and Qt told to use it.
     if [ "$TT_CASE" = a11y ]; then
         export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
@@ -300,6 +294,13 @@ kinds)
     waitmatch Beads "*download:1:0.6*" 30
     checkmatch download-fills "*download:1:0.6*" "$(prop Beads)"
     call Snapshot "string:$h/kinds.png" >/dev/null
+    # NT-31: an expanded group lists its members.
+    g3=$(send "Post" "Sam" "Three"); g4=$(send "Post" "Ben" "Four")
+    waitmatch Beads "*:$g4+$g3:*" 20
+    b=$(prop Beads | tr '|' '\n' | grep ":$g4+$g3:" | cut -d: -f3); "$TT_FAKE" move "$(xof "$b")" "$(yof "$b")" sleep 900
+    rows=$(call ItemRect string:groupMembers); info "group members $rows"
+    check group-lists-members yes "$([ -n "$rows" ] && [ "$(echo "$rows" | cut -d, -f4)" -gt 20 ] && echo yes || echo no)"
+    "$TT_FAKE" move 20 20 sleep 300
     edgecheck glass-anti-aliased "$h/kinds.png" "$(call ItemRect string:bead)" glass 18
     ;;
 edges)
@@ -825,24 +826,25 @@ holdpick)
     ;;
 slices)
     # Every slice of the notification pie does what it says (audit walk
-    # rows N04-N15). The fan sits on the pill's top edge, eight slices over
-    # half a circle, 120 px out at zoom 1; submenus are walked by the keys.
+    # rows N04-N15). Each slice is aimed at by its label, wherever the pie
+    # engine lays it out (shell#87: the engine's new layout moved them, and
+    # fixed angles missed); submenus are walked by the keys.
     closeit() { gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$1" >/dev/null 2>&1; }
-    slice() { pr=$(call ItemRect string:pill); ax=$(echo "$pr" | awk -F, '{ printf "%d", $1 + $3 / 2 }'); ay=$(yof "$pr")
-        echo "$1" | awk -v ax="$ax" -v ay="$ay" '{ t=(180-($1+0.5)*22.5)*3.14159265/180; printf "%d %d", ax+120*cos(t), ay-120*sin(t) }'; }
     openpie() { p=$(call ItemCenter string:pill); "$TT_FAKE" move "$(xof "$p")" "$(yof "$p")" sleep 150 click right sleep 700; }
-    pick() { set -- $(slice "$1"); "$TT_FAKE" move "$1" "$2" sleep 200 click left sleep 700; }
+    pick() { at=$(call SliceCenter "string:$1"); info "$1 at '$at' of $(prop Slices)"
+        if [ -z "$at" ]; then echo "check pick-$1 FAIL no slice '$1' in '$(prop Slices)'" >>"$r"; return; fi
+        "$TT_FAKE" move "$(xof "$at")" "$(yof "$at")" sleep 200 click left sleep 700; }
     shut() { [ "$(prop PieOpen)" = "boolean true" ] && "$TT_FAKE" key 1 sleep 300 key 1 sleep 300; true; }
     id=$(send Chat Ann "Slices" '["default","Open","yes","Yes","no","No"]' '{"desktop-entry": <"org.kde.dolphin">}' 0)
     waitmatch Beads "*:$id:*" 20
-    openpie; pick 0; check copy "copy:$id" "$(prop LastAction)"; shut
-    openpie; pick 2; check app-actions-ring "Yes|No" "$(prop Slices)"
+    openpie; pick Copy; check copy "copy:$id" "$(prop LastAction)"; shut
+    openpie; pick "App actions"; check app-actions-ring "Yes|No" "$(prop Slices)"
     "$TT_FAKE" key 106 sleep 300 key 28 sleep 700
     check app-action "action:$id:yes" "$(prop LastAction)"; shut
     checkmatch app-told-yes "*ActionInvoked*uint32 $id*\"yes\"*" "$(signals | tr '\n' ' ')"
     id=$(send Chat Ann "Settings" '["default","Open"]' '{"desktop-entry": <"org.ticktock.e2e">}' 0)
     waitmatch Beads "*:$id:*" 20
-    openpie; pick 1; check settings "settings:$id" "$(prop LastAction)"; shut
+    openpie; pick Settings; check settings "settings:$id" "$(prop LastAction)"; shut
     sleep 1
     kcm=$(pgrep -af "kcmshell6 kcm_" | head -1); info "settings opened: $kcm"
     plugins=$(qtpaths6 --plugin-dir 2>/dev/null || qtpaths --plugin-dir 2>/dev/null)
@@ -850,10 +852,10 @@ slices)
         checkmatch settings-is-tick-tocks "*kcm_ticktock_notifications*" "$kcm"
     fi
     pkill -f "kcmshell6 kcm_" 2>/dev/null; sleep 0.5
-    openpie; pick 3; check open "open:$id" "$(prop LastAction)"; shut
+    openpie; pick Open; check open "open:$id" "$(prop LastAction)"; shut
     id=$(send Muter M "Mute me" "$noactions" "$nohints" 0)
     waitmatch Beads "*:$id:*" 20
-    openpie; pick 6; check mute "mute:Muter" "$(prop LastAction)"; shut
+    openpie; pick "Mute app"; check mute "mute:Muter" "$(prop LastAction)"; shut
     id2=$(send Muter M2 "after the mute" "$noactions" "$nohints" 0); sleep 0.5
     checkmatch muted-goes-to-recall "*$id2:Muter:docked*" "$(prop State)"
     closeit "$id"; closeit "$id2"
@@ -862,7 +864,7 @@ slices)
         n=$((n + 1))
         id=$(send Chat Ann "Snooze $choice" "$noactions" "$nohints" 0)
         waitmatch Beads "*:$id:*" 20
-        openpie; pick 5
+        openpie; pick Snooze
         k=""; i=0; while [ "$i" -lt "$n" ]; do k="$k key 106 sleep 200"; i=$((i + 1)); done
         "$TT_FAKE" $k key 28 sleep 700
         check "snooze-$choice" "snooze:$id:$choice" "$(prop LastAction)"; shut
