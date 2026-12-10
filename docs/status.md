@@ -398,6 +398,16 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - A history-pie leaf that can neither run its default action nor start anything is dimmed, as Open is.
 - The recall list fades back under the history pie.
 - e2e `dnd` clicks the recall Do not disturb button twice (NT-42).
+## Pill fixes from the audit (2026-12-07: NT-06, NT-09, NT-15, NT-29, NT-30, NT-35, NT-36, NT-37, LW-18, LW-19)
+
+- The fold is seen: the pill stays drawn while its width runs down into the bead (e2e `fold`, at ten times the standard motion).
+- The pill's text is laid out in the pill as drawn, so nothing sits past its rounded ends while it grows or folds.
+- Collapsed, the text is one line, so it no longer runs under the pill's bottom in recall.
+- A call shows no time, and keeps room for Answer and Decline when expanded.
+- A long app name is elided in the middle, within 40 % of the row.
+- A group of three names all three ("Sam, Priya and Ben"); four or more say "and N others".
+- A reminder shows a time of day, never "now". The event time is still an open point: no standard carries it.
+- A right click, or a held press, anywhere on an expanded pill opens its pie.
 ## An expanded group lists its members (2026-12-07, audit NT-31)
 
 Hovered, a bead shared by several notifications from one app lists them, newest first: the sender, one line and a click to open each. Five at most, then "N more" (plate nt-variants: "expanding lists them"). e2e `kinds` (`group-lists-members`).
