@@ -394,6 +394,10 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - The amber is one property of the layer, until themes has a token.
 - A download shows its percentage where the time usually is.
 - Hidden arcs are not worked out on every tick.
+## Shared crash-loop guard (2026-12-07, audit SH-C2)
+
+- The host's own crash bookkeeping (`notifications.crashes`, `notifications.running`) is gone; it uses `TickTock::CrashGuard` from tick-tock-pie-engine (#79): three KCrash restarts within 60 s and the next crash stays down. Its file is `$XDG_RUNTIME_DIR/tick-tock/tick-tock-notifications.crashes`.
+- Interface need: tick-tock-pie-engine at a commit with `TickTock::CrashGuard` (merge of #79 or later). Without it the host builds but does not restart after a crash (configure says so), and the crash e2e cases are left out.
 ## Keyboard after a reply (2026-12-07, audit NT-07, input IN-5, live walk LW-71)
 
 - A reply sent or let go hands the keys back to recall when it is open (Esc closes it, the arrows scroll), else to the layer.
