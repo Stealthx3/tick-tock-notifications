@@ -378,9 +378,70 @@ Item {
                 anchors.top: bp.grow > 0 ? firstLine.bottom : parent.top
                 width: parent.width
                 visible: bp.expanded
-                height: visible ? bodyLabel.implicitHeight + bp.px(6) : 0
+                height: visible ? (bp.count > 1 ? members.height : bodyLabel.implicitHeight) + bp.px(6) : 0
+                // A group lists its members, newest first: sender, one line,
+                // time; a click opens that one (plate nt-variants: "expanding
+                // lists them"; NT-31). At most five, then "N more".
+                Item {
+                    id: members
+                    objectName: "groupMembers"
+                    visible: bp.count > 1
+                    width: parent.width
+                    readonly property real rowH: Math.round(bp.bodySize * 1.7)
+                    readonly property int shown: Math.min(bp.count, 5)
+                    height: visible ? shown * rowH + (bp.count > shown ? rowH : 0) : 0
+                    Repeater {
+                        model: members.visible ? bp.ids.slice(0, members.shown) : []
+                        delegate: Item {
+                            required property var modelData
+                            required property int index
+                            readonly property var n: bp.center.notification(modelData)
+                            objectName: "groupMember"
+                            y: index * members.rowH
+                            width: members.width
+                            height: members.rowH
+                            Text {
+                                id: who
+                                width: Math.min(implicitWidth, parent.width * 0.35)
+                                anchors.verticalCenter: parent.verticalCenter
+                                Accessible.ignored: true
+                                text: parent.n.title || ""
+                                font.bold: true
+                                font.pixelSize: bp.bodySize
+                                elide: Text.ElideRight
+                                color: themePalette.windowText
+                            }
+                            Text {
+                                anchors.left: who.right
+                                anchors.leftMargin: bp.px(8)
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                Accessible.ignored: true
+                                text: parent.n.text || ""
+                                font.pixelSize: bp.bodySize
+                                elide: Text.ElideRight
+                                color: themePalette.windowText
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: bp.center.open(parent.modelData)
+                            }
+                        }
+                    }
+                    Text {
+                        visible: bp.count > members.shown
+                        y: members.shown * members.rowH
+                        height: members.rowH
+                        verticalAlignment: Text.AlignVCenter
+                        Accessible.ignored: true
+                        text: qsTr("%1 more").arg(bp.count - members.shown)
+                        font.pixelSize: bp.smallSize
+                        color: themePalette.placeholderText
+                    }
+                }
                 Text {
                     id: bodyLabel
+                    visible: bp.count <= 1
                     width: parent.width
                     Accessible.ignored: true
                     text: bp.body !== undefined && bp.body !== null && bp.body !== "" ? bp.body : bp.text
