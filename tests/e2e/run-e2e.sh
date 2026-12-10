@@ -35,8 +35,24 @@ if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
 else
     home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
 fi
-mkdir -p "$home/config" "$home/runtime" "$home/data"
+mkdir -p "$home/config" "$home/runtime" "$home/data" "$home/cache"
 chmod 700 "$home/runtime"
+
+# The slices case: an app the server knows, so its notifications can be
+# configured (libnotificationmanager: an installed desktop entry that is
+# shown). KService indexes applications through the XDG menu, and before
+# kservice 761b3752 (2026-07) it had no built-in one: where no
+# applications.menu is installed (the Ubuntu 26.04 image, shell#87) it knew
+# no application. So the case brings a minimal menu. Both are written before
+# KWin starts: KWin builds the service cache first, and a later rebuild only
+# notices directories it already watched.
+if [ "$CASE" = slices ]; then
+    mkdir -p "$home/data/applications" "$home/config/menus"
+    printf '[Desktop Entry]\nType=Application\nName=Tick-Tock e2e\nExec=true\nIcon=dialog-information\n' \
+        >"$home/data/applications/org.ticktock.e2e.desktop"
+    printf '<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/menu-1.0.dtd">\n<Menu>\n  <Name>Applications</Name>\n  <DefaultAppDirs/>\n  <DefaultDirectoryDirs/>\n  <Include><All/></Include>\n</Menu>\n' \
+        >"$home/config/menus/${XDG_MENU_PREFIX:-}applications.menu"
+fi
 
 if [ -n "${TICKTOCK_LAB_DISPLAY:-}" ] && [ -S "$TICKTOCK_LAB_DISPLAY" ]; then
     backend=""
@@ -52,7 +68,7 @@ outputs=""
 [ "$CASE" = screens ] && outputs="--output-count 2"
 
 TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_JOB="$JOB" TT_TIMEPIECE="$TIMEPIECE" \
-XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
+XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
     QT_FORCE_STDERR_LOGGING=1 timeout 150 dbus-run-session -- kwin_wayland $backend $outputs --width "${TICKTOCK_TEST_WIDTH:-1280}" --height "${TICKTOCK_TEST_HEIGHT:-800}" --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 

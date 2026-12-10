@@ -64,14 +64,8 @@ start() {
     # A real fault for the crash cases: a signal sent with kill is returned from
     # by KCrash's handler where no DrKonqi starts (CI), so the process lives on.
     case "$TT_CASE" in crash|crashloop) export TICKTOCK_NOTIFICATIONS_TEST_CRASH=1 ;; esac
-    # The slices case: an app the server knows, so its notifications can be
-    # configured (libnotificationmanager: an installed desktop entry that is
-    # shown). Written before the app starts, so its service cache sees it.
-    if [ "$TT_CASE" = slices ]; then
-        mkdir -p "$XDG_DATA_HOME/applications"
-        printf '[Desktop Entry]\nType=Application\nName=Tick-Tock e2e\nExec=true\nIcon=dialog-information\n' \
-            >"$XDG_DATA_HOME/applications/org.ticktock.e2e.desktop"
-    fi
+    # The slices case's installed app (org.ticktock.e2e) is written by
+    # run-e2e.sh, before KWin builds the service cache.
     # The a11y case: an accessibility bus, and Qt told to use it.
     if [ "$TT_CASE" = a11y ]; then
         export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
