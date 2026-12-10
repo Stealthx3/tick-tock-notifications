@@ -725,9 +725,25 @@ crashloop)
     done
     sleep 11
     call CrashForTests
-    sleep 6
-    check stays-down "none" "$(owner || echo none)"
+    # Down for as long as a restart is allowed to take above (60 s would make
+    # the case too long; 20 s is past every restart measured, 5 s at load 12).
+    i=0; back=""
+    while [ "$i" -lt 100 ]; do
+        sleep 0.2; i=$((i + 1))
+        o=$(owner) && { back=$o; break; }
+    done
+    check stays-down "none" "${back:-none}"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
+    ;;
+second)
+    # NT-11: a second copy exits and leaves the running one's bookkeeping alone.
+    first=$(owner)
+    before=$(ls -l --time-style=+%s.%N "$XDG_RUNTIME_DIR/tick-tock/" 2>/dev/null | md5sum)
+    QML_IMPORT_PATH="$TT_QMLPATH" TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 timeout 20 "$TT_APP" --motion 0 >"$h/second.log" 2>&1
+    code=$?
+    check second-exits "1" "$code"
+    check first-still-serves "$first" "$(owner)"
+    check bookkeeping-untouched "$before" "$(ls -l --time-style=+%s.%N "$XDG_RUNTIME_DIR/tick-tock/" 2>/dev/null | md5sum)"
     ;;
 holdpick)
     # NT-38 (rule 6.5, press and hold): one stroke. Press and hold the pill,
