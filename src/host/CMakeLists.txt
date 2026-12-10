@@ -35,11 +35,16 @@ target_link_libraries(tick-tock-notifications PRIVATE
     TickTock::NotificationsCore Qt6::Gui Qt6::Quick Qt6::Qml Qt6::DBus
     PW::LibNotificationManager KF6::ConfigCore KF6::ConfigGui KF6::WindowSystem KF6::KIOGui KF6::Service
     LayerShellQt::Interface Wayland::Client)
+# Restarted after a crash (KCrash), with the shared crash-loop guard
+# TickTock::CrashGuard from tick-tock-pie-engine (audit SH-C2). Without the
+# guard a crash loop would never end, so without either the app stays down.
 find_package(KF6Crash ${KF_MIN_VERSION} QUIET)
-if(TARGET KF6::Crash)
-    target_link_libraries(tick-tock-notifications PRIVATE KF6::Crash)
+if(TARGET KF6::Crash AND TARGET TickTock::CrashGuard)
+    target_link_libraries(tick-tock-notifications PRIVATE KF6::Crash TickTock::CrashGuard)
     target_compile_definitions(tick-tock-notifications PRIVATE TICKTOCK_NOTIFICATIONS_HAS_KCRASH)
     set_property(GLOBAL PROPERTY TICKTOCK_NOTIFICATIONS_HAS_KCRASH ON) # the crash e2e cases need it
+elseif(TARGET KF6::Crash)
+    message(STATUS "tick-tock-notifications: no TickTock::CrashGuard (tick-tock-pie-engine with SH-C2); the app will not restart after a crash")
 else()
     message(STATUS "tick-tock-notifications: no KF6Crash; the app will not restart after a crash")
 endif()
