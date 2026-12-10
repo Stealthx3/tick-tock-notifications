@@ -1,5 +1,9 @@
 # Status
 
+## e2e slices: a minimal XDG menu for KService (2026-12-10, in review)
+
+After #62, shell#87 still failed `e2e.slices` on Ubuntu 26.04 only: the CI result lists `Settings(dim)`. KService indexes applications through the XDG menu; the image installs no `applications.menu`, and KService's built-in fallback menu only came with KF 6.29 (kservice 761b3752), so on KF 6.24 no application was known and the Settings slice stayed dimmed (the Dell and Arch have KF 6.29 or later, so they passed). Reproduced in `ubuntu:26.04` with a KService probe: the desktop entry alone is not found; with a minimal menu it is. `run-e2e.sh` now writes the entry and the menu for the slices case before KWin starts, and gives each case its own `XDG_CACHE_HOME`. Checked on the Dell against pie engine main (719f3ca), `ctest --no-tests=error -L e2e`: 27 e2e tests ran, all pass (Settings enabled in slices; each case's ksycoca in its own cache folder).
+
 ## e2e slices aims at slices by label (2026-12-10, in review)
 
 Shell pins round 19 (shell#87, Ubuntu 26.04): `e2e.slices` failed with every component at main ("check settings FAIL want 'settings:2' got 'action:1:yes'"): the case stroked fixed angles on an eight-slice half circle, and pie engine main lays the fan out differently, so the Settings stroke chose nothing. The host's test interface gains `SliceCenter(label)` (where the engine draws that slice of the open pie, its icon box; the band's middle on older engines), and the case picks Copy, App actions, Settings, Open, Mute app and Snooze by name. Where a slice sits is the engine's to test. Checked on the Dell against pie engine main (719f3ca), `ctest --no-tests=error`: 2 e2e tests ran, `slices` (13 checks) and `holdpick` (4 checks), both pass.
