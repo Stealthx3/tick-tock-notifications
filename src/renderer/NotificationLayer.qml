@@ -283,6 +283,8 @@ Item {
         id: recallViewport
         objectName: "recallViewport"
         visible: root.center.recallOpen
+        // Under the history pie, faded back: the pie is read over it (NT-26).
+        opacity: root.openPie === "history" ? 0.25 : 1
         // An expanded row is not cut at the band's edge and lies over Clear
         // all and Do not disturb.
         readonly property bool lifted: root.raisedPills.some(p => p.inRecall)

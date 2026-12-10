@@ -383,6 +383,40 @@ private Q_SLOTS:
         QCOMPARE(arrived.count(), 2);
     }
 
+    // NT-29: "and 1 other" is never written; three are named.
+    void groupLineNamesThree()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"Mail"_s, u"Ben"_s, {{u"expireTimeout"_s, 0}}));
+        c.add(note(2, u"Mail"_s, u"Priya"_s, {{u"expireTimeout"_s, 0}}));
+        c.add(note(3, u"Mail"_s, u"Sam"_s, {{u"expireTimeout"_s, 0}}));
+        QString text;
+        for (const QVariantMap &r : c.beads()->rows()) {
+            text = r.value(u"text"_s).toString();
+        }
+        QCOMPARE(text, u"Sam, Priya and Ben"_s);
+        c.add(note(4, u"Mail"_s, u"Ann"_s, {{u"expireTimeout"_s, 0}}));
+        for (const QVariantMap &r : c.beads()->rows()) {
+            text = r.value(u"text"_s).toString();
+        }
+        QCOMPARE(text, u"Ann, Sam and 2 others"_s);
+    }
+
+    // NT-30: a reminder shows a time of day, not "now".
+    void reminderShowsATime()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"org.kde.kalendarac"_s, u"Ferry"_s, {{u"kind"_s, u"reminder"_s}}));
+        QString time;
+        for (const QVariantMap &r : c.beads()->rows()) {
+            time = r.value(u"time"_s).toString();
+        }
+        QVERIFY(!time.isEmpty());
+        QVERIFY(time != u"now"_s);
+    }
+
     // NT-02: restored ids meet neither the server's nor the download jobs'.
     void restoredIdsMeetNoJobs()
     {

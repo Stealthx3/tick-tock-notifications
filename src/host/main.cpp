@@ -697,6 +697,15 @@ private Q_SLOTS:
         const QRectF footprint = parseRect(p.value(u"Footprint"_s).toString());
         const QRectF clock = parseRect(p.value(u"ClockRect"_s).toString());
         QRectF recall = parseRect(p.value(u"RecallRect"_s).toString());
+        if (recall.isEmpty() && p.contains(u"RecallRect"_s) && m_lastRecall.isValid()) {
+            // The Timepiece has no recall button for a moment (it folded to a
+            // bead): keep the last anchor, so an open recall list stays where
+            // it was (LW-10).
+            return;
+        }
+        if (!recall.isEmpty()) {
+            m_lastRecall = recall;
+        }
         if (recall.isEmpty() && !clock.isEmpty()) {
             // An older Timepiece without RecallRect: the button (32 px) sits
             // next to the clock, toward the middle of The Timepiece
@@ -713,6 +722,7 @@ private Q_SLOTS:
     }
 
 private:
+    QRectF m_lastRecall; ///< the Timepiece's last recall button (LW-10)
     QRectF layerRect(const char *function) const
     {
         QVariant r;
