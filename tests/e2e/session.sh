@@ -300,6 +300,13 @@ kinds)
     waitmatch Beads "*download:1:0.6*" 30
     checkmatch download-fills "*download:1:0.6*" "$(prop Beads)"
     call Snapshot "string:$h/kinds.png" >/dev/null
+    # NT-31: an expanded group lists its members.
+    g3=$(send "Post" "Sam" "Three"); g4=$(send "Post" "Ben" "Four")
+    waitmatch Beads "*:$g4+$g3:*" 20
+    b=$(prop Beads | tr '|' '\n' | grep ":$g4+$g3:" | cut -d: -f3); "$TT_FAKE" move "$(xof "$b")" "$(yof "$b")" sleep 900
+    rows=$(call ItemRect string:groupMembers); info "group members $rows"
+    check group-lists-members yes "$([ -n "$rows" ] && [ "$(echo "$rows" | cut -d, -f4)" -gt 20 ] && echo yes || echo no)"
+    "$TT_FAKE" move 20 20 sleep 300
     edgecheck glass-anti-aliased "$h/kinds.png" "$(call ItemRect string:bead)" glass 18
     ;;
 edges)
