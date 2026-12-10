@@ -383,6 +383,13 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
 
+## Keyboard after a reply (2026-12-07, audit NT-07, input IN-5, live walk LW-71)
+
+- A reply sent or let go hands the keys back to recall when it is open (Esc closes it, the arrows scroll), else to the layer.
+- A reply field whose notification goes away (the app closed it) no longer keeps the keyboard.
+- While a reply field is open in recall, the list's input area is off, so presses reach the field (IN-5).
+- The keys go back one event later, once the list's input area is on again (LW-71: after a reply typed in recall, Esc and outside clicks closed nothing).
+- e2e `replykeys` (the pie path and the pointer path, Esc and an outside click); test property `WantsKeyboard`.
 ## Test hooks and crash tests (2026-12-07, audit NT-10, NT-11, NT-23; integration's process item)
 
 - `CrashForTests` marks the process non-dumpable before its fault. Our crash e2e had sent cores through systemd-coredump to DrKonqi's launcher in the logged-in session (journal, 2026-12-06 22:38), whose "closed unexpectedly" notifications reached the live server and rewrote its recall file. With no dump that path is closed. KCrash still restarts.
@@ -413,4 +420,10 @@ PR 42 (2026-12-05) was merged into `recall-zoom` after that branch had already l
 
 - Not reproduced. In one held stroke the pie opens under the held button, the stroke aims, and the release chooses the slice (e2e `holdpick`, on the Dell at 1366x768). The pie engine shows the same in engine#89.
 - The audit's walk most likely pressed and released in two fake-input runs. KWin lets go of a fake-input button when its client goes, so the hub took the release (it keeps the pie open) and the later "up" had no press behind it. A held stroke must stay in one fake-input run (see `holdpick`).
+
+## Maintainer decisions (2026-12-08)
+
+- Answering or declining a call has no keyboard path. The open point is closed with no change.
+- NT-27: the notification pie's half hub stays as it is.
+- Notification sounds follow themes' All sounds master. They play through themes' `FeedbackSounds`, which applies the `[Sound]` settings (master `FeedbackVolume`) itself, so nothing changes here. Check again when themes#107 lands.
 
