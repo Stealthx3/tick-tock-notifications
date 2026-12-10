@@ -415,3 +415,9 @@ PR 42 (2026-12-05) was merged into `recall-zoom` after that branch had already l
 - Not reproduced. In one held stroke the pie opens under the held button, the stroke aims, and the release chooses the slice (e2e `holdpick`, on the Dell at 1366x768). The pie engine shows the same in engine#89.
 - The audit's walk most likely pressed and released in two fake-input runs. KWin lets go of a fake-input button when its client goes, so the hub took the release (it keeps the pie open) and the later "up" had no press behind it. A held stroke must stay in one fake-input run (see `holdpick`).
 
+## Maintainer decisions (2026-12-08)
+
+- Answering or declining a call has no keyboard path. The open point is closed with no change.
+- NT-27: the notification pie's half hub stays as it is.
+- Notification sounds follow themes' All sounds master. They play through themes' `FeedbackSounds`, which applies the `[Sound]` settings (master `FeedbackVolume`) itself, so nothing changes here. Check again when themes#107 lands.
+
