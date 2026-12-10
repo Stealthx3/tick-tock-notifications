@@ -735,6 +735,60 @@ crashloop)
     check stays-down "none" "${back:-none}"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
     ;;
+replykeys)
+    # NT-07: after a reply in recall the keys are recall's again (Esc closes
+    # it); a reply field whose notification goes lets the keyboard go. The
+    # reply field opens from the pill's Reply button.
+    replyfield() { call ItemCenter string:replyInput; }
+    # From elsewhere first: a pill under a pointer that never moved is not hovered.
+    openreply() { p=$(call ItemCenter string:pill); "$TT_FAKE" move 100 100 sleep 150 move "$(xof "$p")" "$(yof "$p")" sleep 600
+        rb=$(call ItemCenter string:quick-reply); info "Reply at $rb"
+        "$TT_FAKE" move "$(xof "$rb")" "$(yof "$rb")" sleep 150 click left sleep 700; }
+    call SetDoNotDisturb boolean:true >/dev/null
+    id=$(send Chat Ann "In recall" '["inline-reply","Reply"]' "$nohints" 0)
+    call SetDoNotDisturb boolean:false >/dev/null
+    waitmatch Waiting "int32 1" 30
+    call ToggleRecall >/dev/null; sleep 0.6
+    openreply
+    check reply-field-open yes "$([ -n "$(replyfield)" ] && echo yes || echo no)"
+    "$TT_FAKE" key 28 sleep 400
+    check reply-field-closed yes "$([ -z "$(replyfield)" ] && echo yes || echo no)"
+    check recall-still-open "boolean true" "$(prop RecallOpen)"
+    "$TT_FAKE" key 1 sleep 500
+    check esc-closes-recall-after-reply "boolean false" "$(prop RecallOpen)"
+    id2=$(send Chat Bob "Showing" '["inline-reply","Reply"]' "$nohints" 0)
+    waitmatch Beads "*:$id2:*" 30
+    openreply
+    check reply-field-open-2 yes "$([ -n "$(replyfield)" ] && echo yes || echo no)"
+    check keyboard-while-replying "boolean true" "$(prop WantsKeyboard)"
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$id2" >/dev/null
+    "$TT_FAKE" move 100 100 sleep 600
+    check keyboard-let-go "boolean false" "$(prop WantsKeyboard)"
+    # LW-71: a reply typed in recall by the pointer (Reply, o, k, Enter):
+    # then Esc closes recall, and so does a click outside the list.
+    # A fresh notification each time: one already replied to offers no
+    # Reply button again.
+    closeit() { gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$1" >/dev/null 2>&1; }
+    closeit "$id"
+    for how in esc click; do
+        call SetDoNotDisturb boolean:true >/dev/null
+        rid=$(send Chat Cy "Reply by $how" '["inline-reply","Reply"]' "$nohints" 0)
+        call SetDoNotDisturb boolean:false >/dev/null
+        sleep 0.5
+        call ToggleRecall >/dev/null; sleep 0.6
+        check "recall-open-$how" "boolean true" "$(prop RecallOpen)"
+        openreply
+        "$TT_FAKE" key 24 key 37 sleep 200 key 28 sleep 800
+        check "typed-reply-$how" "reply:$rid:ok" "$(prop LastAction)"
+        if [ "$how" = esc ]; then
+            "$TT_FAKE" key 1 sleep 500
+        else
+            "$TT_FAKE" move 100 100 sleep 200 click left sleep 500
+        fi
+        check "recall-closed-by-$how-after-reply" "boolean false" "$(prop RecallOpen)"
+        closeit "$rid"
+    done
+    ;;
 second)
     # NT-11: a second copy exits and leaves the running one's bookkeeping alone.
     first=$(owner)

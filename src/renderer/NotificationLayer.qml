@@ -85,12 +85,30 @@ Item {
     // The rows that fit: beads are capped and recall scrolls (2026-12-01).
     Binding { target: root.center; property: "screenSize"; value: Qt.size(root.width, root.height) }
 
-    onReplyingToChanged: regionChanged()
+    onReplyingToChanged: {
+        regionChanged()
+        // The reply is sent or let go: the keys go back to recall when it is
+        // open (Esc closes it, the arrows scroll), else to the layer (NT-07).
+        // Later, once recallInput is enabled again (LW-71).
+        if (replyingTo === 0)
+            Qt.callLater(root.keysAfterReply)
+    }
+    function keysAfterReply() {
+        if (replyingTo !== 0 || pie.open)
+            return
+        (recallShown ? recallInput : root).forceActiveFocus()
+    }
     onFullInputChanged: regionChanged()
 
     Connections {
         target: root.center
         function onReplyFieldRequested(id) { root.replyingTo = id }
+        // Its notification went (the app closed it, or it was dismissed):
+        // no reply field is left to hold the keyboard (NT-07).
+        function onChanged() {
+            if (root.replyingTo > 0 && Object.keys(root.center.notification(root.replyingTo)).length === 0)
+                root.replyingTo = 0
+        }
         // The theme's notification sounds (rule 1.18): arriving as a bead
         // and pill, and folding to the recall button (Ember has no fold
         // sound yet: it stays silent).
@@ -106,8 +124,8 @@ Item {
     FeedbackSounds {
         id: sounds
         theme: ActiveTheme.theme
-        // Do not disturb mutes them (rule 1.18). PLACEHOLDER: volume and
-        // per-sound levels wait for the shared [Sound] settings.
+        // Do not disturb mutes them (rule 1.18). The volume and per-sound
+        // levels are the shared [Sound] settings, which FeedbackSounds reads.
         muted: root.center.doNotDisturb
         onPlayed: (event, url, volume, audible) => root.lastSound = event + " " + (audible ? "audible" : "muted")
     }
@@ -309,6 +327,9 @@ Item {
             anchors.fill: parent
             z: 10
             overList: root.center.recallOpen && !pie.open && root.replyingTo === 0
+            // Off while a reply field is open in recall: its presses must
+            // reach the field, not be swallowed here (input IN-5).
+            enabled: overList
             listOlderUp: root.olderUp
             onListScrollRequested: (amount, unit) => root.scrollRecallBy(amount, unit)
         }
