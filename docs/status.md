@@ -1,5 +1,9 @@
 # Status
 
+## e2e slices aims at slices by label (2026-12-10, in review)
+
+Shell pins round 19 (shell#87, Ubuntu 26.04): `e2e.slices` failed with every component at main ("check settings FAIL want 'settings:2' got 'action:1:yes'"): the case stroked fixed angles on an eight-slice half circle, and pie engine main lays the fan out differently, so the Settings stroke chose nothing. The host's test interface gains `SliceCenter(label)` (where the engine draws that slice of the open pie, its icon box; the band's middle on older engines), and the case picks Copy, App actions, Settings, Open, Mute app and Snooze by name. Where a slice sits is the engine's to test. Checked on the Dell against pie engine main (719f3ca), `ctest --no-tests=error`: 2 e2e tests ran, `slices` (13 checks) and `holdpick` (4 checks), both pass.
+
 ## Check first: inline reply and actions onto the quick replies (answered 2026-11-29)
 
 **Result: everything the bead, the pill and the notification pie need is in libnotificationmanager. No patch is needed, and apps keep sending notifications unchanged.** Measured on Plasma 6.8.3 (Arch, the lab's `arch-plasma` image): a probe linked to libnotificationmanager owned `org.freedesktop.Notifications` and `org.kde.JobViewServer` on a private session bus, and `gdbus` and a Qt D-Bus client played the apps.
