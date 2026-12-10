@@ -83,6 +83,9 @@ start() {
     if [ "$TT_CASE" = collapse ]; then
         motionarg="--motion 10"
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    elif [ "$TT_CASE" = fold ]; then
+        motionarg="--motion 10"
+        printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = speed ]; then
         motionarg=""
         printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
@@ -735,6 +738,18 @@ crashloop)
     done
     check stays-down "none" "${back:-none}"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
+    ;;
+fold)
+    # NT-06: the pill is seen folding into its bead (rule 6.3), at ten times
+    # the standard motion (3.2 s of fold).
+    id=$(send Tester "Fold" "into the bead")
+    waitmatch Beads "*:$id:*" 30
+    full=$(call ItemRect string:pill); info "full pill: $full"
+    waitmatch State "$id:Tester:docked" 60
+    sleep 0.8
+    mid=$(call ItemRect string:pill); info "folding pill: $mid"
+    fw=$(echo "$full" | cut -d, -f3); mw=$(echo "$mid" | cut -d, -f3)
+    check pill-seen-folding yes "$([ -n "$mw" ] && [ "$mw" -gt 2 ] && [ "$mw" -lt "${fw:-0}" ] && echo yes || echo no)"
     ;;
 replykeys)
     # NT-07: after a reply in recall the keys are recall's again (Esc closes
