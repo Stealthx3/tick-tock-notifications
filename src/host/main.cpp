@@ -54,6 +54,9 @@
 
 #include <QStandardPaths>
 #include <QThread>
+#ifdef Q_OS_LINUX
+#include <sys/prctl.h>
+#endif
 #include <QTime>
 #include <QTimer>
 
@@ -343,6 +346,13 @@ public Q_SLOTS:
     void CrashForTests()
     {
         if (qEnvironmentVariableIsSet("TICKTOCK_NOTIFICATIONS_TEST_CRASH")) {
+#ifdef Q_OS_LINUX
+            // No core dump: systemd-coredump would hand it to DrKonqi's
+            // launcher in the logged-in session, outside the test's own bus,
+            // and post "closed unexpectedly" there. KCrash's restart does
+            // not need the dump.
+            prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+#endif
             volatile int *nothing = nullptr;
             *nothing = 1;
         }
@@ -387,9 +397,12 @@ public Q_SLOTS:
         m_center->setProperty("doNotDisturb", on);
     }
     /// Saves what the surface draws to a PNG file (tests, plate comparison).
+    /// Only in a test run (TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1): otherwise
+    /// any client on the session bus could write a file anywhere the user
+    /// can (NT-10).
     bool Snapshot(const QString &path)
     {
-        return m_window->isVisible() && m_window->grabWindow().save(path);
+        return m_commitState && m_window->isVisible() && m_window->grabWindow().save(path);
     }
     /// Tests: the center of the first visible item with this objectName
     /// ("x,y" on the screen), or "" when there is none.
@@ -897,6 +910,32 @@ int main(int argc, char **argv)
     // brings the recall list back. DrKonqi still reports. A loop guard: after
     // three restarts within a minute this run starts without AutoRestart, so
     // the next crash stays down.
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    QCommandLineOption motion(u"motion"_s, u"Effects speed, over the settings' [Animation] AllEffects: 1 is standard (the half-speed look), 0 no animation."_s, u"scale"_s);
+    parser.addOptions({motion});
+    parser.process(app);
+
+    // One server per session: take the name before touching the runtime
+    // files, so a second copy (or one started by hand) leaves the running
+    // one's crash bookkeeping and recall list alone (NT-11). After a crash
+    // KCrash starts this run while the crashed one may still own the name
+    // for a moment: wait for it to go, up to 10 s.
+    auto bus = QDBusConnection::sessionBus();
+    bool named = false;
+    for (int i = 0; i < 50; ++i) {
+        if (bus.registerService(u"org.ticktock.Notifications"_s)) {
+            named = true;
+            break;
+        }
+        QThread::msleep(200);
+    }
+    if (!named) {
+        qCritical("tick-tock-notifications: org.ticktock.Notifications is taken (%s); another server runs here",
+                  qPrintable(bus.lastError().message()));
+        return 1;
+    }
+
     const int recentCrashes = crashesInLastMinute();
     QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
         QFile::remove(runtimeFile(u"notifications.running"_s));
@@ -912,12 +951,6 @@ int main(int argc, char **argv)
 #else
     Q_UNUSED(recentCrashes)
 #endif
-
-    QCommandLineParser parser;
-    parser.addHelpOption();
-    QCommandLineOption motion(u"motion"_s, u"Effects speed, over the settings' [Animation] AllEffects: 1 is standard (the half-speed look), 0 no animation."_s, u"scale"_s);
-    parser.addOptions({motion});
-    parser.process(app);
 
     QQmlApplicationEngine engine;
     auto *images = new NotificationImages; // the engine owns it
@@ -950,14 +983,7 @@ int main(int argc, char **argv)
     source.setWindow(window);
     source.setImages(images);
 
-    auto bus = QDBusConnection::sessionBus();
-    bool registered = bus.registerObject(u"/Notifications"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals);
-    // After a crash KCrash starts this run while the crashed one may still
-    // own the name for a moment: wait for it to go, up to 10 s.
-    for (int i = 0; registered && i < 50 && !bus.registerService(u"org.ticktock.Notifications"_s); ++i) {
-        registered = i < 49;
-        QThread::msleep(200);
-    }
+    const bool registered = bus.registerObject(u"/Notifications"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAllSignals);
     if (!registered) {
         qWarning("tick-tock-notifications: cannot register on the session bus: %s", qPrintable(bus.lastError().message()));
     }
