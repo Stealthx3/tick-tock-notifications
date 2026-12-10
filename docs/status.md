@@ -393,6 +393,12 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - A group of three names all three ("Sam, Priya and Ben"); four or more say "and N others".
 - A reminder shows a time of day, never "now". The event time is still an open point: no standard carries it.
 - A right click, or a held press, anywhere on an expanded pill opens its pie.
+## Test hooks and crash tests (2026-12-07, audit NT-10, NT-11, NT-23; integration's process item)
+
+- `CrashForTests` marks the process non-dumpable before its fault. Our crash e2e had sent cores through systemd-coredump to DrKonqi's launcher in the logged-in session (journal, 2026-12-06 22:38), whose "closed unexpectedly" notifications reached the live server and rewrote its recall file. With no dump that path is closed. KCrash still restarts.
+- `Snapshot` writes a file only in a test run (`TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1`).
+- The server takes `org.ticktock.Notifications` before it touches the runtime files, and exits (1) when another one holds it. A second copy, or `--help`, no longer counts a phantom crash or deletes the running one's recall list. e2e `second`.
+- e2e `crashloop` checks for 20 s that nothing comes back after the guard, not 6 s.
 ## Anti-aliasing on main (2026-12-07, audit NT-01)
 
 PR 42 (2026-12-05) was merged into `recall-zoom` after that branch had already landed, so its anti-aliasing never reached main. Main has carried aliased edges since; the audit found it in the 1366×768 renders. Re-landed and extended:
