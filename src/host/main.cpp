@@ -200,6 +200,9 @@ class NotificationsHost : public QObject
     Q_PROPERTY(QString Screen READ screenName)
     /// The last notification sound played or muted (tests): "event audible".
     Q_PROPERTY(QString LastSound READ lastSound)
+    /// The surface asks for the keyboard (tests): a pie, a reply field or
+    /// recall is open.
+    Q_PROPERTY(bool WantsKeyboard READ wantsKeyboard)
 
 public:
     /// `fixedMotion`: the --motion option, which wins over the settings
@@ -328,6 +331,7 @@ public:
     QString beadsText() const { return rowsText("beads"); }
     QString recallText() const { return rowsText("recall"); }
     QString lastSound() const { return m_layer->property("lastSound").toString(); }
+    bool wantsKeyboard() const { return m_layer->property("wantsKeyboard").toBool(); }
     QString screenName() const { return m_window->screen() ? m_window->screen()->name() : QString(); }
     double motionScale() const { return m_layer->property("motionScale").toDouble(); }
     double notificationScale() const { return m_layer->property("notificationScale").toDouble(); }
