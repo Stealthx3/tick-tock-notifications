@@ -39,6 +39,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QSaveFile>
+#include <QtMath>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
@@ -426,6 +427,37 @@ public Q_SLOTS:
         }
         const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
         return u"%1,%2,%3,%4"_s.arg(qRound(r.x())).arg(qRound(r.y())).arg(qRound(r.width())).arg(qRound(r.height()));
+    }
+    /// Tests: the middle of the open pie's slice with this label, in the
+    /// newest level ("x,y" on the screen), or "" when there is none. Where a
+    /// slice sits is the pie engine's; a test aims at it by name.
+    QString SliceCenter(const QString &label)
+    {
+        const QVariantList levels = m_pie->property("levels").toList();
+        if (levels.isEmpty()) {
+            return {};
+        }
+        const QVariantMap level = levels.last().toMap();
+        for (const QVariant &s : level.value(u"slices"_s).toList()) {
+            const QVariantMap m = s.toMap();
+            if (m.value(u"label"_s).toString() != label) {
+                continue;
+            }
+            QPointF p;
+            if (m.contains(u"iconX"_s)) {
+                // Where the engine draws the slice's icon, whatever its form.
+                p = QPointF(m.value(u"iconX"_s).toDouble(), m.value(u"iconY"_s).toDouble());
+            } else {
+                // Older engines: the middle of the band, at the slice's
+                // angle (degrees clockwise from straight up).
+                const double band = (level.value(u"innerRadius"_s).toDouble() + level.value(u"radius"_s).toDouble()) / 2;
+                const double a = qDegreesToRadians(m.value(u"center"_s).toDouble() - 90);
+                p = QPointF(level.value(u"x"_s).toDouble() + band * std::cos(a), level.value(u"y"_s).toDouble() + band * std::sin(a));
+            }
+            const QPointF c = m_layer->mapToScene(p);
+            return u"%1,%2"_s.arg(qRound(c.x())).arg(qRound(c.y()));
+        }
+        return {};
     }
     void ReloadSettings()
     {
