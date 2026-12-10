@@ -99,7 +99,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     # Every case but lifecycle changes the surface's input region or keyboard
     # mode after its first frame, which needs the host's test-only state
     # commit while the lab's headless nested KWin cannot composite.
-    set(_cases lifecycle migrate speed screens sound)
+    set(_cases lifecycle migrate speed screens sound second)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
         list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse slices recallzoom holdpick a11y)
     else()
