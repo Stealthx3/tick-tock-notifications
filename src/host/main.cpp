@@ -50,6 +50,7 @@
 #include <QScreen>
 #ifdef TICKTOCK_NOTIFICATIONS_HAS_KCRASH
 #include <KCrash>
+#include <crashguard.h>
 #endif
 
 #include <QStandardPaths>
@@ -831,11 +832,9 @@ private:
 
 namespace
 {
-// Crash bookkeeping in $XDG_RUNTIME_DIR/tick-tock/ (gone at logout):
-//   notifications.crashes   crash times in seconds, one per line
-//   notifications.running   present while a run is alive; one left behind
-//                           means the last run did not exit cleanly
+// In $XDG_RUNTIME_DIR/tick-tock/ (gone at logout):
 //   notifications.recall    the recall list, kept across a crash
+// The crash-loop guard keeps its own file there (TickTock::CrashGuard).
 QString runtimeFile(const QString &name)
 {
     QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
@@ -845,40 +844,6 @@ QString runtimeFile(const QString &name)
     dir += u"/tick-tock"_s;
     QDir().mkpath(dir);
     return dir + u"/"_s + name;
-}
-
-/// Notes a crash if the last run left its marker, drops crashes older than a
-/// minute, and returns how many are left (the restarts in the last 60 s).
-int crashesInLastMinute()
-{
-    const QString crashes = runtimeFile(u"notifications.crashes"_s);
-    const QString running = runtimeFile(u"notifications.running"_s);
-    const qint64 now = QDateTime::currentSecsSinceEpoch();
-    QList<qint64> times;
-    QFile in(crashes);
-    if (in.open(QIODevice::ReadOnly)) {
-        for (const QByteArray &l : in.readAll().split('\n')) {
-            bool ok = false;
-            const qint64 t = l.toLongLong(&ok);
-            if (ok && now - t < 60 && t <= now) {
-                times << t;
-            }
-        }
-    }
-    if (QFile::exists(running)) {
-        times << now;
-    }
-    QFile out(crashes);
-    if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        for (const qint64 t : times) {
-            out.write(QByteArray::number(t) + '\n');
-        }
-    }
-    QFile marker(running);
-    if (marker.open(QIODevice::WriteOnly)) {
-        marker.write(QByteArray::number(QCoreApplication::applicationPid()));
-    }
-    return int(times.size());
 }
 } // namespace
 
@@ -891,9 +856,9 @@ int main(int argc, char **argv)
     // Restarted after a crash, as plasmashell and tick-tock-home are: the
     // notification server must not stay gone for the rest of the login. The
     // new run takes org.freedesktop.Notifications again (Server::init) and
-    // brings the recall list back. DrKonqi still reports. A loop guard: after
-    // three restarts within a minute this run starts without AutoRestart, so
-    // the next crash stays down.
+    // brings the recall list back. DrKonqi still reports. The shared loop
+    // guard (SH-C2): after three restarts within a minute this run starts
+    // without AutoRestart, so the next crash stays down.
     QCommandLineParser parser;
     parser.addHelpOption();
     QCommandLineOption motion(u"motion"_s, u"Effects speed, over the settings' [Animation] AllEffects: 1 is standard (the half-speed look), 0 no animation."_s, u"scale"_s);
@@ -920,20 +885,16 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    const int recentCrashes = crashesInLastMinute();
     QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
-        QFile::remove(runtimeFile(u"notifications.running"_s));
         QFile::remove(runtimeFile(u"notifications.recall"_s)); // a clean quit starts empty
     });
 #ifdef TICKTOCK_NOTIFICATIONS_HAS_KCRASH
     KCrash::initialize();
-    if (recentCrashes >= 3) {
-        qWarning("tick-tock-notifications: %d crashes in the last minute; not restarting after the next one", recentCrashes);
-    } else {
+    if (TickTock::CrashGuard::allowAutoRestart(u"notifications"_s)) {
         KCrash::setFlags(KCrash::AutoRestart);
+    } else {
+        qWarning("tick-tock-notifications: restarted 3 times within 60 s; not restarting after the next crash");
     }
-#else
-    Q_UNUSED(recentCrashes)
 #endif
 
     QQmlApplicationEngine engine;
