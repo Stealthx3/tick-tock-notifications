@@ -391,6 +391,13 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
 
+## Recall placement and the history pie (2026-12-07: live walk LW-10, LW-43; audit NT-26, NT-42)
+
+- On the top and bottom edges the pills run away from the clock unless that side has no room for an expanded pill on the screen. Then they run toward it (an open Timepiece in a corner).
+- While the Timepiece has no recall button (folded to a bead), the last anchor stays, so an open recall list does not jump.
+- A history-pie leaf that can neither run its default action nor start anything is dimmed, as Open is.
+- The recall list fades back under the history pie.
+- e2e `dnd` clicks the recall Do not disturb button twice (NT-42).
 ## Pill fixes from the audit (2026-12-07: NT-06, NT-09, NT-15, NT-29, NT-30, NT-35, NT-36, NT-37, LW-18, LW-19)
 
 - The fold is seen: the pill stays drawn while its width runs down into the bead (e2e `fold`, at ten times the standard motion).

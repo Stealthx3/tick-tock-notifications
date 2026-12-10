@@ -42,7 +42,7 @@ double clockForScreen(double width, double height)
     return std::clamp(0.06 * std::min(width, height), 44.0, 80.0);
 }
 
-ListGeometry listGeometry(const Anchor &a, const ListMetrics &m)
+ListGeometry listGeometry(const Anchor &a, const ListMetrics &m, double screenWidth)
 {
     ListGeometry g;
     g.dock = {a.recall.cx(), a.recall.cy()};
@@ -59,6 +59,18 @@ ListGeometry listGeometry(const Anchor &a, const ListMetrics &m)
         g.step = {0, sign * row};
         // The pills run away from the clock (plate p. 136).
         g.pillSide = {a.clock.cx() > a.recall.cx() ? -1.0 : 1.0, 0};
+        if (screenWidth > 0) {
+            // An expanded pill is 1.3 times as long (BeadPill.qml), with a
+            // small gap from its bead.
+            const double reach = m.bead / 2 + 6 * m.scale + m.pillLength * 1.3;
+            const bool leftFits = g.first.x - reach >= 0;
+            const bool rightFits = g.first.x + reach <= screenWidth;
+            if (g.pillSide.x < 0 && !leftFits && rightFits) {
+                g.pillSide.x = 1;
+            } else if (g.pillSide.x > 0 && !rightFits && leftFits) {
+                g.pillSide.x = -1;
+            }
+        }
         break;
     }
     case Edge::Right:
