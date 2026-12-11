@@ -344,8 +344,8 @@ private Q_SLOTS:
         c.setDoNotDisturb(false);
         c.add(note(4, u"Other"_s, u"d"_s));
         QCOMPARE(arrived.count(), 2);
-        c.update(note(4, u"Other"_s, u"d replaced"_s)); // arrives again
-        QCOMPARE(arrived.count(), 3);
+        c.update(note(4, u"Other"_s, u"d replaced"_s)); // showing: no second chime (NT-05)
+        QCOMPARE(arrived.count(), 2);
         c.add(note(5, u"Quiet"_s, u"e"_s, {{u"silent"_s, true}}));
         QVERIFY(c.silent(5)); // suppress-sound: the layer plays nothing
         QVERIFY(!c.silent(4));
@@ -361,6 +361,26 @@ private Q_SLOTS:
         c.setProgress(9, 0.5, true);
         QCOMPARE(c.beads()->get(0).value(u"progress"_s).toReal(), 0.5);
         QCOMPARE(c.beads()->get(0).value(u"kind"_s).toString(), u"download"_s);
+    }
+
+    // NT-05: an update to one already showing does not arrive (no chime);
+    // a replacement that brings one back from recall does.
+    void updateWhileShowingDoesNotArriveAgain()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        QSignalSpy arrived(&c, &NotificationCenter::arrived);
+        c.add(note(1, u"Player"_s, u"Song 1"_s));
+        QCOMPARE(arrived.count(), 1);
+        c.update(note(1, u"Player"_s, u"Song 2"_s));
+        c.update(note(1, u"Player"_s, u"Song 3"_s));
+        QCOMPARE(arrived.count(), 1);
+        QCOMPARE(c.notification(1).value(u"title"_s).toString(), u"Song 3"_s);
+        c.advance(10000); // folded into recall
+        QCOMPARE(c.phase(1), u"docked"_s);
+        c.update(note(1, u"Player"_s, u"Song 4"_s));
+        QCOMPARE(c.phase(1), u"showing"_s);
+        QCOMPARE(arrived.count(), 2);
     }
 
     // NT-29: "and 1 other" is never written; three are named.

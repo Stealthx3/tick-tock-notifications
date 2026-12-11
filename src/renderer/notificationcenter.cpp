@@ -807,6 +807,11 @@ void NotificationCenter::update(const QVariantMap &n)
         add(n);
         return;
     }
+    // Already on screen: the app only updated it (a player's next song, a
+    // chat's typing line). It shows the new text with a fresh arc, but does
+    // not chime again (NT-05). Out of sight (in recall or snoozed) and back
+    // as a pill, it arrives.
+    const bool wasShowing = phase(id) == u"showing"_s;
     QVariantMap &data = m_data[id];
     for (auto it = n.cbegin(); it != n.cend(); ++it) {
         data[it.key()] = it.value();
@@ -814,7 +819,7 @@ void NotificationCenter::update(const QVariantMap &n)
     data.remove(u"expired"_s); // a replacement is live again
     m_life.replace(incoming(data), now());
     settle();
-    if (phase(id) == u"showing"_s) {
+    if (!wasShowing && phase(id) == u"showing"_s) {
         Q_EMIT arrived(id);
     }
 }
