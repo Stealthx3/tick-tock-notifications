@@ -19,7 +19,7 @@ The `crash` and `crashloop` e2e cases crash the server on purpose. Under systemd
 
 ## Status files
 
-From this PR on, each PR adds its own entry under `docs/status/` (`<date>-<branch>.md`). `docs/status.md` keeps its old entries, with a line pointing here.
+From this PR on, each PR adds its own entry under `docs/status/` (`<date>-<branch>.md`). `docs/status.md` keeps its old entries, with a line pointing here. `CLAUDE.md`'s status lines say the same (the maintainer's answer): write the pull request's entry here, and read `docs/status.md` with the newest files here.
 
 ## Checked on the Dell
 
