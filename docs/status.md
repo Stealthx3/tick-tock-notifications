@@ -1,5 +1,11 @@
 # Status
 
+## e2e dnd and fold fixed for shell pins round 20 (2026-12-11, in review)
+
+Shell#93 (run 48695130341) failed two cases of ours:
+- `e2e.dnd`, every Plasma leg, `button-turns-it-off`: the second click on the recall list's Do not disturb button (NT-42 test, #57) came from a new fake-input run with no motion first, and such a click reaches no surface: the host neither saved nor reloaded anything (reproduced on the Dell with no Timepiece at all; even 1.5 s later a click without motion is lost, after a 1 px move it works). Not the Timepiece's. The case now moves onto the button again before the second click.
+- `e2e.fold`, Arch: at ten times the motion the pill may start folding before it has fully opened, and on a slower runner the width was never read twice the same, so #64's wait never settled. The case now samples the pill's width from arrival until it has docked and gone (25 s at most) and passes when, after its widest, it is seen drawn and narrower.
+
 ## e2e fold waits for the pill to open (2026-12-10, in review)
 
 Shell pins round 20 (shell#93, run 48666204244) failed `e2e.fold` on all three Plasma legs: "full pill" read empty. The case (new in #52) read the pill once, as soon as the bead was in; at ten times the motion the pill is still opening then and not yet drawn. A test timing fault, not a regression in the pill. The case now reads the pill until two readings agree. Checked on the Dell against pie engine main (719f3ca): the one-shot reading is empty there too; with the wait, `e2e.fold` passes 3 runs out of 3 (the full pill after 18 readings, 309 px; folding 0.8 s later, 299 px).

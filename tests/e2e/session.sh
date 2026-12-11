@@ -639,7 +639,10 @@ dnd)
     d=$(call ItemCenter string:recall-dnd); info "dnd button at $d"
     "$TT_FAKE" move "$(xof "$d")" "$(yof "$d")" sleep 200 click left sleep 800
     check button-turns-it-on "boolean true" "$(prop DoNotDisturb)"
-    "$TT_FAKE" click left sleep 800
+    # A click from a new fake-input run, with no motion first, reaches no
+    # surface (shell#93: the second click here was lost, even 1.5 s later),
+    # so the pointer moves onto the button again: one pixel off, then back.
+    "$TT_FAKE" move "$(($(xof "$d") + 1))" "$(yof "$d")" sleep 100 move "$(xof "$d")" "$(yof "$d")" sleep 200 click left sleep 800
     check button-turns-it-off "boolean false" "$(prop DoNotDisturb)"
     ;;
 onepie)
@@ -751,24 +754,27 @@ crashloop)
     ;;
 fold)
     # NT-06: the pill is seen folding into its bead (rule 6.3), at ten times
-    # the standard motion (3.2 s of fold).
+    # the standard motion (3.2 s of fold). Its width is sampled from arrival
+    # until the bead has docked and the pill is gone (25 s at most): after its
+    # widest, it must be seen drawn and narrower (shell#93: at ten times the
+    # motion it may start folding before it has fully opened, and a slow
+    # runner never read the same width twice).
     id=$(send Tester "Fold" "into the bead")
     waitmatch Beads "*:$id:*" 30
-    # The full pill: at ten times the motion it is still opening when the bead
-    # is in (shell#93: read at once, it was not drawn yet). Its width is read
-    # until two readings agree.
-    full=""; prev=""; n=0; info "pill at once: '$(call ItemRect string:pill)'"
-    while [ "$n" -lt 50 ]; do
-        full=$(call ItemRect string:pill)
-        [ -n "$full" ] && [ "$full" = "$prev" ] && break
-        prev="$full"; n=$((n + 1)); sleep 0.15
+    widths=""; docked=""; t0=$(date +%s)
+    while [ $(($(date +%s) - t0)) -lt 25 ]; do
+        w=$(call ItemRect string:pill | cut -d, -f3)
+        widths="$widths ${w:--}"
+        case "$(prop State)" in *"$id:Tester:docked"*) docked=yes ;; esac
+        [ -n "$docked" ] && [ -z "$w" ] && break
+        sleep 0.1
     done
-    info "full pill: $full (after $n readings)"
-    waitmatch State "$id:Tester:docked" 60
-    sleep 0.8
-    mid=$(call ItemRect string:pill); info "folding pill: $mid"
-    fw=$(echo "$full" | cut -d, -f3); mw=$(echo "$mid" | cut -d, -f3)
-    check pill-seen-folding yes "$([ -n "$mw" ] && [ "$mw" -gt 2 ] && [ "$mw" -lt "${fw:-0}" ] && echo yes || echo no)"
+    info "docked: ${docked:-no}; pill widths:$widths"
+    check pill-seen-folding yes "$(echo "$widths" | awk '{ max = 0; at = 0
+        for (i = 1; i <= NF; i++) if ($i != "-" && $i + 0 > max) { max = $i + 0; at = i }
+        seen = "no"
+        for (i = at + 1; i <= NF; i++) if ($i != "-" && $i + 0 > 2 && $i + 0 < max) seen = "yes"
+        print (max > 20 ? seen : "no") }')"
     ;;
 replykeys)
     # NT-07: after a reply in recall the keys are recall's again (Esc closes
