@@ -403,6 +403,18 @@ Integration CI failed `e2e.crash` and `e2e.crashloop`: on Ubuntu 26.04 the build
 
 Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `kill`, and does not restart a run that crashes within some seconds of starting. The `crash` and `crashloop` cases now call `CrashForTests` (D-Bus, only with `TICKTOCK_NOTIFICATIONS_TEST_CRASH` set, which the harness sets for these two cases), let each run live 11 s, and follow the owner of the `org.freedesktop.Notifications` name. Passed on the Dell with DrKonqi, with it hidden (unshare, bind mount), and hidden under 4 busy loops.
 
+## Minor fixes from the audit (2026-12-07: NT-13, NT-14, NT-16, NT-17, NT-18, NT-20, NT-21, NT-22, NT-24, NT-34)
+
+- A notification replaced or snoozed during its dock flight is no longer also flying to the button.
+- Do not disturb turned off by hand within its hours stays off until that span ends, not until a poll happens to land outside the hours.
+- An app's inhibition (`Inhibit`: a call, a presentation) is Do not disturb while it lasts. Calls and persistent ones still show, as with the switch.
+- Every arrival is announced to screen readers (a bead's later ones and replacements too). The accessible description is plain text, without the body's tags.
+- Beads and pills sit on whole pixels.
+- The recall buttons are translatable, and as wide as their labels need.
+- The amber is one property of the layer, until themes has a token.
+- A download shows its percentage where the time usually is.
+- Hidden arcs are not worked out on every tick.
+
 ## Sound once per arrival (2026-12-07, audit NT-05)
 
 An app updating a notification already on screen (`replaces_id`) shows the new text with a fresh arc, but no longer plays the arrival sound again. Brought back from recall or a snooze by a replacement, it still arrives with its sound. A burst of arrivals is the theme layer's to space out (a minimum gap in `FeedbackSounds`, routed to tick-tock-themes).

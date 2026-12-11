@@ -109,8 +109,9 @@ Item {
     transform: Translate { x: bp.fromX * (1 - bp.entered); y: bp.fromY * (1 - bp.entered) }
 
     // Where it stands: its slot, or the recall button once it lands.
-    x: landing ? center.dockPoint.x : cx
-    y: landing ? center.dockPoint.y : cy
+    // Whole pixels, so 1 px rims stay crisp (NT-18).
+    x: Math.round(landing ? center.dockPoint.x : cx)
+    y: Math.round(landing ? center.dockPoint.y : cy)
     // Expanded, and until the expansion has fully receded, it lies over
     // everything else here and keeps the pointer (maintainer, 2026-12-04).
     readonly property bool raised: expanded || pill.height > thick + 0.5 || pill.width > pillLen + 0.5
@@ -192,14 +193,14 @@ Item {
     // politely; a fold, a dock and a fade say nothing.
     Accessible.role: Accessible.StaticText
     Accessible.name: (count > 1 ? qsTr("%1, %2 new").arg(appName).arg(count) : appName) + ": " + title
-    Accessible.description: (body !== undefined && body !== null && body !== "" ? body : text) + ". " + time
+    // Plain text: the body is styled text, and its tags are not read out (NT-17).
+    Accessible.description: (body !== undefined && body !== null && body !== "" ? body.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : text) + ". " + time
     Accessible.ignored: docking
     Component.onCompleted: {
         enter()
         host.regionChanged()
-        if (!inRecall && !docking && nid > 0) {
-            Accessible.announce(Accessible.name, Accessible.Polite)
-        }
+        // The arrival is announced by the layer, for every one that arrives
+        // (a bead's later ones and replacements too; NT-16).
     }
     Component.onDestruction: {
         host.setRaised(bp, false)
@@ -222,7 +223,7 @@ Item {
     onHoveredChanged: setHeld(hovered)
 
     ThemePalette { id: themePalette }
-    readonly property color amber: "#f2a516" // PLACEHOLDER shade
+    readonly property color amber: host.amber // one shade, the layer's (NT-21)
 
     // ---- Pointer ----------------------------------------------------------------
     // First, so the pill's own buttons (quick replies, Answer and Decline)
@@ -311,8 +312,8 @@ Item {
         // line is the pill's last.
         readonly property real baseX: bp.side < 0 ? -bp.bead / 2 - bp.gap - width : bp.bead / 2 + bp.gap
         readonly property real baseY: bp.grow > 0 ? -bp.thick / 2 : bp.thick / 2 - height
-        x: baseX + bp.shiftX
-        y: baseY + bp.shiftY
+        x: Math.round(baseX + bp.shiftX)
+        y: Math.round(baseY + bp.shiftY)
         radius: bp.thick / 2
         color: themePalette.window
         border.color: themePalette.mid
@@ -378,7 +379,10 @@ Item {
                     anchors.right: parent.right
                     anchors.verticalCenter: titleText.verticalCenter
                     Accessible.ignored: true
-                    text: bp.expanded && bp.appName !== bp.title ? bp.appName + " · " + bp.time : bp.time
+                    // A download shows how far it has got where the time usually
+                    // is (plate nt-variants; NT-22).
+                    text: bp.kind === "download" && bp.progress >= 0 ? Math.round(bp.progress * 100) + "%"
+                        : bp.expanded && bp.appName !== bp.title ? bp.appName + " · " + bp.time : bp.time
                     // A call has no time (plate nt-variants; NT-36), and a long
                     // app name never takes the title's room (NT-15).
                     visible: !bp.isCall
@@ -612,8 +616,8 @@ Item {
         Accessible.ignored: true
         width: bp.bead
         height: bp.bead
-        x: -width / 2
-        y: -height / 2
+        x: -Math.round(width / 2)
+        y: -Math.round(height / 2)
         scale: bp.landing ? 0.5 : 1
         Behavior on scale { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms } }
 
@@ -707,7 +711,9 @@ Item {
             // Qt 6.11's curve renderer; older Qt draws the pause solid).
             preferredRendererType: Shape.CurveRenderer
             visible: !bp.inRecall && !bp.docking
-            readonly property real f: bp.center.fraction(bp.nid, bp.center.clock)
+            // Only while drawn: hidden arcs (recall rows, docking) are not
+            // worked out on every tick (NT-24).
+            readonly property real f: visible ? bp.center.fraction(bp.nid, bp.center.clock) : 0
             ShapePath {
                 strokeColor: bp.amber
                 strokeWidth: Math.max(2.5, 4.5 * bp.u)

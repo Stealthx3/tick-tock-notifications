@@ -363,6 +363,22 @@ private Q_SLOTS:
         QCOMPARE(c.beads()->get(0).value(u"kind"_s).toString(), u"download"_s);
     }
 
+    // NT-13: replaced just after it folds, it is not also flying to the button.
+    void replaceDuringTheDockFlight()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        c.advance(5000); // folded: docking now
+        QCOMPARE(c.phase(1), u"docked"_s);
+        c.update(note(1, u"Chat"_s, u"Ann again"_s));
+        QCOMPARE(c.phase(1), u"showing"_s);
+        for (const QVariantMap &r : c.beads()->rows()) {
+            QVERIFY2(!r.value(u"docking"_s).toBool(), "a docking row is left for a showing one");
+        }
+        QCOMPARE(c.property("waitingCount").toInt(), 0);
+    }
+
     // NT-05: an update to one already showing does not arrive (no chime);
     // a replacement that brings one back from recall does.
     void updateWhileShowingDoesNotArriveAgain()

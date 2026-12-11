@@ -25,8 +25,21 @@ int main(int argc, char **argv)
         hold = args[i + 1].toInt();
         args.remove(i, 2);
     }
+    // --inhibit: an app asking for quiet (a call, a presentation) for the
+    // --hold time; the inhibition lasts while this process is on the bus.
+    if (args.value(0) == u"--inhibit"_s) {
+        QDBusInterface notifications(u"org.freedesktop.Notifications"_s, u"/org/freedesktop/Notifications"_s, u"org.freedesktop.Notifications"_s);
+        QDBusReply<uint> cookie = notifications.call(u"Inhibit"_s, u"org.ticktock.Test"_s, u"e2e"_s, QVariantMap());
+        if (!cookie.isValid()) {
+            qCritical("Inhibit failed: %s", qPrintable(cookie.error().message()));
+            return 1;
+        }
+        QThread::msleep(hold);
+        notifications.call(u"UnInhibit"_s, cookie.value());
+        return 0;
+    }
     if (args.size() < 3) {
-        qCritical("usage: notifications-job-client <desktop entry> <title> <percent>... [--hold MS]");
+        qCritical("usage: notifications-job-client <desktop entry> <title> <percent>... [--hold MS] | --inhibit [--hold MS]");
         return 2;
     }
     QDBusInterface server(u"org.kde.JobViewServer"_s, u"/JobViewServer"_s, u"org.kde.JobViewServerV2"_s);

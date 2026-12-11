@@ -817,6 +817,7 @@ void NotificationCenter::update(const QVariantMap &n)
         data[it.key()] = it.value();
     }
     data.remove(u"expired"_s); // a replacement is live again
+    dropDocking(id); // back on screen: not still flying to the button (NT-13)
     m_life.replace(incoming(data), now());
     settle();
     if (!wasShowing && phase(id) == u"showing"_s) {
@@ -836,13 +837,8 @@ void NotificationCenter::setFields(uint id, const QVariantMap &fields)
     rebuild();
 }
 
-void NotificationCenter::remove(uint id)
+void NotificationCenter::dropDocking(uint id)
 {
-    if (!m_data.contains(id)) {
-        return;
-    }
-    m_life.remove(id);
-    m_data.remove(id);
     for (Docking &d : m_docking) {
         d.ids.removeAll(id);
     }
@@ -856,6 +852,16 @@ void NotificationCenter::remove(uint id)
             d.id = d.ids.front();
         }
     }
+}
+
+void NotificationCenter::remove(uint id)
+{
+    if (!m_data.contains(id)) {
+        return;
+    }
+    m_life.remove(id);
+    m_data.remove(id);
+    dropDocking(id);
     rebuild();
     schedule();
 }
@@ -1066,6 +1072,7 @@ void NotificationCenter::snooze(uint id, const QString &choice)
     } else {
         return;
     }
+    dropDocking(id); // out of sight: not still flying to the button (NT-13)
     m_snoozeWall[id] = wallNow() + delta; // the wall clock decides (NT-04)
     m_life.snooze(id, now() + delta, now());
     note(u"snooze:%1:%2"_s.arg(id).arg(choice));

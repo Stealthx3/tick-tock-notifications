@@ -263,6 +263,8 @@ private:
     using Ms = ticktock::notifications::Ms;
     Ms now() const;
     void step();
+    /// Takes `id` out of the beads flying to the recall button.
+    void dropDocking(uint id);
     void rebuild();
     void schedule();
     QVariantMap row(uint id, int slot, bool docking, const QPointF &at) const;
