@@ -99,17 +99,24 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     # Every case but lifecycle changes the surface's input region or keyboard
     # mode after its first frame, which needs the host's test-only state
     # commit while the lab's headless nested KWin cannot composite.
-    set(_cases lifecycle migrate speed screens sound second)
+    set(_cases lifecycle migrate speed screens sound second unheard)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
         list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y)
     else()
         message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall, dnd, overflow, onepie, layout, ontop, collapse, recallzoom and a11y need Qt's private Gui headers here; left out")
     endif()
     # A crash restart is KCrash's; without its development files the app has none.
+    set(_nocore "")
     get_property(_has_kcrash GLOBAL PROPERTY TICKTOCK_NOTIFICATIONS_HAS_KCRASH)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
         if(_has_kcrash)
             list(APPEND _cases crash crashloop)
+            # Preloaded into the server the crash cases crash on purpose: no
+            # core and no DrKonqi (tests/e2e/no-core.c, from tick-tock-table).
+            enable_language(C)
+            add_library(notifications-no-core MODULE e2e/no-core.c)
+            set_target_properties(notifications-no-core PROPERTIES AUTOMOC OFF LINKER_LANGUAGE C PREFIX "")
+            set(_nocore $<TARGET_FILE:notifications-no-core>)
         else()
             message(STATUS "tick-tock-notifications: e2e cases crash and crashloop need KF6Crash; left out")
         endif()
@@ -122,7 +129,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
             COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/run-e2e.sh" ${_case}
                 $<TARGET_FILE:tick-tock-notifications> "${_qml_path}"
                 $<TARGET_FILE:notifications-fake-input> $<TARGET_FILE:notifications-job-client>
-                "${CMAKE_CURRENT_SOURCE_DIR}/e2e" "${_timepiece}")
+                "${CMAKE_CURRENT_SOURCE_DIR}/e2e" "${_timepiece}" "${_nocore}")
         set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
             ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX}")
     endforeach()

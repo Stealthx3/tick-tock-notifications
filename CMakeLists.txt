@@ -27,6 +27,11 @@ include(FeatureSummary)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Strict Qt string casts on every target, tests included, whatever ECM's
+# compiler-settings level (Debian 13's set them, other legs might not): only
+# the Debian leg caught a C string passed as a QString in pie-engine#100 and
+# timepiece#125. Set here, every CI leg does.
+add_compile_definitions(QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_URL_CAST_FROM_STRING)
 
 option(TICKTOCK_BUILD_RENDERER "Build the renderer layer (QML module on Qt Quick)" ON)
 option(TICKTOCK_BUILD_HOST "Build the Plasma host layer where a component has one" ON)

@@ -241,7 +241,10 @@ public:
         // The hours begin and end on their own; polled, so a changed clock or
         // a resume from sleep is caught too.
         m_hoursTimer.setInterval(5000);
-        connect(&m_hoursTimer, &QTimer::timeout, this, [this] { applyDoNotDisturb(); });
+        connect(&m_hoursTimer, &QTimer::timeout, this, [this] {
+            freshenSettings();
+            applyDoNotDisturb();
+        });
         m_hoursTimer.start();
         m_regionTimer.setSingleShot(true);
         m_regionTimer.setInterval(0);
@@ -252,19 +255,26 @@ public:
         // Other parts of the shell hear Do not disturb change (KConfigWatcher).
         m_settings.doNotDisturbItem()->setWriteFlags(KConfigBase::Notify);
         migrateOldSettings(m_config);
-        m_watcher = KConfigWatcher::create(m_config);
-        connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &NotificationsHost::ReloadSettings);
-        const QString file = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/ticktockrc"_s;
-        m_files.addPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
-        if (QFile::exists(file)) {
+        // Tests only (TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH): neither watch,
+        // as if every notification of a change were lost (e2e unheard).
+        const bool watch = !qEnvironmentVariableIsSet("TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH");
+        if (watch) {
+            m_watcher = KConfigWatcher::create(m_config);
+            connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &NotificationsHost::ReloadSettings);
+        }
+        const QString file = settingsFile();
+        if (watch) {
+            m_files.addPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+        }
+        if (watch && QFile::exists(file)) {
             m_files.addPath(file);
         }
         // A save that replaces the file (KConfig's own does) leaves the watch
         // on the old one: watched again on every change, and reread when the
         // file at that name is not the one last read.
-        const auto rewatch = [this, file] {
+        const auto rewatch = [this, file, watch] {
             m_files.removePath(file);
-            if (QFile::exists(file)) {
+            if (watch && QFile::exists(file)) {
                 m_files.addPath(file);
             }
         };
@@ -279,6 +289,19 @@ public:
             }
         });
         ReloadSettings();
+        // kwriteconfig6 --notify can exit before KConfig's signal leaves for
+        // the bus, and then no process hears it (tick-tock-table#117); a file
+        // watch can miss a save too. So the file is looked at again where its
+        // settings decide something: as a notification arrives (Do not
+        // disturb, mute, hide delay), when recall opens, and with the hours
+        // poll. Connected before NotificationSource is made, so this runs
+        // before the arrival is handled.
+        connect(&NotificationManager::Server::self(), &NotificationManager::Server::notificationAdded, this, [this] {
+            freshenSettings();
+        });
+        connect(&NotificationManager::Server::self(), &NotificationManager::Server::notificationReplaced, this, [this] {
+            freshenSettings();
+        });
 
         // Where The Timepiece is.
         // Asked without blocking, one question at a time: a Timepiece that
@@ -366,6 +389,7 @@ public Q_SLOTS:
     /// The recall button's click (rule 6.6).
     void ToggleRecall()
     {
+        freshenSettings();
         QMetaObject::invokeMethod(m_center, "toggleRecall");
     }
     /// Scrolls recall by `rows`, positive toward the older end (the wheel).
@@ -465,7 +489,9 @@ public Q_SLOTS:
     }
     void ReloadSettings()
     {
-        m_read = QFileInfo(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/ticktockrc"_s).lastModified();
+        const QFileInfo file(settingsFile());
+        m_read = file.lastModified();
+        m_readSize = file.size();
         m_settings.load(); // rereads the file
         // GUESS 5 s by default (shell settings list).
         m_center->setProperty("hideDelay", int(readDelay(m_settings.hideDelay(), u"[Notifications]"_s).value_or(ticktock::notifications::defaultHideDelay)));
@@ -728,6 +754,21 @@ private Q_SLOTS:
     }
 
 private:
+    static QString settingsFile()
+    {
+        return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/ticktockrc"_s;
+    }
+    /// Rereads ticktockrc when the file there is not the one last read: a
+    /// change whose notification never came still counts.
+    void freshenSettings()
+    {
+        const QFileInfo file(settingsFile());
+        if (file.lastModified() == m_read && file.size() == m_readSize) {
+            return;
+        }
+        qCInfo(lcHost) << "settings: ticktockrc changed with no notification heard; reread";
+        ReloadSettings();
+    }
     QRectF m_lastRecall; ///< the Timepiece's last recall button (LW-10)
     QRectF layerRect(const char *function) const
     {
@@ -882,6 +923,7 @@ private:
     KConfigWatcher::Ptr m_watcher;
     QFileSystemWatcher m_files;
     QDateTime m_read; ///< ticktockrc's time when last read
+    qint64 m_readSize = -1; ///< and its size
     QTimer m_timepiecePoll;
     QTimer m_regionTimer;
     QString m_regionText;
