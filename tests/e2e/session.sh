@@ -681,6 +681,15 @@ dnd)
     checkmatch inhibited-goes-to-recall "*$q:Quiet:docked*" "$(prop State)"
     sleep 3
     check uninhibited "boolean false" "$(prop DoNotDisturb)"
+    # A change nobody was told of still counts: kwriteconfig6 --notify can
+    # exit before its signal leaves for the bus (tick-tock-table#117). The
+    # host rereads the file as a notification arrives, so the switch written
+    # here and the arrival sent straight after, with no wait, must meet.
+    printf '[Notifications]\nHideDelay=3\nDoNotDisturb=true\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    w=$(send Unheard "Written just now" "b")
+    sleep 0.5
+    checkmatch reread-on-arrival "*$w:Unheard:docked*" "$(prop State)"
+    info "rereads with no notification heard: $(grep -c 'no notification heard' "$h/app.log")"
     # NT-42: the recall button turns it on, and a second click turns it off.
     printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1
     call SetDoNotDisturb boolean:false >/dev/null
