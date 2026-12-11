@@ -26,9 +26,10 @@
 #
 # Usage: run-e2e.sh <case> <tick-tock-notifications> <qml import path>
 #                   <fake-input> <job-client> <e2e folder> [tick-tock-timepiece]
+#                   [notifications-no-core library, for the crash cases]
 # TICKTOCK_TEST_KEEP=<dir> keeps the logs and snapshots there.
 set -u
-CASE="$1"; APP="$2"; QMLPATH="$3"; FAKE="$4"; JOB="$5"; E2E="$6"; TIMEPIECE="${7:-}"
+CASE="$1"; APP="$2"; QMLPATH="$3"; FAKE="$4"; JOB="$5"; E2E="$6"; TIMEPIECE="${7:-}"; NOCORE="${8:-}"
 
 if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
     home="$TICKTOCK_TEST_KEEP/$CASE"; rm -rf "$home"; mkdir -p "$home"
@@ -67,7 +68,7 @@ fi
 outputs=""
 [ "$CASE" = screens ] && outputs="--output-count 2"
 
-TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_JOB="$JOB" TT_TIMEPIECE="$TIMEPIECE" \
+TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_JOB="$JOB" TT_TIMEPIECE="$TIMEPIECE" TT_NOCORE="$NOCORE" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
     QT_FORCE_STDERR_LOGGING=1 timeout 150 dbus-run-session -- kwin_wayland $backend $outputs --width "${TICKTOCK_TEST_WIDTH:-1280}" --height "${TICKTOCK_TEST_HEIGHT:-800}" --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1

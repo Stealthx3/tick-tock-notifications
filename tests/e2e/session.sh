@@ -64,6 +64,19 @@ start() {
     # A real fault for the crash cases: a signal sent with kill is returned from
     # by KCrash's handler where no DrKonqi starts (CI), so the process lives on.
     case "$TT_CASE" in crash|crashloop) export TICKTOCK_NOTIFICATIONS_TEST_CRASH=1 ;; esac
+    # Those crashes are intended: no core and no DrKonqi. Under
+    # systemd-coredump the kernel ignores RLIMIT_CORE, and every dump it pipes
+    # there starts DrKonqi's "crashed" notification in the real session. So
+    # the server also runs with notifications-no-core preloaded (undumpable
+    # before main) and KDE_DEBUG=1 (KCrash starts no DrKonqi itself). KCrash's
+    # restarts inherit all of it.
+    set --
+    case "$TT_CASE" in crash|crashloop)
+        if [ -n "${TT_NOCORE:-}" ]; then
+            ulimit -c 0
+            set -- env "LD_PRELOAD=$TT_NOCORE${LD_PRELOAD:+:$LD_PRELOAD}" TICKTOCK_NO_CORE_LOG=1 KDE_DEBUG=1
+        fi ;;
+    esac
     # The slices case's installed app (org.ticktock.e2e) is written by
     # run-e2e.sh, before KWin builds the service cache.
     # The a11y case: an accessibility bus, and Qt told to use it.
@@ -103,7 +116,7 @@ start() {
         waitname org.ticktock.Timepiece
     fi
     QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="org.ticktock.notifications.*.debug=true" \
-        TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 "$TT_APP" $motionarg >"$h/app.log" 2>&1 &
+        TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 "$@" "$TT_APP" $motionarg >"$h/app.log" 2>&1 &
     waitname org.ticktock.Notifications
     waitname org.freedesktop.Notifications
     sleep 1
@@ -129,6 +142,33 @@ await_restart() { # old pid
         fi
     done
     restart_tenths=$((i * 2)); return 1
+}
+# The crash cases: before each intended crash of $1, that it will leave no
+# core: the preload ran in this very process, and the kernel made the files in
+# its /proc entry root's, as for any undumpable process (root owns them
+# anyway when the test runs as root).
+crashed=""; crash_at=""; ncrash=0
+nocore_before() { # pid
+    [ -n "${TT_NOCORE:-}" ] || return 0
+    ncrash=$((ncrash + 1))
+    check "no-core-$ncrash" 1 "$(grep -c "tick-tock-no-core: pid $1 core limit 0, undumpable" "$h/app.log")"
+    [ "$(id -u)" = 0 ] || check "undumpable-$ncrash" 0 "$(stat -c %u "/proc/$1/status" 2>/dev/null)"
+    crashed="$crashed $1"; [ -n "$crash_at" ] || crash_at=$(date +%s)
+}
+# After them: where systemd-coredump runs, it has no entry for any of them
+# (an entry, even with no core stored, is what starts DrKonqi).
+nocore_after() {
+    [ -n "${TT_NOCORE:-}" ] && [ -n "$crashed" ] || return 0
+    if command -v coredumpctl >/dev/null 2>&1 && [ -d /run/systemd/system ] && grep -q systemd-coredump /proc/sys/kernel/core_pattern; then
+        sleep 3
+        n=0
+        for p in $crashed; do
+            n=$((n + 1))
+            check "no-coredump-$n" 0 "$(coredumpctl --no-pager list --no-legend --since="@$((crash_at - 1))" "$p" 2>/dev/null | grep -c .)"
+        done
+    else
+        info "no systemd-coredump here: no entries to ask for"
+    fi
 }
 # Anti-aliased edges (NT-01): blended pixels along a bead's curve in a
 # snapshot, at least <min>. Python 3 reads the PNG (tests/e2e/edgecheck.py).
@@ -725,6 +765,7 @@ crash)
     # Without DrKonqi KCrash does not restart a run that crashes within some
     # seconds of starting: let it live 11 s.
     sleep 11
+    nocore_before "$pid"
     call CrashForTests
     await_restart "$pid"
     info "restart took $restart_tenths tenths of a second"
@@ -736,6 +777,7 @@ crash)
     waitmatch State "$id:Tester:showing*" 50
     checkmatch works-again "$id:Tester:showing*" "$(prop State)"
     check server-on-the-bus "yes" "$(gdbus call --session -d org.freedesktop.DBus -o /org/freedesktop/DBus -m org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications | grep -q true && echo yes || echo no)"
+    nocore_after
     ;;
 crashloop)
     # The loop guard: three restarts within a minute, then the next crash
@@ -744,6 +786,7 @@ crashloop)
     pid=$(owner)
     while [ "$n" -lt 3 ]; do
         sleep 11 # as in crash
+        nocore_before "$pid"
         call CrashForTests
         await_restart "$pid"
         n=$((n + 1))
@@ -751,6 +794,7 @@ crashloop)
         pid="$np"
     done
     sleep 11
+    nocore_before "$pid"
     call CrashForTests
     # Down for as long as a restart is allowed to take above (60 s would make
     # the case too long; 20 s is past every restart measured, 5 s at load 12).
@@ -761,6 +805,7 @@ crashloop)
     done
     check stays-down "none" "${back:-none}"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
+    nocore_after
     ;;
 fold)
     # NT-06: the pill is seen folding into its bead (rule 6.3), at ten times
