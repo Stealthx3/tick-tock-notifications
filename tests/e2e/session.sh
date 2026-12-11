@@ -64,6 +64,9 @@ start() {
     # A real fault for the crash cases: a signal sent with kill is returned from
     # by KCrash's handler where no DrKonqi starts (CI), so the process lives on.
     case "$TT_CASE" in crash|crashloop) export TICKTOCK_NOTIFICATIONS_TEST_CRASH=1 ;; esac
+    # The unheard case: no settings watch at all, as if every notification
+    # of a change were lost.
+    [ "$TT_CASE" = unheard ] && export TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH=1
     # Those crashes are intended: no core and no DrKonqi. Under
     # systemd-coredump the kernel ignores RLIMIT_CORE, and every dump it pipes
     # there starts DrKonqi's "crashed" notification in the real session. So
@@ -681,15 +684,6 @@ dnd)
     checkmatch inhibited-goes-to-recall "*$q:Quiet:docked*" "$(prop State)"
     sleep 3
     check uninhibited "boolean false" "$(prop DoNotDisturb)"
-    # A change nobody was told of still counts: kwriteconfig6 --notify can
-    # exit before its signal leaves for the bus (tick-tock-table#117). The
-    # host rereads the file as a notification arrives, so the switch written
-    # here and the arrival sent straight after, with no wait, must meet.
-    printf '[Notifications]\nHideDelay=3\nDoNotDisturb=true\n' >"$XDG_CONFIG_HOME/ticktockrc"
-    w=$(send Unheard "Written just now" "b")
-    sleep 0.5
-    checkmatch reread-on-arrival "*$w:Unheard:docked*" "$(prop State)"
-    info "rereads with no notification heard: $(grep -c 'no notification heard' "$h/app.log")"
     # NT-42: the recall button turns it on, and a second click turns it off.
     printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1
     call SetDoNotDisturb boolean:false >/dev/null
@@ -703,6 +697,24 @@ dnd)
     # so the pointer moves onto the button again: one pixel off, then back.
     "$TT_FAKE" move "$(($(xof "$d") + 1))" "$(yof "$d")" sleep 100 move "$(xof "$d")" "$(yof "$d")" sleep 200 click left sleep 800
     check button-turns-it-off "boolean false" "$(prop DoNotDisturb)"
+    ;;
+unheard)
+    # A settings change nobody is told of still counts: kwriteconfig6
+    # --notify can exit before its signal leaves for the bus
+    # (tick-tock-table#117), and here the host watches nothing at all. It
+    # rereads ticktockrc where it decides: as a notification arrives, and
+    # with the 5 s hours poll.
+    rc="$XDG_CONFIG_HOME/ticktockrc"
+    printf '[Notifications]\nHideDelay=3\nDoNotDisturb=true\n' >"$rc"
+    a=$(send Unheard "Written just now" "b"); sleep 0.5
+    check reread-on-arrival "boolean true" "$(prop DoNotDisturb)"
+    checkmatch quiet-goes-to-recall "*$a:Unheard:docked*" "$(prop State)"
+    printf '[Notifications]\nHideDelay=3\n' >"$rc"
+    waitmatch DoNotDisturb "boolean false" 100
+    check reread-on-the-poll "boolean false" "$(prop DoNotDisturb)"
+    b=$(send Heard "Shown again" "b"); sleep 0.5
+    checkmatch shows-again "*$b:Heard:showing*" "$(prop State)"
+    check rereads-logged 2 "$(grep -c 'no notification heard' "$h/app.log")"
     ;;
 onepie)
     # One pie at a time across the session (tick-tock-pie-engine#35): a pie

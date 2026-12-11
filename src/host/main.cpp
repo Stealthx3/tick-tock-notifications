@@ -255,19 +255,26 @@ public:
         // Other parts of the shell hear Do not disturb change (KConfigWatcher).
         m_settings.doNotDisturbItem()->setWriteFlags(KConfigBase::Notify);
         migrateOldSettings(m_config);
-        m_watcher = KConfigWatcher::create(m_config);
-        connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &NotificationsHost::ReloadSettings);
-        const QString file = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/ticktockrc"_s;
-        m_files.addPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
-        if (QFile::exists(file)) {
+        // Tests only (TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH): neither watch,
+        // as if every notification of a change were lost (e2e unheard).
+        const bool watch = !qEnvironmentVariableIsSet("TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH");
+        if (watch) {
+            m_watcher = KConfigWatcher::create(m_config);
+            connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &NotificationsHost::ReloadSettings);
+        }
+        const QString file = settingsFile();
+        if (watch) {
+            m_files.addPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+        }
+        if (watch && QFile::exists(file)) {
             m_files.addPath(file);
         }
         // A save that replaces the file (KConfig's own does) leaves the watch
         // on the old one: watched again on every change, and reread when the
         // file at that name is not the one last read.
-        const auto rewatch = [this, file] {
+        const auto rewatch = [this, file, watch] {
             m_files.removePath(file);
-            if (QFile::exists(file)) {
+            if (watch && QFile::exists(file)) {
                 m_files.addPath(file);
             }
         };
