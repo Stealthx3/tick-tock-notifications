@@ -1,5 +1,9 @@
 # Status
 
+## e2e fold waits for the pill to open (2026-12-10, in review)
+
+Shell pins round 20 (shell#93, run 48666204244) failed `e2e.fold` on all three Plasma legs: "full pill" read empty. The case (new in #52) read the pill once, as soon as the bead was in; at ten times the motion the pill is still opening then and not yet drawn. A test timing fault, not a regression in the pill. The case now reads the pill until two readings agree. Checked on the Dell against pie engine main (719f3ca): the one-shot reading is empty there too; with the wait, `e2e.fold` passes 3 runs out of 3 (the full pill after 18 readings, 309 px; folding 0.8 s later, 299 px).
+
 ## e2e slices: a minimal XDG menu for KService (2026-12-10, in review)
 
 After #62, shell#87 still failed `e2e.slices` on Ubuntu 26.04 only: the CI result lists `Settings(dim)`. KService indexes applications through the XDG menu; the image installs no `applications.menu`, and KService's built-in fallback menu only came with KF 6.29 (kservice 761b3752), so on KF 6.24 no application was known and the Settings slice stayed dimmed (the Dell and Arch have KF 6.29 or later, so they passed). Reproduced in `ubuntu:26.04` with a KService probe: the desktop entry alone is not found; with a minimal menu it is. `run-e2e.sh` now writes the entry and the menu for the slices case before KWin starts, and gives each case its own `XDG_CACHE_HOME`. Checked on the Dell against pie engine main (719f3ca), `ctest --no-tests=error -L e2e`: 27 e2e tests ran, all pass (Settings enabled in slices; each case's ksycoca in its own cache folder).
