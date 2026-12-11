@@ -754,7 +754,16 @@ fold)
     # the standard motion (3.2 s of fold).
     id=$(send Tester "Fold" "into the bead")
     waitmatch Beads "*:$id:*" 30
-    full=$(call ItemRect string:pill); info "full pill: $full"
+    # The full pill: at ten times the motion it is still opening when the bead
+    # is in (shell#93: read at once, it was not drawn yet). Its width is read
+    # until two readings agree.
+    full=""; prev=""; n=0; info "pill at once: '$(call ItemRect string:pill)'"
+    while [ "$n" -lt 50 ]; do
+        full=$(call ItemRect string:pill)
+        [ -n "$full" ] && [ "$full" = "$prev" ] && break
+        prev="$full"; n=$((n + 1)); sleep 0.15
+    done
+    info "full pill: $full (after $n readings)"
     waitmatch State "$id:Tester:docked" 60
     sleep 0.8
     mid=$(call ItemRect string:pill); info "folding pill: $mid"
