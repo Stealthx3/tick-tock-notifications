@@ -26,5 +26,5 @@ From this PR on, each PR adds its own entry under `docs/status/` (`<date>-<branc
 Nested KWin, `ctest --no-tests=error`, pie engine main 719f3ca:
 - the full suite before the `unheard` case: 36 tests ran, 28 of them e2e; 27 e2e passed. `onepie` failed, as before only on the Dell: the installed Timepiece's home fan.
 - every object compiled with the three defines (50 of 50);
-- core_pattern pipes to systemd-coredump: 4 intended crashes checked (no-core, undumpable, no coredump each), `coredumpctl list --since <start>` says "No coredumps found.". The one DrKonqi launcher running came from an unrelated `kactivitymanagerd` abort 9 minutes before the run began.
+- core_pattern pipes to systemd-coredump: 5 intended crashes checked (1 in `crash`, 4 in `crashloop`) (no-core, undumpable, no coredump each), `coredumpctl list --since <start>` says "No coredumps found.". The one DrKonqi launcher running came from an unrelated `kactivitymanagerd` abort 9 minutes before the run began.
 - after the `unheard` case was added: `e2e.unheard` passed 3 runs out of 3 (`rereads-logged` 2 each), and `e2e.dnd` passed. No coredumps and no DrKonqi.
