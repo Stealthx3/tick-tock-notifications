@@ -1,5 +1,7 @@
 # Status
 
+Per-PR entries are in docs/status/, newest first by file name.
+
 ## e2e dnd and fold fixed for shell pins round 20 (2026-12-11, in review)
 
 Shell#93 (run 48695130341) failed two cases of ours:
