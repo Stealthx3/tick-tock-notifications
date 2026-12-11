@@ -54,6 +54,9 @@ struct HistoryApp {
     std::string label; ///< its name
     std::vector<std::pair<unsigned, std::string>> notifications; ///< id, title; newest first
     std::string icon; ///< its icon's name; empty: the label stands in
+    /// Ids that cannot be opened (no live default action and nothing to
+    /// launch): their leaves are dimmed, as Open is (LW-43).
+    std::vector<unsigned> notOpenable;
 };
 
 /// One slice per app with its count; the hub shows the total. Aiming an

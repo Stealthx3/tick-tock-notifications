@@ -344,8 +344,8 @@ private Q_SLOTS:
         c.setDoNotDisturb(false);
         c.add(note(4, u"Other"_s, u"d"_s));
         QCOMPARE(arrived.count(), 2);
-        c.update(note(4, u"Other"_s, u"d replaced"_s)); // arrives again
-        QCOMPARE(arrived.count(), 3);
+        c.update(note(4, u"Other"_s, u"d replaced"_s)); // showing: no second chime (NT-05)
+        QCOMPARE(arrived.count(), 2);
         c.add(note(5, u"Quiet"_s, u"e"_s, {{u"silent"_s, true}}));
         QVERIFY(c.silent(5)); // suppress-sound: the layer plays nothing
         QVERIFY(!c.silent(4));
@@ -377,6 +377,60 @@ private Q_SLOTS:
             QVERIFY2(!r.value(u"docking"_s).toBool(), "a docking row is left for a showing one");
         }
         QCOMPARE(c.property("waitingCount").toInt(), 0);
+    }
+
+    // NT-05: an update to one already showing does not arrive (no chime);
+    // a replacement that brings one back from recall does.
+    void updateWhileShowingDoesNotArriveAgain()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        QSignalSpy arrived(&c, &NotificationCenter::arrived);
+        c.add(note(1, u"Player"_s, u"Song 1"_s));
+        QCOMPARE(arrived.count(), 1);
+        c.update(note(1, u"Player"_s, u"Song 2"_s));
+        c.update(note(1, u"Player"_s, u"Song 3"_s));
+        QCOMPARE(arrived.count(), 1);
+        QCOMPARE(c.notification(1).value(u"title"_s).toString(), u"Song 3"_s);
+        c.advance(10000); // folded into recall
+        QCOMPARE(c.phase(1), u"docked"_s);
+        c.update(note(1, u"Player"_s, u"Song 4"_s));
+        QCOMPARE(c.phase(1), u"showing"_s);
+        QCOMPARE(arrived.count(), 2);
+    }
+
+    // NT-29: "and 1 other" is never written; three are named.
+    void groupLineNamesThree()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"Mail"_s, u"Ben"_s, {{u"expireTimeout"_s, 0}}));
+        c.add(note(2, u"Mail"_s, u"Priya"_s, {{u"expireTimeout"_s, 0}}));
+        c.add(note(3, u"Mail"_s, u"Sam"_s, {{u"expireTimeout"_s, 0}}));
+        QString text;
+        for (const QVariantMap &r : c.beads()->rows()) {
+            text = r.value(u"text"_s).toString();
+        }
+        QCOMPARE(text, u"Sam, Priya and Ben"_s);
+        c.add(note(4, u"Mail"_s, u"Ann"_s, {{u"expireTimeout"_s, 0}}));
+        for (const QVariantMap &r : c.beads()->rows()) {
+            text = r.value(u"text"_s).toString();
+        }
+        QCOMPARE(text, u"Ann, Sam and 2 others"_s);
+    }
+
+    // NT-30: a reminder shows a time of day, not "now".
+    void reminderShowsATime()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        c.add(note(1, u"org.kde.kalendarac"_s, u"Ferry"_s, {{u"kind"_s, u"reminder"_s}}));
+        QString time;
+        for (const QVariantMap &r : c.beads()->rows()) {
+            time = r.value(u"time"_s).toString();
+        }
+        QVERIFY(!time.isEmpty());
+        QVERIFY(time != u"now"_s);
     }
 
     // NT-02: restored ids meet neither the server's nor the download jobs'.

@@ -215,7 +215,8 @@ std::string historyMenu(const std::vector<HistoryApp> &apps)
         app.badge = a.notifications.size() > 999 ? "999+" : std::to_string(a.notifications.size());
         app.icon = a.icon; // the app's slice shows its icon (plate nt-history)
         for (const auto &[nid, title] : a.notifications) {
-            app.items.push_back(leaf("n" + std::to_string(nid), title.empty() ? app.label : title, {}, "history.open", {{"id", std::to_string(nid)}}));
+            const bool openable = std::find(a.notOpenable.begin(), a.notOpenable.end(), nid) == a.notOpenable.end();
+            app.items.push_back(leaf("n" + std::to_string(nid), title.empty() ? app.label : title, {}, "history.open", {{"id", std::to_string(nid)}}, openable));
         }
         root.items.push_back(app);
     }

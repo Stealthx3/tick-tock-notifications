@@ -83,6 +83,9 @@ start() {
     if [ "$TT_CASE" = collapse ]; then
         motionarg="--motion 10"
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    elif [ "$TT_CASE" = fold ]; then
+        motionarg="--motion 10"
+        printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = speed ]; then
         motionarg=""
         printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
@@ -638,6 +641,16 @@ dnd)
     checkmatch inhibited-goes-to-recall "*$q:Quiet:docked*" "$(prop State)"
     sleep 3
     check uninhibited "boolean false" "$(prop DoNotDisturb)"
+    # NT-42: the recall button turns it on, and a second click turns it off.
+    printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1
+    call SetDoNotDisturb boolean:false >/dev/null
+    for k in 1 2; do send "R$k" "t$k" "b" >/dev/null; done; sleep 4
+    call ToggleRecall >/dev/null; sleep 0.6
+    d=$(call ItemCenter string:recall-dnd); info "dnd button at $d"
+    "$TT_FAKE" move "$(xof "$d")" "$(yof "$d")" sleep 200 click left sleep 800
+    check button-turns-it-on "boolean true" "$(prop DoNotDisturb)"
+    "$TT_FAKE" click left sleep 800
+    check button-turns-it-off "boolean false" "$(prop DoNotDisturb)"
     ;;
 onepie)
     # One pie at a time across the session (tick-tock-pie-engine#35): a pie
@@ -745,6 +758,27 @@ crashloop)
     done
     check stays-down "none" "${back:-none}"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
+    ;;
+fold)
+    # NT-06: the pill is seen folding into its bead (rule 6.3), at ten times
+    # the standard motion (3.2 s of fold).
+    id=$(send Tester "Fold" "into the bead")
+    waitmatch Beads "*:$id:*" 30
+    # The full pill: at ten times the motion it is still opening when the bead
+    # is in (shell#93: read at once, it was not drawn yet). Its width is read
+    # until two readings agree.
+    full=""; prev=""; n=0; info "pill at once: '$(call ItemRect string:pill)'"
+    while [ "$n" -lt 50 ]; do
+        full=$(call ItemRect string:pill)
+        [ -n "$full" ] && [ "$full" = "$prev" ] && break
+        prev="$full"; n=$((n + 1)); sleep 0.15
+    done
+    info "full pill: $full (after $n readings)"
+    waitmatch State "$id:Tester:docked" 60
+    sleep 0.8
+    mid=$(call ItemRect string:pill); info "folding pill: $mid"
+    fw=$(echo "$full" | cut -d, -f3); mw=$(echo "$mid" | cut -d, -f3)
+    check pill-seen-folding yes "$([ -n "$mw" ] && [ "$mw" -gt 2 ] && [ "$mw" -lt "${fw:-0}" ] && echo yes || echo no)"
     ;;
 replykeys)
     # NT-07: after a reply in recall the keys are recall's again (Esc closes

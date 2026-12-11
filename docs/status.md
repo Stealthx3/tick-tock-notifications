@@ -1,5 +1,9 @@
 # Status
 
+## e2e fold waits for the pill to open (2026-12-10, in review)
+
+Shell pins round 20 (shell#93, run 48666204244) failed `e2e.fold` on all three Plasma legs: "full pill" read empty. The case (new in #52) read the pill once, as soon as the bead was in; at ten times the motion the pill is still opening then and not yet drawn. A test timing fault, not a regression in the pill. The case now reads the pill until two readings agree. Checked on the Dell against pie engine main (719f3ca): the one-shot reading is empty there too; with the wait, `e2e.fold` passes 3 runs out of 3 (the full pill after 18 readings, 309 px; folding 0.8 s later, 299 px).
+
 ## e2e slices: a minimal XDG menu for KService (2026-12-10, in review)
 
 After #62, shell#87 still failed `e2e.slices` on Ubuntu 26.04 only: the CI result lists `Settings(dim)`. KService indexes applications through the XDG menu; the image installs no `applications.menu`, and KService's built-in fallback menu only came with KF 6.29 (kservice 761b3752), so on KF 6.24 no application was known and the Settings slice stayed dimmed (the Dell and Arch have KF 6.29 or later, so they passed). Reproduced in `ubuntu:26.04` with a KService probe: the desktop entry alone is not found; with a minimal menu it is. `run-e2e.sh` now writes the entry and the menu for the slices case before KWin starts, and gives each case its own `XDG_CACHE_HOME`. Checked on the Dell against pie engine main (719f3ca), `ctest --no-tests=error -L e2e`: 27 e2e tests ran, all pass (Settings enabled in slices; each case's ksycoca in its own cache folder).
@@ -402,6 +406,26 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 - The amber is one property of the layer, until themes has a token.
 - A download shows its percentage where the time usually is.
 - Hidden arcs are not worked out on every tick.
+## Sound once per arrival (2026-12-07, audit NT-05)
+
+An app updating a notification already on screen (`replaces_id`) shows the new text with a fresh arc, but no longer plays the arrival sound again. Brought back from recall or a snooze by a replacement, it still arrives with its sound. A burst of arrivals is the theme layer's to space out (a minimum gap in `FeedbackSounds`, routed to tick-tock-themes).
+## Recall placement and the history pie (2026-12-07: live walk LW-10, LW-43; audit NT-26, NT-42)
+
+- On the top and bottom edges the pills run away from the clock unless that side has no room for an expanded pill on the screen. Then they run toward it (an open Timepiece in a corner).
+- While the Timepiece has no recall button (folded to a bead), the last anchor stays, so an open recall list does not jump.
+- A history-pie leaf that can neither run its default action nor start anything is dimmed, as Open is.
+- The recall list fades back under the history pie.
+- e2e `dnd` clicks the recall Do not disturb button twice (NT-42).
+## Pill fixes from the audit (2026-12-07: NT-06, NT-09, NT-15, NT-29, NT-30, NT-35, NT-36, NT-37, LW-18, LW-19)
+
+- The fold is seen: the pill stays drawn while its width runs down into the bead (e2e `fold`, at ten times the standard motion).
+- The pill's text is laid out in the pill as drawn, so nothing sits past its rounded ends while it grows or folds.
+- Collapsed, the text is one line, so it no longer runs under the pill's bottom in recall.
+- A call shows no time, and keeps room for Answer and Decline when expanded.
+- A long app name is elided in the middle, within 40 % of the row.
+- A group of three names all three ("Sam, Priya and Ben"); four or more say "and N others".
+- A reminder shows a time of day, never "now". The event time is still an open point: no standard carries it.
+- A right click, or a held press, anywhere on an expanded pill opens its pie.
 ## An expanded group lists its members (2026-12-07, audit NT-31)
 
 Hovered, a bead shared by several notifications from one app lists them, newest first: the sender, one line and a click to open each. Five at most, then "N more" (plate nt-variants: "expanding lists them"). e2e `kinds` (`group-lists-members`).

@@ -92,7 +92,10 @@ struct ListGeometry {
     Point dock; ///< the recall button's center: where a bead docks
 };
 
-ListGeometry listGeometry(const Anchor &anchor, const ListMetrics &m = {});
+/// `screenWidth` (0: unknown) keeps the pills on screen: on the top and
+/// bottom edges they run away from the clock unless that side has no room
+/// for an expanded pill, and then toward it (LW-10).
+ListGeometry listGeometry(const Anchor &anchor, const ListMetrics &m = {}, double screenWidth = 0);
 
 /// The bead's center in slot `index` (0 is the newest).
 Point beadCenter(const ListGeometry &g, int index);

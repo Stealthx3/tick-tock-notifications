@@ -249,6 +249,17 @@ Item {
         enabled: bp.raised
         hoverEnabled: true
         acceptedButtons: Qt.AllButtons
+        // Its pie from anywhere on the expanded pill, not only its first line
+        // (LW-18): a right click, or a press held.
+        pressAndHoldInterval: 500
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton)
+                bp.host.openNotificationPie(bp.nid, bp, false)
+        }
+        onPressAndHold: (mouse) => {
+            if (mouse.button === Qt.LeftButton)
+                bp.host.openNotificationPie(bp.nid, bp, true)
+        }
     }
     MouseArea {
         // Covers the bead and the pill's first line (the quick replies and
@@ -306,8 +317,10 @@ Item {
         radius: bp.thick / 2
         color: themePalette.window
         border.color: themePalette.mid
-        // Solid while raised: nothing under it shows through.
-        opacity: open > 0 ? (bp.raised ? 1 : 0.96) : 0
+        // Solid while raised: nothing under it shows through. Folding, it
+        // stays drawn while its width runs down into the bead (rule 6.3,
+        // NT-06), and goes only once there is nothing left of it.
+        opacity: (open > 0 || width > bp.px(2)) ? (bp.raised ? 1 : 0.96) : 0
         clip: true
         Behavior on width { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InCubic } }
         Behavior on height { enabled: bp.ms > 0; NumberAnimation { duration: 160 * bp.ms } }
@@ -321,7 +334,10 @@ Item {
             // Growing up, held to the pill's bottom, so the first line stays
             // put while the pill's height animates.
             y: bp.grow > 0 ? bp.px(8) : pill.height - implicitHeight - bp.px(8)
-            width: bp.fullLen - bp.px(48) - (bp.isCall && !bp.expanded ? bp.px(110) : 0)
+            // The pill as drawn, so nothing sits past its rounded ends while
+            // its width animates (NT-09); a call keeps room for its buttons,
+            // expanded too (NT-37).
+            width: Math.max(0, pill.width - bp.px(48) - (bp.isCall ? bp.px(110) : 0))
             // Everything below (or, growing up, above) the first line.
             readonly property real restHeight: bodyText.height + preview.height + progressText.height
                 + replies.height + replyField.height
@@ -335,7 +351,7 @@ Item {
                 height: bp.thick - bp.px(16)
                 Text {
                     id: titleText
-                    width: parent.width - timeText.width - bp.px(8)
+                    width: parent.width - (timeText.visible ? timeText.width + bp.px(8) : 0)
                     y: bp.expanded ? (parent.height - height) / 2 : Math.max(0, (parent.height - height - lineText.height) / 2)
                     Accessible.ignored: true
                     text: bp.title
@@ -351,9 +367,10 @@ Item {
                     Accessible.ignored: true
                     text: bp.text
                     font.pixelSize: bp.bodySize
-                    wrapMode: Text.Wrap
+                    // One line (plate nt-anatomy: title, one line, time; NT-35):
+                    // the whole message is in the expanded pill.
                     elide: Text.ElideRight
-                    maximumLineCount: 2
+                    maximumLineCount: 1
                     color: themePalette.windowText
                     visible: !bp.expanded
                 }
@@ -366,6 +383,11 @@ Item {
                     // is (plate nt-variants; NT-22).
                     text: bp.kind === "download" && bp.progress >= 0 ? Math.round(bp.progress * 100) + "%"
                         : bp.expanded && bp.appName !== bp.title ? bp.appName + " · " + bp.time : bp.time
+                    // A call has no time (plate nt-variants; NT-36), and a long
+                    // app name never takes the title's room (NT-15).
+                    visible: !bp.isCall
+                    width: Math.min(implicitWidth, firstLine.width * 0.4)
+                    elide: Text.ElideMiddle
                     font.pixelSize: bp.smallSize
                     font.bold: bp.kind === "reminder"
                     color: bp.kind === "reminder" ? bp.amber : themePalette.placeholderText
