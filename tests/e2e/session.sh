@@ -995,6 +995,18 @@ a11y)
         python3 "$(dirname "$0")/atspi-notifications.py" \
             --send "gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.Notify Tester 0 '' Hello 'World text' '@as []' '@a{sv} {}' 'int32 -1'" \
             --recall "dbus-send --session --print-reply --dest=org.ticktock.Notifications /Notifications org.ticktock.Notifications.ToggleRecall" >"$h/atspi-walk.log" 2>&1
+        # Since 12-06: an expanded group's members open their notification,
+        # so each is a button named sender: line (NT-31); a download's
+        # description ends in its percent, as the pill shows it (NT-22).
+        call ToggleRecall >/dev/null; sleep 0.6
+        g1=$(send "Post" "Sam" "Three"); g2=$(send "Post" "Ben" "Four")
+        waitmatch Beads "*:$g2+$g1:*" 20
+        b=$(prop Beads | tr '|' '\n' | grep ":$g2+$g1:" | cut -d: -f3); "$TT_FAKE" move "$(xof "$b")" "$(yof "$b")" sleep 900
+        "$TT_JOB" org.kde.dolphin "Copying photos" 20 60 --hold 4000 >"$h/job.log" 2>&1 &
+        waitmatch Beads "*download:1:0.6*" 30
+        python3 "$(dirname "$0")/atspi-notifications.py" --walk --button "Ben: Four" --button "Sam: Three" \
+            --described "Copying photos=60%" >>"$h/atspi-walk.log" 2>&1
+        "$TT_FAKE" move 20 20 sleep 300
         grep -E "^(ok|FAIL)" "$h/atspi-walk.log" | while IFS= read -r l; do
             case "$l" in ok*) echo "check a11y ok ${l#ok }" >>"$r" ;; *) echo "check a11y FAIL ${l#FAIL }" >>"$r" ;; esac
         done

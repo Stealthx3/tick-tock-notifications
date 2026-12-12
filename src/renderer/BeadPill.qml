@@ -194,7 +194,8 @@ Item {
     Accessible.role: Accessible.StaticText
     Accessible.name: (count > 1 ? qsTr("%1, %2 new").arg(appName).arg(count) : appName) + ": " + title
     // Plain text: the body is styled text, and its tags are not read out (NT-17).
-    Accessible.description: (body !== undefined && body !== null && body !== "" ? body.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : text) + ". " + time
+    Accessible.description: (body !== undefined && body !== null && body !== "" ? body.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : text) + ". "
+        + (kind === "download" && progress >= 0 ? Math.round(progress * 100) + "%" : time)
     Accessible.ignored: docking
     Component.onCompleted: {
         enter()
@@ -444,6 +445,11 @@ Item {
                                 elide: Text.ElideRight
                                 color: themePalette.windowText
                             }
+                            // Opens that notification, so a screen reader
+                            // reaches it as a button: sender, then the line.
+                            Accessible.role: Accessible.Button
+                            Accessible.name: (n.title || "") + ": " + (n.text || "")
+                            Accessible.onPressAction: bp.center.open(modelData)
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: bp.center.open(parent.modelData)

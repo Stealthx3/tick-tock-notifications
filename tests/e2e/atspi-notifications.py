@@ -7,6 +7,9 @@
 # the app and title as its name and the text as its description; with recall
 # open, the Clear all and Do not disturb buttons have a role and a name.
 #   atspi-notifications.py --send CMD --recall CMD
+# With --walk, nothing is sent: the tree as it is must hold each --button NAME
+# (a button so named) and each --described NAME=TEXT (an item whose name
+# holds NAME has TEXT in its description).
 # Prints "ok ..." / "FAIL ..." lines and "RESULT pass|fail".
 import argparse
 import subprocess
@@ -19,9 +22,14 @@ from gi.repository import Atspi, GLib
 
 p = argparse.ArgumentParser()
 p.add_argument("--app", default="tick-tock-notifications")
-p.add_argument("--send", required=True)
-p.add_argument("--recall", required=True)
+p.add_argument("--send")
+p.add_argument("--recall")
+p.add_argument("--walk", action="store_true")
+p.add_argument("--button", action="append", default=[])
+p.add_argument("--described", action="append", default=[])
 a = p.parse_args()
+if not a.walk and not (a.send and a.recall):
+    p.error("--send and --recall, or --walk")
 fails = []
 
 
@@ -67,6 +75,18 @@ def nodes():
     return out
 
 
+if a.walk:
+    pump(1)
+    tree = nodes()
+    for r, n, d, c, _ in tree:
+        print("  ", r, repr(n), repr(d))
+    for name in a.button:
+        check(any(n == name and r in ("push button", "button") for r, n, d, c, _ in tree), "%s is a button" % name)
+    for pair in a.described:
+        name, text = pair.split("=", 1)
+        check(any((name in n or name in d) and text in d for r, n, d, c, _ in tree), "%s is described with %r" % (name, text))
+    print("RESULT", "pass" if not fails else "fail (%d)" % len(fails))
+    sys.exit(1 if fails else 0)
 pump(1)
 subprocess.run(a.send, shell=True, check=False)
 pump(2.5)
