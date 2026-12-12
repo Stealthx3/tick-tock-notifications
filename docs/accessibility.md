@@ -4,7 +4,8 @@ The notification pie is covered by the pie engine's survey (`docs/accessibility.
 
 | Item | Role | Name | Description |
 |---|---|---|---|
-| A notification (pill and bead as one) | static text | "App: title" (several from one app: "App, N new: title") | the text (or full message), then the time |
+| A notification (pill and bead as one) | static text | "App: title" (several from one app: "App, N new: title") | the text (or full message), then the time (a download: its percent, as the pill shows it) |
+| An expanded group's member (opens it) | button | "sender: line" | |
 | The bead, the count badge, the glyphs inside buttons | ignored | | decorative |
 | Quick replies, Answer and Decline | button | the action's label | |
 | Inline reply field | editable text | Reply | |
@@ -16,6 +17,6 @@ Hidden items (the reply field, the recall buttons while recall is closed) are ig
 
 **Announcements.** A notification arriving says "App: title" politely (`Accessible.announce`, Polite). A fold, a dock and a fade say nothing. Opening recall brings no announcement; its items are reachable in the tree.
 
-**Check.** The e2e case `a11y` (`tests/e2e/atspi-notifications.py`): a notification arrives (announcement heard, pill named and described), recall opens (the two buttons have role and name, Do not disturb is checkable). It needs python-gobject and at-spi2-core; without them it reports "not walked".
+**Check.** The e2e case `a11y` (`tests/e2e/atspi-notifications.py`): a notification arrives (announcement heard, pill named and described), recall opens (the two buttons have role and name, Do not disturb is checkable); then, walking the tree as it is, an expanded group's members are buttons named "sender: line" and a download's description holds its percent (added 2026-12-11 for what came after 12-06). It needs python-gobject and at-spi2-core; without them it reports "not walked".
 
 **Keyboard.** Nothing new: the surface takes no keyboard focus; the pie's keyboard path is the engine's. The inline reply field takes focus when it opens, as before.
