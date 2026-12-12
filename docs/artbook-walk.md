@@ -62,3 +62,21 @@ D = Decisions-answered-2026-12-01.md.
 | nt-history | Hub says "N notifications / History", plate "N new" | **decided**: D "Conflicts checked" (1) (no plate-style hub line); the count is on the hub's first line |
 
 Since the first walk: recall zoom (D "Conflicts checked" (3)), anti-aliasing (D 2026-12-05), expansions always on top (D "Notification pill expansion") and crash restart are all in. Not checked by eye: motions; the Timepiece-sized pills beside a Timepiece with timepiece#89 (hand check).
+
+## Second pass (7.5, 2026-12-11)
+
+The rows the 2026-12-06 audit touched, re-checked on main 128f920 against the Dell's live build: the e2e checks and its snapshots (`arrive`, `expanded`, `kinds`, `pie`), nested headless KWin.
+
+| Plate | Item | Mark |
+|---|---|---|
+| nt-anatomy | Pill: title, one line, time; the text inside the pill as drawn; a long app name elided in the middle | **fixed** (#52). Collapsed, one line; nothing past the rounded ends (snapshot `arrive`) |
+| nt-lifecycle | Fold: the pill folds into the bead | **fixed** (#52: NT-06): the pill is seen drawn and narrowing into the bead (e2e `fold`, at ten times the motion: 420 px down to 23 px, then gone) |
+| nt-variants | Call | **fixed** (#52): no countdown and no time; Answer and Decline keep their room expanded (e2e `kinds`) |
+| nt-variants | Group | **fixed** (#52, #55: NT-31): "Sam, Priya and Ben", then "and N others"; expanded, it lists its members (e2e `kinds`) |
+| nt-variants | Download | **fixed** (#58: NT-22): its percent where the time usually is (snapshot `kinds`, 60 %); the glass fill stays (rule 6.8) |
+| nt-variants | Reminder | **fixed** (#52): a time of day, never "now"; the event time is still an open point (no standard carries it) |
+| nt-pie | Dismiss | **matches** (decided: D, 2026-12-04, "Dismiss"): a click only aims it, a pull past the rim dismisses (e2e `pie`); drawn tinted at the fan's far end (snapshot `pie`) |
+| nt-pie | App actions glyph | **still differs**: still names `application-menu` (routed to themes) |
+| nt-history | What cannot open | **fixed** (#57: NT-26): dimmed |
+
+Not checked by eye, as before: the motions themselves.

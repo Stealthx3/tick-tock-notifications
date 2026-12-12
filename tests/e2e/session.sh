@@ -998,12 +998,15 @@ a11y)
         # Since 12-06: an expanded group's members open their notification,
         # so each is a button named sender: line (NT-31); a download's
         # description ends in its percent, as the pill shows it (NT-22).
+        # The download first: a bead arriving later would move the group's
+        # bead from under the pointer.
         call ToggleRecall >/dev/null; sleep 0.6
+        "$TT_JOB" org.kde.dolphin "Copying photos" 20 60 --hold 8000 >"$h/job.log" 2>&1 &
+        waitmatch Beads "*download:1:0.6*" 30
         g1=$(send "Post" "Sam" "Three"); g2=$(send "Post" "Ben" "Four")
         waitmatch Beads "*:$g2+$g1:*" 20
         b=$(prop Beads | tr '|' '\n' | grep ":$g2+$g1:" | cut -d: -f3); "$TT_FAKE" move "$(xof "$b")" "$(yof "$b")" sleep 900
-        "$TT_JOB" org.kde.dolphin "Copying photos" 20 60 --hold 4000 >"$h/job.log" 2>&1 &
-        waitmatch Beads "*download:1:0.6*" 30
+        info "expanded: $(prop ExpandedPill); group members $(call ItemRect string:groupMembers)"
         python3 "$(dirname "$0")/atspi-notifications.py" --walk --button "Ben: Four" --button "Sam: Three" \
             --described "Copying photos=60%" >>"$h/atspi-walk.log" 2>&1
         "$TT_FAKE" move 20 20 sleep 300
