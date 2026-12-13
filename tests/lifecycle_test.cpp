@@ -332,11 +332,16 @@ private Q_SLOTS:
         l.setDoNotDisturb(true);
         QCOMPARE(int(l.add(plain(1), 0)), int(Phase::Docked));
         QCOMPARE(int(l.add({2, "phone", Kind::Call, false}, 0)), int(Phase::Showing));
-        QCOMPARE(int(l.add({3, "x", Kind::Plain, true}, 0)), int(Phase::Showing)); // critical
+        QCOMPARE(int(l.add({3, "x", Kind::Plain, true, 0, true}, 0)), int(Phase::Showing)); // critical
+        // Only asking never to expire (timeout 0, as Plasma's "Widget
+        // Removed"): quiet, not a pill with no countdown.
+        QCOMPARE(int(l.add({5, "plasmashell", Kind::Plain, true}, 0)), int(Phase::Docked));
+        l.replace({5, "plasmashell", Kind::Plain, true}, 10);
+        QCOMPARE(int(l.find(5)->phase), int(Phase::Docked));
         l.setDoNotDisturb(false);
         l.setMuted("noisy", true);
         QCOMPARE(int(l.add(plain(4, "noisy"), 0)), int(Phase::Docked));
-        QCOMPARE(l.waitingCount(), std::size_t(2));
+        QCOMPARE(l.waitingCount(), std::size_t(3));
     }
 
     void historyByApp()

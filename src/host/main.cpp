@@ -35,6 +35,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDateTime>
+#include <QDebug>
 #include <QFile>
 #include <QCoreApplication>
 #include <QDir>
@@ -209,6 +210,10 @@ class NotificationsHost : public QObject
     /// Tests: whether the surface has keyboard focus now (a key sent before
     /// the compositor gives it is lost).
     Q_PROPERTY(bool HasKeyboard READ hasKeyboard)
+    /// The surface's device pixel ratio and output now (tests): "1.25 DP-2".
+    /// On a fractional output it is the fraction (wp_fractional_scale_v1),
+    /// not the whole buffer scale KWin also announces.
+    Q_PROPERTY(QString Scale READ scaleText)
 
 public:
     /// `fixedMotion`: the --motion option, which wins over the settings
@@ -237,6 +242,9 @@ public:
         });
         // An output coming or going: back onto the one The Timepiece named,
         // or the primary screen.
+        // The scale the surface draws at, logged as it changes (a whole
+        // buffer scale on a fractional output draws blurred or jagged text).
+        m_window->installEventFilter(this);
         connect(qApp, &QGuiApplication::screenAdded, this, [this] { followScreen(m_wantScreen); });
         connect(qApp, &QGuiApplication::screenRemoved, this, [this] {
             QTimer::singleShot(0, this, [this] { followScreen(m_wantScreen); });
@@ -365,6 +373,22 @@ public:
     QString lastSound() const { return m_layer->property("lastSound").toString(); }
     bool wantsKeyboard() const { return m_layer->property("wantsKeyboard").toBool(); }
     bool hasKeyboard() const { return m_window->isActive(); }
+    QString scaleText() const
+    {
+        return u"%1 %2"_s.arg(m_window->devicePixelRatio()).arg(m_window->screen() ? m_window->screen()->name() : QString());
+    }
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == m_window && (event->type() == QEvent::DevicePixelRatioChange || event->type() == QEvent::Expose)) {
+            const QString now = scaleText();
+            if (now != m_scaleLine && m_window->isExposed()) {
+                m_scaleLine = now;
+                qCInfo(lcHost).noquote() << "screen: drawing at" << m_window->devicePixelRatio() << "on" << (m_window->screen() ? m_window->screen()->name() : QString())
+                                         << "(screen scale" << (m_window->screen() ? m_window->screen()->devicePixelRatio() : 0) << ")";
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
     QString screenName() const { return m_window->screen() ? m_window->screen()->name() : QString(); }
     double motionScale() const { return m_layer->property("motionScale").toDouble(); }
     double notificationScale() const { return m_layer->property("notificationScale").toDouble(); }
@@ -548,7 +572,14 @@ public Q_SLOTS:
         m_layer->setProperty("motionScale", all);
         m_layer->setProperty("notificationScale", m_fixedMotion ? all : speed(m_settings.notificationSpeed(), "NotificationSpeed", all));
         m_layer->setProperty("recallScale", m_fixedMotion ? all : speed(m_settings.recallSpeed(), "RecallSpeed", all));
-        qCInfo(lcHost) << "settings: hide delay" << hideDelay() << "ms, per app" << appDelays << "muted" << muted << "dnd" << doNotDisturb();
+        // ticktockrc is the whole shell's: every component's write rereads it
+        // here, so only a change in what this one uses is logged.
+        QString line;
+        QDebug(&line) << "settings: hide delay" << hideDelay() << "ms, per app" << appDelays << "muted" << muted << "dnd" << doNotDisturb();
+        if (line != m_settingsLine) {
+            m_settingsLine = line;
+            qCInfo(lcHost).noquote() << line;
+        }
     }
 
 Q_SIGNALS:
@@ -774,6 +805,8 @@ private:
         ReloadSettings();
     }
     QRectF m_lastRecall; ///< the Timepiece's last recall button (LW-10)
+    QString m_settingsLine; ///< what the last settings log line said
+    QString m_scaleLine; ///< the scale and output last logged
     QRectF layerRect(const char *function) const
     {
         QVariant r;
@@ -809,7 +842,14 @@ private:
     }
     /// Puts the surface on the output named `name`; the primary screen when
     /// it is empty or names no output here. A layer surface is bound to its
-    /// output when it is made, so it is made again there.
+    /// output when it is made, so it is made again there, on a new Wayland
+    /// surface: one shown again on another output keeps the scale it had
+    /// (KWin sends it no new fractional scale), so pills that moved from a
+    /// 1.25 output to a 1.0 one were drawn at 1.25 and scaled down unevenly
+    /// (as found in tick-tock-home-search#103). Qt takes a new surface's
+    /// output from the window's geometry, so that moves too; LayerShellQt 6.6
+    /// and later are told the output directly. The layer-shell settings stay
+    /// on the QWindow.
     void followScreen(const QString &name)
     {
         m_wantScreen = name;
@@ -826,8 +866,12 @@ private:
         if (shown) {
             m_window->hide();
         }
+        m_window->destroy();
         m_window->setScreen(want);
         m_window->setGeometry(want->geometry());
+#ifdef TICKTOCK_NOTIFICATIONS_LAYERSHELL_SCREEN
+        LayerShellQt::Window::get(m_window)->setScreen(want);
+#endif
         if (shown) {
             show();
         }

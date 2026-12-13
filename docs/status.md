@@ -409,7 +409,7 @@ Without DrKonqi (CI images) KCrash's handler returns from a signal sent with `ki
 
 - A notification replaced or snoozed during its dock flight is no longer also flying to the button.
 - Do not disturb turned off by hand within its hours stays off until that span ends, not until a poll happens to land outside the hours.
-- An app's inhibition (`Inhibit`: a call, a presentation) is Do not disturb while it lasts. Calls and persistent ones still show, as with the switch.
+- An app's inhibition (`Inhibit`: a call, a presentation) is Do not disturb while it lasts. Calls and critical ones still show, as with the switch.
 - Every arrival is announced to screen readers (a bead's later ones and replacements too). The accessible description is plain text, without the body's tags.
 - Beads and pills sit on whole pixels.
 - The recall buttons are translatable, and as wide as their labels need.

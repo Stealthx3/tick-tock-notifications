@@ -156,6 +156,8 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
         {u"kind"_s, kindOf(n)},
         // Critical, or never to expire (timeout 0, as the spec says): it stays until dismissed.
         {u"persistent"_s, n.urgency() == Notifications::CriticalUrgency || n.timeout() == 0},
+        // Only critical ones show in Do not disturb, as in Plasma.
+        {u"critical"_s, n.urgency() == Notifications::CriticalUrgency},
         // The app's own timeout (expire_timeout above 0; -1 is the server's
         // default, which here is the hide delay).
         {u"expireTimeout"_s, n.timeout() > 0 ? n.timeout() : 0},
