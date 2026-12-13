@@ -65,6 +65,7 @@
 
 #include <optional>
 #include <string_view>
+#include <tuple>
 
 #include <KConfigGroup>
 #include <notificationmanager/server.h>
@@ -317,6 +318,8 @@ public:
         // Where The Timepiece is.
         // Asked without blocking, one question at a time: a Timepiece that
         // stalls must never stall the notifications.
+        m_followDone.setSingleShot(true);
+        connect(&m_followDone, &QTimer::timeout, this, [this] { m_layer->setProperty("followMs", 0); });
         m_timepiecePoll.setInterval(500);
         connect(&m_timepiecePoll, &QTimer::timeout, this, &NotificationsHost::readTimepiece);
         m_timepiecePoll.start();
@@ -725,6 +728,9 @@ private Q_SLOTS:
     }
     void readTimepiece()
     {
+        // While something is on the surface it follows The Timepiece's moves
+        // closely (100 ms behind at most); otherwise twice a second will do.
+        m_timepiecePoll.setInterval(m_window->isVisible() ? 100 : 500);
         if (m_timepieceAsking) {
             return;
         }
@@ -758,17 +764,23 @@ private Q_SLOTS:
         const QVariantMap p = *all;
         // Decision 19 (2026-12-01): notifications follow The Timepiece's
         // screen. Its rectangles are in that screen's coordinates.
-        followScreen(p.value(u"Screen"_s).toString());
+        const bool newScreen = followScreen(p.value(u"Screen"_s).toString());
         const QString placement = p.value(u"Placement"_s).toString();
+        const QString presence = p.value(u"Presence"_s).toString();
         const QString edge = placement.section(u'-', 0, 0);
         const QRectF footprint = parseRect(p.value(u"Footprint"_s).toString());
         const QRectF clock = parseRect(p.value(u"ClockRect"_s).toString());
         QRectF recall = parseRect(p.value(u"RecallRect"_s).toString());
-        if (recall.isEmpty() && p.contains(u"RecallRect"_s) && m_lastRecall.isValid()) {
-            // The Timepiece has no recall button for a moment (it folded to a
-            // bead): keep the last anchor, so an open recall list stays where
-            // it was (LW-10).
-            return;
+        if (recall.isEmpty() && p.contains(u"RecallRect"_s)) {
+            if (recallOpen() && m_lastRecall.isValid()) {
+                // The Timepiece has no recall button for a moment (it folded
+                // to a bead): an open recall list stays where it was (LW-10).
+                return;
+            }
+            // Folded, its recall button gathers into the bead (rule 4.18):
+            // the pills follow it there (maintainer, 2026-12-13: the pills
+            // follow The Timepiece when it dodges).
+            recall = clock;
         }
         if (!recall.isEmpty()) {
             m_lastRecall = recall;
@@ -784,8 +796,42 @@ private Q_SLOTS:
             recall = vertical ? QRectF(c.x() - 16, before ? clock.top() - 32 : clock.bottom(), 32, 32)
                               : QRectF(before ? clock.left() - 32 : clock.right(), c.y() - 16, 32, 32);
         }
+        const auto anchor = std::make_tuple(edge, footprint, clock, recall);
+        const QString before = m_lastPresence;
+        m_lastPresence = presence;
+        if (anchor == m_lastAnchor) {
+            return;
+        }
+        m_lastAnchor = anchor;
+        // The pills move with The Timepiece, in its time. On another output
+        // they enter again at the new spot rather than slide across.
+        int ms = -1;
+        if (!newScreen) {
+            ms = p.contains(u"MoveMs"_s) ? p.value(u"MoveMs"_s).toInt()
+                                         : int(timepieceMoveMs(before, presence, p.value(u"Reason"_s).toString()) * p.value(u"MotionScale"_s, 1.0).toDouble());
+        }
+        m_layer->setProperty("followMs", ms == 0 ? -1 : ms);
         QMetaObject::invokeMethod(m_center, "setAnchor", Q_ARG(QString, edge), Q_ARG(QRectF, footprint), Q_ARG(QRectF, clock),
                                   Q_ARG(QRectF, recall));
+        if (newScreen) {
+            QMetaObject::invokeMethod(m_layer, "reentered");
+        }
+        m_followDone.start(std::max(ms, 0) + 100);
+    }
+    /// PLACEHOLDER until The Timepiece publishes its move's time (MoveMs, an
+    /// interface need): its own durations (tick-tock-timepiece
+    /// Timepiece.qml, the motion studies' guesses shown at half speed):
+    /// folding into the bead 320 ms, folding back from the opened bead 760,
+    /// opening the bead 600, back to the default spot 1280, a dodge 600.
+    static int timepieceMoveMs(const QString &before, const QString &presence, const QString &reason)
+    {
+        if (presence == u"bead"_s && before != u"bead"_s) {
+            return before == u"open-bead"_s ? 760 : 320;
+        }
+        if (presence == u"open-bead"_s) {
+            return 600;
+        }
+        return reason == u"default free"_s ? 1280 : 600;
     }
 
 private:
@@ -805,6 +851,9 @@ private:
         ReloadSettings();
     }
     QRectF m_lastRecall; ///< the Timepiece's last recall button (LW-10)
+    std::tuple<QString, QRectF, QRectF, QRectF> m_lastAnchor; ///< the last place given to the center
+    QString m_lastPresence; ///< The Timepiece's presence at the last reading
+    QTimer m_followDone; ///< ends a move with The Timepiece (followMs back to 0)
     QString m_settingsLine; ///< what the last settings log line said
     QString m_scaleLine; ///< the scale and output last logged
     QRectF layerRect(const char *function) const
@@ -850,7 +899,7 @@ private:
     /// output from the window's geometry, so that moves too; LayerShellQt 6.6
     /// and later are told the output directly. The layer-shell settings stay
     /// on the QWindow.
-    void followScreen(const QString &name)
+    bool followScreen(const QString &name)
     {
         m_wantScreen = name;
         QScreen *want = QGuiApplication::primaryScreen();
@@ -860,7 +909,7 @@ private:
             }
         }
         if (!want || want == m_window->screen()) {
-            return;
+            return false;
         }
         const bool shown = m_window->isVisible();
         if (shown) {
@@ -880,6 +929,7 @@ private:
             QMetaObject::invokeMethod(m_center, "useFallbackAnchor", Q_ARG(qreal, sz.width()), Q_ARG(qreal, sz.height()));
         }
         qCInfo(lcHost) << "screen: on" << want->name() << (name.isEmpty() || want->name() == name ? "" : "(asked for a screen not here)");
+        return true;
     }
     static const QQuickItem *findVisible(const QQuickItem *root, const QString &name)
     {
