@@ -112,6 +112,10 @@ start() {
         printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = migrate ]; then
         printf '[General]\nHideDelay=7\n\n[Applications][Quiet]\nMute=true\n' >"$XDG_CONFIG_HOME/tick-tock-notificationsrc"
+    elif [ "$TT_CASE" = follow ]; then
+        # Real motion on both sides: the pills' move is watched.
+        motionarg=""; tpmotion="--motion 1"
+        printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = ontop ]; then
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     else
@@ -120,7 +124,7 @@ start() {
     # The screens case moves the surface itself: no Timepiece to move it back.
     if [ -n "$TT_TIMEPIECE" ] && [ "$TT_CASE" != screens ] && [ "$TT_CASE" != scales ]; then
         QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 TICKTOCK_TIMEPIECE_COMMIT_STATE=1 \
-            "$TT_TIMEPIECE" --motion 0 >"$h/timepiece.log" 2>&1 &
+            "$TT_TIMEPIECE" ${tpmotion:---motion 0} >"$h/timepiece.log" 2>&1 &
         waitname org.ticktock.Timepiece
     fi
     QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="org.ticktock.notifications.*.debug=true" \
@@ -568,6 +572,83 @@ screens)
     call FollowScreen "string:Nowhere-9" >/dev/null; sleep 0.5
     check unknown-name-goes-to-the-primary "$first" "$(prop Screen)"
     check still-shown "boolean true" "$(prop Mapped)"
+    ;;
+follow)
+    # The pills follow The Timepiece when it dodges (maintainer, 2026-12-13),
+    # in its time: to its bead when a window leaves it no room, back when the
+    # room is there again, and to the other output when it goes there (a
+    # change of Plasma's primary output, tick-tock-timepiece#151), entering
+    # again there rather than sliding across.
+    if [ -z "$TT_TIMEPIECE" ]; then
+        info "no Timepiece here: follow not run"
+    else
+        cxy() { call ItemCenter string:bead; } # the one bead as drawn, "x,y"
+        dockx() { prop Anchor | sed 's/.*dock=//' | cut -d, -f1; }
+        tcx() { tprop ClockRect | awk -F, '{ printf "%d,%d", $1 + $3 / 2, $2 + $4 / 2 }'; }
+        twait() { i=0; while [ "$i" -lt "${2:-100}" ] && [ "$(tprop Presence)" != "$1" ]; do sleep 0.1; i=$((i + 1)); done; }
+        watch() { # name: bead centers every 0.1 s for 2.5 s, then where it settled
+            path=""; k=0
+            while [ "$k" -lt 25 ]; do path="$path $(cxy)"; sleep 0.1; k=$((k + 1)); done
+            info "$1: path$path"
+        }
+        near() { # name want got (x,y): within 3 px
+            check "$1" yes "$(printf '%s %s\n' "$2" "$3" | awk '{ split($1, a, ","); split($2, b, ","); d = (a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2; print (d <= 9) ? "yes" : "no" }')"
+            info "$1: want $2 got $3"
+        }
+        between() { # name from to path: some sample strictly between from and to (x)
+            check "$1" yes "$(echo "$4" | tr ' ' '\n' | awk -F, -v a="${2%,*}" -v b="${3%,*}" 'NF == 2 { lo = a < b ? a : b; hi = a < b ? b : a; if ($1 > lo + 2 && $1 < hi - 2) m = 1 } END { print m ? "yes" : "no" }')"
+        }
+        one_place() { # name x: the input region is one rect, around x
+            region=$(prop InputRegion)
+            check "$1" yes "$(echo "$region" | awk -F'[,;]' -v x="$2" 'NF == 4 && $1 <= x && x <= $1 + $3 { print "yes"; exit } { print "no"; exit }')"
+            info "$1: input $region"
+        }
+        "$TT_FAKE" move 20 20 sleep 200
+        id=$(send "Follow" "Stays" "follows The Timepiece")
+        waitmatch Beads "*:$id:*" 20; sleep 1
+        start=$(cxy); info "placed: bead $start, timepiece $(tcx) $(tprop Presence)"
+        "$TT_TESTWIN" Cover >"$h/window.log" 2>&1 &
+        win=$!
+        twait bead
+        watch to-the-bead; p1="$path"
+        bead=$(tcx); now=$(cxy)
+        # Docked on the bead itself, its bead row over it.
+        check follows-to-the-bead yes "$(awk -v a="${bead%,*}" -v b="$(dockx)" -v c="${now%,*}" 'BEGIN { print (a - b <= 3 && b - a <= 3 && c - b <= 3 && b - c <= 3) ? "yes" : "no" }')"
+        info "follows-to-the-bead: timepiece bead $bead, dock $(dockx), our bead $now"
+        between slides-from-where-it-was "$start" "$now" "$p1"
+        one_place nothing-left-behind "${now%,*}"
+        kill "$win"
+        twait placed
+        watch back-placed; p2="$path"
+        back=$(cxy)
+        near follows-back "$start" "$back"
+        between slides-back "$now" "$back" "$p2"
+        one_place nothing-left-at-the-bead "${back%,*}"
+        if ! command -v kscreen-doctor >/dev/null 2>&1; then
+            info "no kscreen-doctor here: the move between outputs not run"
+        else
+            before=$(tprop Screen); other=$( [ "$before" = Virtual-1 ] && echo Virtual-0 || echo Virtual-1 )
+            kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$h/outputs-before.txt"
+            kscreen-doctor "output.$other.priority.1" >"$h/kscreen.log" 2>&1
+            sleep 1
+            [ "$(tprop Screen)" = "$before" ] && kscreen-doctor "output.$other.primary" >>"$h/kscreen.log" 2>&1
+            kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$h/outputs-after.txt"
+            i=0; while [ "$i" -lt 50 ] && [ "$(tprop Screen)" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+            if [ "$(tprop Screen)" = "$before" ]; then
+                info "The Timepiece stayed on $before (one older than tick-tock-timepiece#151): the move between outputs not checked"
+            else
+                watch other-output; p3="$path"
+                check follows-to-the-other-output "$(tprop Screen)" "$(prop Screen)"
+                dock=$(prop Anchor | sed 's/.*dock=//')
+                check over-the-recall-button-there "${dock%,*}" "$(cxy | cut -d, -f1)"
+                # A new surface there, the pill at its spot at once: still
+                # from the first sample on (both outputs are one size, so the
+                # spot's own coordinates are the same as before).
+                check no-slide-across 1 "$(echo "$p3" | tr ' ' '\n' | grep . | sort -u | wc -l | tr -d ' ')"
+                check shown-there "boolean true" "$(prop Mapped)"
+            fi
+        fi
+    fi
     ;;
 scales)
     # The workstation's layout: a 1.0 output at 0,72 and a 1.25 one beside
@@ -1071,8 +1152,8 @@ a11y)
     ;;
 bead)
     # The Timepiece folded to its bead (a maximized window leaves it no
-    # room, rule 4.18): it has no recall button then, and the pills keep the
-    # last one's place (LW-10). They still run down and dock in the hide
+    # room, rule 4.18): it has no recall button then, and the pills follow it
+    # to the bead (the follow case). They still run down and dock in the hide
     # delay: while a bead, after the bead opened and folded again, and with
     # the pointer resting on the bead (reported 2026-12-13 as a notification
     # stuck in that state; the stuck one was Plasma's never-expiring "Widget

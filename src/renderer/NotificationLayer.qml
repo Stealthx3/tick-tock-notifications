@@ -75,6 +75,14 @@ Item {
 
     /// Something that takes the pointer moved or changed size.
     signal regionChanged()
+    /// Following The Timepiece (maintainer, 2026-12-13: the pills follow it
+    /// when it dodges): while `followMs` is above 0, a move of the beads and
+    /// pills takes that long, The Timepiece's own move (the host sets it with
+    /// each new place and clears it afterwards). On another output they do
+    /// not slide across: -1 puts them at the new spot at once, and
+    /// `reentered` makes each enter again there.
+    property int followMs: 0
+    signal reentered()
     /// A choice made in one of its pies (for the host's log and tests).
     signal activated(string pieName, var path, string actionType, var args)
 

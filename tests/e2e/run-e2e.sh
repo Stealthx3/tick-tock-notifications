@@ -22,6 +22,8 @@
 #   history     the history pie: one slice per app
 #   scales      two outputs at scale 1 and 1.25: the surface follows to each on
 #               a new surface, at that output's scale (1, 1.25, 1, 1.25)
+#   follow      the pills follow The Timepiece's moves (to its bead and back,
+#               to the other output), in its time
 #   bead        The Timepiece folded to its bead (a maximized window): pills
 #               still run down and dock, also after the bead opened
 # Apps are played by notify-send (or gdbus, the same D-Bus call, where
@@ -70,7 +72,7 @@ fi
 # The screens case has two outputs (decision 19: notifications follow The
 # Timepiece's screen).
 outputs=""
-case "$CASE" in screens|scales) outputs="--output-count 2" ;; esac
+case "$CASE" in screens|scales|follow) outputs="--output-count 2" ;; esac
 
 TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_JOB="$JOB" TT_TIMEPIECE="$TIMEPIECE" TT_NOCORE="$NOCORE" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
