@@ -206,6 +206,9 @@ class NotificationsHost : public QObject
     /// The surface asks for the keyboard (tests): a pie, a reply field or
     /// recall is open.
     Q_PROPERTY(bool WantsKeyboard READ wantsKeyboard)
+    /// Tests: whether the surface has keyboard focus now (a key sent before
+    /// the compositor gives it is lost).
+    Q_PROPERTY(bool HasKeyboard READ hasKeyboard)
 
 public:
     /// `fixedMotion`: the --motion option, which wins over the settings
@@ -361,6 +364,7 @@ public:
     QString recallText() const { return rowsText("recall"); }
     QString lastSound() const { return m_layer->property("lastSound").toString(); }
     bool wantsKeyboard() const { return m_layer->property("wantsKeyboard").toBool(); }
+    bool hasKeyboard() const { return m_window->isActive(); }
     QString screenName() const { return m_window->screen() ? m_window->screen()->name() : QString(); }
     double motionScale() const { return m_layer->property("motionScale").toDouble(); }
     double notificationScale() const { return m_layer->property("notificationScale").toDouble(); }

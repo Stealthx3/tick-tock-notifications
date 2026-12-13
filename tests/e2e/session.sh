@@ -31,6 +31,11 @@ checkmatch() { # name pattern actual
     esac
 }
 info() { echo "info $*" >>"$r"; }
+focused() { # what for: wait up to 5 s for keyboard focus, and say how long
+    i=0
+    while [ "$i" -lt 50 ] && [ "$(prop HasKeyboard)" != "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
+    info "$1: keyboard focus after $i tenths of a second ($(prop HasKeyboard))"
+}
 waitmatch() { # property pattern [tenths of a second]
     i=0
     while [ "$i" -lt "${3:-50}" ]; do
@@ -761,6 +766,7 @@ history)
     check zoom-key history "$(prop PieZoomKey)"
     check one-slice-per-app "Chat|Mail" "$(prop Slices)"
     call Snapshot "string:$h/history.png" >/dev/null
+    focused "first Esc"
     "$TT_FAKE" key 1 sleep 500
     check esc-closes "boolean false" "$(prop PieOpen)"
     # With nothing else showing, a closed pie leaves nothing mapped (a pie
@@ -769,7 +775,16 @@ history)
     check all-docked "" "$(prop Beads)"
     check opens-again "boolean true" "$(call OpenHistory)"
     check mapped-for-the-pie "boolean true" "$(prop Mapped)"
+    # The second Esc was lost on Ubuntu runners now and then (shell#106: the
+    # pie stayed open, the surface mapped), as a second fake-input click was
+    # in shell#93; never on the Dell, even loaded. Esc is proven above, so
+    # here, after waiting for focus, a lost key is said and sent once more.
+    focused "second Esc"
     "$TT_FAKE" key 1 sleep 500
+    if ! waitmatch PieOpen "boolean false" 10; then
+        info "second Esc: pie still open (keyboard $(prop HasKeyboard), wants $(prop WantsKeyboard), mapped $(prop Mapped)); Esc again"
+        "$TT_FAKE" key 1 sleep 500
+    fi
     check closed-again "boolean false" "$(prop PieOpen)"
     check unmapped-after-the-pie "boolean false" "$(prop Mapped)"
     ;;
