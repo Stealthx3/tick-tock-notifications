@@ -95,13 +95,17 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)
     add_executable(notifications-job-client e2e/jobclient.cpp)
     target_link_libraries(notifications-job-client PRIVATE Qt6::DBus)
+    # A maximized window: The Timepiece folds to its bead (the bead case).
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui)
+    add_executable(notifications-test-window e2e/testwindow.cpp)
+    target_link_libraries(notifications-test-window PRIVATE Qt6::Gui)
 
     # Every case but lifecycle changes the surface's input region or keyboard
     # mode after its first frame, which needs the host's test-only state
     # commit while the lab's headless nested KWin cannot composite.
     set(_cases lifecycle migrate speed screens sound second unheard)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
-        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y)
+        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y bead scales)
     else()
         message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall, dnd, overflow, onepie, layout, ontop, collapse, recallzoom and a11y need Qt's private Gui headers here; left out")
     endif()
@@ -131,7 +135,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
                 $<TARGET_FILE:notifications-fake-input> $<TARGET_FILE:notifications-job-client>
                 "${CMAKE_CURRENT_SOURCE_DIR}/e2e" "${_timepiece}" "${_nocore}")
         set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
-            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX}")
+            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TT_TESTWIN=$<TARGET_FILE:notifications-test-window>")
     endforeach()
 else()
     message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland, the org.ticktock.pieengine, org.ticktock.themes, org.ticktock.input and org.ticktock.controls QML modules and tick-tock-input's matrix; skipped")

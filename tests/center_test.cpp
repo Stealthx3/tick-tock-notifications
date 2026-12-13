@@ -341,11 +341,18 @@ private Q_SLOTS:
         c.add(note(3, u"Other"_s, u"c"_s));
         QCOMPARE(c.phase(3), u"docked"_s);
         QCOMPARE(arrived.count(), 1); // muted and Do not disturb: silent
+        // Never to expire is not critical: quiet too (Plasma's "Widget
+        // Removed" stayed on screen in Do not disturb, with no countdown).
+        c.add(note(6, u"Plasma"_s, u"Widget Removed"_s, {{u"persistent"_s, true}}));
+        QCOMPARE(c.phase(6), u"docked"_s);
+        c.add(note(7, u"Alarm"_s, u"Critical"_s, {{u"persistent"_s, true}, {u"critical"_s, true}}));
+        QCOMPARE(c.phase(7), u"showing"_s);
+        QCOMPARE(arrived.count(), 2);
         c.setDoNotDisturb(false);
         c.add(note(4, u"Other"_s, u"d"_s));
-        QCOMPARE(arrived.count(), 2);
+        QCOMPARE(arrived.count(), 3);
         c.update(note(4, u"Other"_s, u"d replaced"_s)); // showing: no second chime (NT-05)
-        QCOMPARE(arrived.count(), 2);
+        QCOMPARE(arrived.count(), 3);
         c.add(note(5, u"Quiet"_s, u"e"_s, {{u"silent"_s, true}}));
         QVERIFY(c.silent(5)); // suppress-sound: the layer plays nothing
         QVERIFY(!c.silent(4));

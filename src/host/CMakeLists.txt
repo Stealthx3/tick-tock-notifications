@@ -35,6 +35,11 @@ target_link_libraries(tick-tock-notifications PRIVATE
     TickTock::NotificationsCore Qt6::Gui Qt6::Quick Qt6::Qml Qt6::DBus
     PW::LibNotificationManager KF6::ConfigCore KF6::ConfigGui KF6::WindowSystem KF6::KIOGui KF6::Service
     LayerShellQt::Interface Wayland::Client)
+# LayerShellQt 6.6 and later take the layer surface's output directly
+# (followScreen in main.cpp); before, it follows the window's screen.
+if(LayerShellQt_VERSION VERSION_GREATER_EQUAL 6.6)
+    target_compile_definitions(tick-tock-notifications PRIVATE TICKTOCK_NOTIFICATIONS_LAYERSHELL_SCREEN)
+endif()
 # Restarted after a crash (KCrash), with the shared crash-loop guard
 # TickTock::CrashGuard from tick-tock-pie-engine (audit SH-C2). Without the
 # guard a crash loop would never end, so without either the app stays down.

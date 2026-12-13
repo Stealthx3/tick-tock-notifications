@@ -219,7 +219,7 @@ Phase Lifecycle::add(const Incoming &in, Ms now)
     e.kind = in.kind;
     e.persistent = in.persistent;
     e.expiresAt = in.expireAfter > 0 ? now + in.expireAfter : 0;
-    const bool quiet = isMuted(in.app) || (m_dnd && !in.persistent && in.kind != Kind::Call);
+    const bool quiet = isMuted(in.app) || (m_dnd && !in.critical && in.kind != Kind::Call);
     if (quiet) {
         e.phase = Phase::Docked;
         e.arrived = now;
@@ -265,7 +265,7 @@ void Lifecycle::replace(const Incoming &in, Ms now)
     // A replacement is a new message: its timeout starts again.
     e.expiresAt = in.expireAfter > 0 ? now + in.expireAfter : 0;
     e.expired = false;
-    const bool quiet = isMuted(in.app) || (m_dnd && !in.persistent && in.kind != Kind::Call);
+    const bool quiet = isMuted(in.app) || (m_dnd && !in.critical && in.kind != Kind::Call);
     if (quiet && e.phase != Phase::Showing) {
         e.arrived = now;
         e.order = ++m_order;

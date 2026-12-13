@@ -118,7 +118,7 @@ start() {
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     fi
     # The screens case moves the surface itself: no Timepiece to move it back.
-    if [ -n "$TT_TIMEPIECE" ] && [ "$TT_CASE" != screens ]; then
+    if [ -n "$TT_TIMEPIECE" ] && [ "$TT_CASE" != screens ] && [ "$TT_CASE" != scales ]; then
         QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 TICKTOCK_TIMEPIECE_COMMIT_STATE=1 \
             "$TT_TIMEPIECE" --motion 0 >"$h/timepiece.log" 2>&1 &
         waitname org.ticktock.Timepiece
@@ -569,6 +569,34 @@ screens)
     check unknown-name-goes-to-the-primary "$first" "$(prop Screen)"
     check still-shown "boolean true" "$(prop Mapped)"
     ;;
+scales)
+    # The workstation's layout: a 1.0 output at 0,72 and a 1.25 one beside
+    # it (kscreen-doctor). Each move to the other output is a new surface,
+    # drawn at that output's scale: 1.25 there (wp_fractional_scale_v1), and
+    # 1 again back on the first (a reused surface kept 1.25 and was scaled
+    # down, unevenly).
+    if ! command -v kscreen-doctor >/dev/null 2>&1; then
+        info "no kscreen-doctor here: scales not set, case not run"
+    else
+        kscreen-doctor output.Virtual-0.scale.1 output.Virtual-0.position.0,72 output.Virtual-1.scale.1.25 output.Virtual-1.position.1280,0 >"$h/kscreen.log" 2>&1
+        sleep 2
+        kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$h/outputs.txt"
+        if ! grep -q "Scale: 1.25" "$h/outputs.txt"; then
+            info "kscreen-doctor could not set the scales: case not run ($(tr '\n' ' ' <"$h/kscreen.log"))"
+        else
+            n=0
+            for step in "Virtual-0 1" "Virtual-1 1.25" "Virtual-0 1" "Virtual-1 1.25"; do
+                n=$((n + 1)); out=${step% *}; scale=${step#* }
+                call FollowScreen "string:$out" >/dev/null; sleep 0.3
+                id=$(send "Tester" "Step $n" "on $out")
+                waitmatch Beads "*:$id:*" 20
+                waitmatch Scale "$scale $out" 40
+                check "step-$n-$out-at-$scale" "$scale $out" "$(prop Scale)"
+                waitmatch State "*$id:Tester:docked*" 60
+            done
+        fi
+    fi
+    ;;
 sound)
     # Apps defer to the theme's sound: the server advertises "sound" (open
     # point 28, decided), and suppress-sound still means silence.
@@ -662,6 +690,17 @@ dnd)
     check dnd-off-again "boolean false" "$(prop DoNotDisturb)"
     sig=$(grep -A1 'member=DoNotDisturbChanged' "$h/dnd.log" | grep -o 'boolean [a-z]*' | tr '\n' ' ')
     check dnd-signal-once-per-change "boolean true boolean false " "$sig"
+    # Only calls and critical ones show in Do not disturb, as in Plasma. One
+    # that only asks never to expire (timeout 0, as Plasma's own "Widget
+    # Removed") goes to recall with the rest: let through, it stayed on
+    # screen with no countdown (reported 2026-12-13).
+    call SetDoNotDisturb boolean:true >/dev/null; sleep 0.3
+    id=$(send "Plasma" "Widget Removed" "never expires" "$noactions" "$nohints" 0); sleep 0.5
+    checkmatch never-expiring-is-quiet "*$id:Plasma:docked*" "$(prop State)"
+    id=$(send "Alarm" "Critical" "urgent" "$noactions" "@a{sv} {'urgency': <byte 2>}"); sleep 0.5
+    checkmatch critical-still-shows "*$id:Alarm:showing*" "$(prop State)"
+    call SetDoNotDisturb boolean:false >/dev/null; sleep 0.3
+    call ClearAll >/dev/null; sleep 0.3
     # Do not disturb hours: on within them, off outside, the switch untouched.
     hours() { printf '[Notifications]\nHideDelay=3\nDoNotDisturbHours=%s-%s\n' "$(date -d "$1" +%H:%M)" "$(date -d "$2" +%H:%M)" >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1; }
     hours '-1 hour' '+1 hour'
@@ -1028,6 +1067,45 @@ a11y)
         grep -E "^(ok|FAIL)" "$h/atspi-walk.log" | while IFS= read -r l; do
             case "$l" in ok*) echo "check a11y ok ${l#ok }" >>"$r" ;; *) echo "check a11y FAIL ${l#FAIL }" >>"$r" ;; esac
         done
+    fi
+    ;;
+bead)
+    # The Timepiece folded to its bead (a maximized window leaves it no
+    # room, rule 4.18): it has no recall button then, and the pills keep the
+    # last one's place (LW-10). They still run down and dock in the hide
+    # delay: while a bead, after the bead opened and folded again, and with
+    # the pointer resting on the bead (reported 2026-12-13 as a notification
+    # stuck in that state; the stuck one was Plasma's never-expiring "Widget
+    # Removed" in Do not disturb, checked in the dnd case).
+    if [ -z "$TT_TIMEPIECE" ]; then
+        info "no Timepiece here: bead not run"
+    else
+        twait() { i=0; while [ "$i" -lt "${2:-100}" ] && [ "$(tprop Presence)" != "$1" ]; do sleep 0.1; i=$((i + 1)); done; }
+        phase_of() { prop State | tr '|' '\n' | grep "^$1:" | cut -d: -f3; }
+        docks() { # name id: showing at first, docked within 6 s (3 s hide delay)
+            sleep 0.5
+            check "$1-shows" showing "$(phase_of "$2")"
+            i=0; while [ "$i" -lt 60 ] && [ "$(phase_of "$2")" != docked ]; do sleep 0.1; i=$((i + 1)); done
+            info "$1: docked $(( i + 5 )) tenths after it arrived"
+            check "$1-docks" docked "$(phase_of "$2")"
+        }
+        "$TT_FAKE" move 20 20 sleep 200
+        "$TT_TESTWIN" Cover >"$h/window.log" 2>&1 &
+        win=$!
+        twait bead
+        check folded-to-a-bead bead "$(tprop Presence)"
+        info "bead: clock $(tprop ClockRect) recall '$(tprop RecallRect)'; anchor $(prop Anchor)"
+        docks while-a-bead "$(send "Bead" "One" "while a bead")"
+        c=$(tprop ClockRect); bx=$(echo "$c" | awk -F, '{ printf "%d", $1 + $3 / 2 }'); by=$(echo "$c" | awk -F, '{ printf "%d", $2 + $4 / 2 }')
+        "$TT_FAKE" move "$bx" "$by" sleep 300
+        docks pointer-on-the-bead "$(send "Bead" "Two" "pointer on the bead")"
+        "$TT_FAKE" move "$bx" "$by" sleep 200 click left sleep 800 move 20 20 sleep 200
+        check bead-opened open-bead "$(tprop Presence)"
+        docks while-open "$(send "Bead" "Three" "the bead open")"
+        twait bead 300
+        check folded-again bead "$(tprop Presence)"
+        docks after-it-opened "$(send "Bead" "Four" "after it opened")"
+        kill "$win"
     fi
     ;;
 esac

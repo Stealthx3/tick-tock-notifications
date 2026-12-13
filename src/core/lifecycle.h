@@ -71,6 +71,9 @@ struct Incoming {
     /// time it expires: it stays in recall, its actions dimmed, and its arc
     /// never runs longer than that (GUESS, as Plasma does; open point).
     Ms expireAfter = 0;
+    /// Critical urgency: the only kind, with calls, that shows in Do not
+    /// disturb (an app asking never to expire is quiet there, as in Plasma).
+    bool critical = false;
 };
 
 struct Entry {
@@ -118,8 +121,10 @@ public:
     void setMuted(const std::string &app, bool muted);
     bool isMuted(const std::string &app) const { return m_muted.count(app) > 0; }
     /// Do not disturb (rule 6.6): new notifications go straight to recall;
-    /// calls and persistent (critical) ones still show (interpretation:
-    /// Plasma lets critical ones through).
+    /// calls and critical ones still show (interpretation: Plasma lets
+    /// critical ones through). One that only asks never to expire (timeout
+    /// 0, as Plasma's own "Widget Removed") is quiet too: let through, it
+    /// stayed on screen with no countdown.
     void setDoNotDisturb(bool on) { m_dnd = on; }
     bool doNotDisturb() const { return m_dnd; }
     /// At most this many beads show at once (the rows that fit on screen;

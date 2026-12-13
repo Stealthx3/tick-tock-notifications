@@ -722,6 +722,7 @@ tn::Incoming NotificationCenter::incoming(const QVariantMap &n) const
     in.app = app.toStdString();
     in.kind = kindFromString(n.value(u"kind"_s).toString());
     in.persistent = n.value(u"persistent"_s).toBool();
+    in.critical = n.value(u"critical"_s).toBool();
     in.expireAfter = n.value(u"expireTimeout"_s).toLongLong();
     return in;
 }
