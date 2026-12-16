@@ -121,6 +121,10 @@ start() {
     if [ "$TT_CASE" = collapse ]; then
         motionarg="--motion 10"
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    elif [ "$TT_CASE" = recallslide ]; then
+        # Ten times the standard too: the rows are caught on their way.
+        motionarg="--motion 10"
+        printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = fold ]; then
         motionarg="--motion 10"
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
@@ -830,6 +834,91 @@ recallbuttons)
     checkmatch the-keys-skip-it "*focused*" "$(state $DND)"
     "$TT_FAKE" key 1 sleep 300
     check esc-still-closes "boolean false" "$(prop RecallOpen)"
+    ;;
+recallslide)
+    # The motion studies "A notification arrives while the list is open" and
+    # "A notification changes its text", at ten times the standard: 2.8 s and 1.8 s.
+    drawn() { call RowsDrawn; }
+    # What a row (or its text) was at, sample after sample.
+    of() { tr ' ' '\n' <"$h/samples" | grep "^$1:" | cut -d: -f"$2" | tr '\n' ' '; }
+    sample() { # seconds
+        : >"$h/samples"; t0=$(date +%s%N)
+        while [ $((($(date +%s%N) - t0) / 100000000)) -lt $(($1 * 10)) ]; do drawn >>"$h/samples"; echo >>"$h/samples"; sleep 0.05; done
+        sed 's/^ *//' "$h/samples" | grep . >"$h/samples-$2"
+    }
+    # First, last, how many places between them, and whether it ever went back.
+    path() { echo "$1" | awk '{ n = 0; back = "no"; up = $NF < $1
+        for (i = 2; i <= NF; i++) { if ($i != $(i - 1)) n++; if (up ? $i > $(i - 1) : $i < $(i - 1)) back = "yes" }
+        print $1, $NF, (n > 4 ? "many" : n), "back=" back }'; }
+    # Where the model has each row: what must be drawn when nothing moves.
+    placed() { prop RecallList | tr '|' '\n' | awk -F: '{ split($3, c, ","); printf "%s%s:%s", (NR > 1 ? " " : ""), $2, c[2] }'; }
+    at_rest() { drawn | tr ' ' '\n' | awk -F: '{ printf "%s%s:%s", (NR > 1 ? " " : ""), $1, $2 }'; }
+    replace() { # id, app, summary, body
+        gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.Notify \
+            "$2" "$1" "" "$3" "$4" "$noactions" "$nohints" "int32 -1" >/dev/null
+    }
+    i=0; while [ "$i" -lt 20 ]; do i=$((i + 1)); last=$(send "App$i" "n$i" "b"); done
+    sleep 1
+    call ToggleRecall >/dev/null; sleep 4
+    check opened-at-rest "$(placed)" "$(at_rest)"
+    many=$(placed | wc -w)
+    before=$(placed); second=$(echo "$before" | cut -d' ' -f2 | cut -d: -f1); edge=$(echo "$before" | awk '{ print $NF }' | cut -d: -f1)
+    y1=$(echo "$before" | cut -d' ' -f1 | cut -d: -f2); y2=$(echo "$before" | cut -d' ' -f2 | cut -d: -f2); y3=$(echo "$before" | cut -d' ' -f3 | cut -d: -f2)
+    info "rows: $before"
+    new=$(send "New" "new" "b"); sample 4 new
+    info "the newest until now: $(of "$last" 2); the next: $(of "$second" 2)"
+    info "the new one: $(of "$new" 2); its opacity: $(of "$new" 3); pushed out: $(of "$edge" 2), $(of "$edge" 3)"
+    checkmatch newest-makes-room "* $y2 many back=no" "$(path "$(of "$last" 2)")"
+    checkmatch the-next-too "* $y3 many back=no" "$(path "$(of "$second" 2)")"
+    check it-starts-near-its-place yes "$(of "$last" 2 | awk -v a="$y1" -v b="$y2" '{ d = ($1 - a) / (b - a); print (d >= 0 && d < 0.9 ? "yes" : "no: " d) }')"
+    checkmatch the-new-one-fades-in "0.* 1.00 many back=no" "$(path "$(of "$new" 3)")"
+    checkmatch the-new-one-moves-in "* $y1 many back=no" "$(path "$(of "$new" 2)")"
+    # The last one, cut off already, leaves past the edge, then is gone.
+    checkmatch pushed-out-in-sight "* many back=no" "$(path "$(of "$edge" 2)")"
+    check as-many-rows "$many" "$(placed | wc -w)"
+    check at-rest-again "$(placed)" "$(at_rest)"
+    # The scroll, and a row that goes, move at once.
+    call ScrollRecall int32:3 >/dev/null
+    check scroll-follows-at-once "$(placed)" "$(at_rest)"
+    # A newcomer while the list is scrolled: a row comes in past the near edge.
+    hid=$(placed | cut -d' ' -f1 | cut -d: -f1); hid=$((hid + 1))
+    unseen=$(send "Unseen" "unseen" "b"); sample 4 scrolled
+    info "from past the near edge: $(of "$hid" 2)"
+    checkmatch comes-in-from-the-near-edge "* $y1 many back=no" "$(path "$(of "$hid" 2)")"
+    check from-one-row-past-it yes "$(of "$hid" 2 | awk -v a="$y1" -v b="$y2" '{ d = ($1 - a) / (a - b); print (d > 0 && d <= 1 ? "yes" : "no: " d) }')"
+    check at-rest-scrolled "$(placed)" "$(at_rest)"
+    call ScrollRecall int32:-3 >/dev/null
+    check scroll-back-at-once "$(placed)" "$(at_rest)"
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$unseen" >/dev/null
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$last" >/dev/null
+    sleep 0.2
+    check a-gap-closes-at-once "$(placed)" "$(at_rest)"
+    # Replaced in its place: its words fade in, and it stays where it is.
+    replace "$new" New "30 of 40" "b"; sample 3 replaced
+    info "its text: $(of "$new" 4)"
+    checkmatch replaced-text-fades "0.* 1.00 many back=no" "$(path "$(of "$new" 4)")"
+    check replaced-stays "$y1 $y1 0 back=no" "$(path "$(of "$new" 2)")"
+    check the-others-keep-theirs "1.00 1.00 0 back=no" "$(path "$(of "$second" 4)")"
+    # Again and again: one fade a second at most, so no fade starts over here.
+    replace "$new" New "31 of 40" "b"; sleep 0.3; replace "$new" New "32 of 40" "b"; sleep 0.3; replace "$new" New "33 of 40" "b"; sample 3 often
+    info "replaced three times: $(of "$new" 4)"
+    check one-fade-a-second yes "$(of "$new" 4 | awk '{ print ($1 > 0.45 && $NF == 1 ? "yes" : "no: from " $1 " to " $NF) }')"
+    # An older one replaced goes to the newest place, past the others.
+    third=$(placed | cut -d' ' -f3 | cut -d: -f1)
+    replace "$third" "App18" "n18" "again"; sample 4 older
+    info "replaced from the third place: $(of "$third" 2); pushed by it: $(of "$new" 2)"
+    checkmatch it-goes-to-the-newest "* $y1 many back=no" "$(path "$(of "$third" 2)")"
+    checkmatch pushing-the-others "* $y2 many back=no" "$(path "$(of "$new" 2)")"
+    check at-rest-after-all "$(placed)" "$(at_rest)"
+    call ToggleRecall >/dev/null
+    # On screen: the arc fills from where it was as the words fade in, and
+    # then runs down again.
+    sleep 1; id=$(send Mail "10 of 40" "b"); sleep 10
+    replace "$id" Mail "30 of 40" "b"; sample 4 arc
+    info "its text: $(of "$id" 4); its arc: $(of "$id" 5)"
+    checkmatch words-on-screen-fade "0.* 1.00 many back=no" "$(path "$(of "$id" 4)")"
+    check arc-fills-and-runs-down "yes" "$(of "$id" 5 | awk '{ top = 1; for (i = 2; i <= NF; i++) if ($i > $top) top = i
+        print ($1 < 0.97 && top > 4 && $top > 0.95 && $NF < $top ? "yes" : "no: from " $1 " to " $top " after " top " samples, then " $NF) }')"
     ;;
 followbead)
     # The pills follow The Timepiece by what it announces alone

@@ -27,6 +27,8 @@
 #   followbead  by what it announces alone, never read while nothing happens:
 #               its bead dragged along the edge and flicked, an open recall
 #               list meanwhile, The Timepiece gone and back
+#   recallslide  a newcomer in the open list: the rows make room, the new one
+#              enters; a replaced notification's text fades in
 #   recallbuttons  Clear all and Do not disturb: the row nearest the recall
 #               button on all ten placements, with few, many and no rows; at
 #               rest, aimed and pressed by mouse, touch and keys; Do not disturb

@@ -20,6 +20,7 @@
 #include <QObject>
 #include <QPointF>
 #include <QRectF>
+#include <QSet>
 #include <QSizeF>
 #include <QTimer>
 #include <QVariantMap>
@@ -70,6 +71,10 @@ class NotificationCenter : public QObject
     /// hasDefault, image.
     Q_PROPERTY(KeyedListModel *beads READ beads CONSTANT)
     /// The recall list, newest first: the same rows, one per notification.
+    /// `fresh`: it came in while the list was open. `pushed`: a point that
+    /// changes when a newcomer moves the row, x a serial number and y how far
+    /// it moved down the screen, in pixels (scrolling, the zoom, The Timepiece and a
+    /// row that goes never change it).
     Q_PROPERTY(KeyedListModel *recall READ recall CONSTANT)
     Q_PROPERTY(bool recallOpen READ recallOpen WRITE setRecallOpen NOTIFY changed)
     /// The surface's size. With it, the beads showing are capped at the rows
@@ -100,6 +105,12 @@ class NotificationCenter : public QObject
     /// Clear all was pressed: its rows are gone, and still drawn while they
     /// leave for the recall button.
     Q_PROPERTY(bool clearing READ clearing NOTIFY changed)
+    /// How long the open list's rows take to make room for a newcomer (the
+    /// layer sets it; 0: at once, no animation). Meanwhile the rows it pushes
+    /// past the far edge stay in `recall`, with `cut` 1.
+    Q_PROPERTY(int recallSlideMs READ recallSlideMs WRITE setRecallSlideMs NOTIFY recallSlideMsChanged)
+    /// Rows are making room now.
+    Q_PROPERTY(bool recallSliding READ recallSliding NOTIFY recallSlidingChanged)
     /// One row's step along the list, in pixels (scrolling by rows).
     Q_PROPERTY(qreal rowStep READ rowStep NOTIFY anchorChanged)
     /// How many are waiting on the recall button (rule 6.3).
@@ -166,6 +177,15 @@ public:
     QPointF recallControlsAt() const { return m_recallControls; }
     QPointF recallMoreAt() const { return m_recallMoreAt; }
     bool clearing() const { return !m_leaving.isEmpty(); }
+    int recallSlideMs() const { return m_slideMs; }
+    void setRecallSlideMs(int ms);
+    bool recallSliding() const { return m_slideRows > 0; }
+    /// The latest `pushed` serial number.
+    Q_INVOKABLE int pushSerial() const { return m_pushSerial; }
+    /// Rows are being pushed in this very change of `recall`: one made now
+    /// with the latest serial number comes from past the near edge. One made
+    /// later was scrolled into view.
+    Q_INVOKABLE bool pushingNow() const { return m_pushingNow; }
     qreal rowStep() const { return m_metrics.row; }
     /// Scrolls recall by `rows`: positive toward the older end.
     Q_INVOKABLE void scrollRecall(int rows);
@@ -253,6 +273,8 @@ Q_SIGNALS:
     void changed();
     void clockChanged();
     void lastActionChanged();
+    void recallSlideMsChanged();
+    void recallSlidingChanged();
     // To the host.
     void closeRequested(uint id);
     void actionRequested(uint id, const QString &key);
@@ -269,6 +291,9 @@ Q_SIGNALS:
     // To QML.
     void replyFieldRequested(uint id);
     void folded(uint id);
+    /// Its app replaced it, and the row `key` (of beads or recall) says
+    /// something else now: title, text or body. Its arc was at `arc` before.
+    void rewritten(const QString &key, qreal arc);
     /// It arrived as a bead and pill: new, replaced by its app while out of
     /// sight, or back from a snooze (not one that went straight to recall,
     /// nor an update to one already showing). For its sound.
@@ -310,6 +335,24 @@ private:
     QPointF m_recallMoreAt;
     QList<QVariantMap> m_leaving; ///< Clear all: the rows as they stood, until m_leave
     QTimer m_leave;
+    /// What the list's newcomers push, against the list as it was.
+    void findPushed(const std::vector<ticktock::notifications::Id> &list, double step);
+    void slideDone();
+    struct Said {
+        QStringList words; ///< title, text and body
+        qreal arc = 0;
+    };
+    /// What each row showing `id` says, by its key.
+    QHash<QString, Said> saidBy(uint id) const;
+    std::vector<ticktock::notifications::Id> m_recallBefore; ///< the open list, at the last rebuild
+    bool m_recallWasOpen = false;
+    QHash<uint, QPointF> m_pushed;
+    QSet<uint> m_fresh; ///< this rebuild's newcomers
+    int m_pushSerial = 0;
+    bool m_pushingNow = false;
+    int m_slideMs = 0;
+    int m_slideRows = 0; ///< how many rows past the far edge are still drawn
+    QTimer m_slide;
     qreal maxRecallOffset() const;
     struct Docking {
         uint id;

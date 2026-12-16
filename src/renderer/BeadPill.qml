@@ -58,6 +58,10 @@ Item {
     required property real cut
     /// Cleared: its turn to leave for the recall button (0 first), or -1.
     required property int leaving
+    /// In recall: it came in while the list was open, and a newcomer pushed
+    /// it by `pushed.y` pixels (NotificationCenter.recall).
+    required property var fresh
+    required property var pushed
     property bool inRecall: false
 
     readonly property var center: host.center
@@ -99,16 +103,58 @@ Item {
         if (ms <= 0 || docking)
             return
         if (inRecall) {
-            if (host.recallShown)
+            if (host.recallShown && !fresh) {
+                if (center.pushingNow() && pushed && pushed.x === center.pushSerial())
+                    slideIn(pushed.y) // from past the near edge
                 return // scrolled into view, not coming back
+            }
+        }
+        if (inRecall && !host.recallShown) {
             fromX = center.dockPoint.x - cx
             fromY = center.dockPoint.y - cy
         } else {
             fromX = 0
             fromY = -grow * px(24)
         }
-        entrance.duration = (inRecall ? 320 : 280) * ms
+        entrance.duration = (inRecall && !host.recallShown ? 320 : 280) * ms
         entrance.restart()
+    }
+    // A newcomer in the open list: the rows it pushes slide to their new
+    // places, over whatever the scroll does meanwhile, and with the row it
+    // enters as a pill does (motion study "A notification arrives while
+    // the list is open", approved 2026-12-16: 280 ms shown). Another one on the
+    // way: from where the row is drawn now.
+    property real slid: 0 // px still to go
+    NumberAnimation { id: slide; target: bp; property: "slid"; to: 0; duration: bp.center.recallSlideMs; easing.type: Easing.OutCubic }
+    function slideIn(by) {
+        slide.stop()
+        slid -= by
+        slide.start()
+    }
+    // Only for a row that is there already: while one is made, its first
+    // value counts as a change too, and it may be an old push.
+    property bool made: false
+    onPushedChanged: if (made && inRecall && pushed && pushed.y !== 0 && center.recallSlideMs > 0) slideIn(pushed.y)
+
+    // Replaced by its app: the new words come up from a quarter (motion study
+    // "A notification changes its text", approved 2026-12-16: 180 ms shown),
+    // while the arc fills from where it was. At most once a second, so one
+    // that changes all the time stays calm to read.
+    property real textShown: 1
+    property real lastRewrite: 0
+    property real arcWas: 1
+    readonly property real arcShown: arc.f + (arcWas - arc.f) * (1 - textShown) / 0.75
+    NumberAnimation { id: rewrite; target: bp; property: "textShown"; from: 0.25; to: 1; duration: 180 * bp.ms; easing.type: Easing.OutQuad }
+    Connections {
+        target: bp.center
+        function onRewritten(key, arc) {
+            const now = Date.now()
+            if (key !== bp.key || bp.ms <= 0 || Math.abs(now - bp.lastRewrite) < 1000)
+                return
+            bp.lastRewrite = now
+            bp.arcWas = arc
+            rewrite.restart()
+        }
     }
     // Cleared with the whole list (NotificationLayer.clearRecall): after the
     // button's press and its turn, it folds into its bead on the way to the
@@ -121,7 +167,7 @@ Item {
     readonly property real departed: leaveU < 0.5 ? 4 * Math.pow(leaveU, 3) : 1 - Math.pow(2 - 2 * leaveU, 3) / 2
     transform: Translate {
         x: bp.fromX * (1 - bp.entered) + (bp.center.dockPoint.x - bp.cx) * bp.departed
-        y: bp.fromY * (1 - bp.entered) + (bp.center.dockPoint.y - bp.cy) * bp.departed
+        y: bp.slid + bp.fromY * (1 - bp.entered) + (bp.center.dockPoint.y - bp.cy) * bp.departed
     }
 
     // Where it stands: its slot, or the recall button once it lands.
@@ -148,7 +194,9 @@ Item {
     // Docking, the bead fades on reaching the recall button (motion brief:
     // 320 ms shown), after its 320 ms way there.
     property real faded: 0
-    opacity: entered * (1 - faded) * (cut > 0.001 ? 0.45 : 1) * Math.min(1, 4 * (1 - departed))
+    property real dim: cut >= 1 && host.recallLifted ? 0 : cut > 0.001 ? 0.45 : 1
+    Behavior on dim { enabled: bp.center.recallSliding; NumberAnimation { duration: bp.center.recallSlideMs } }
+    opacity: entered * (1 - faded) * dim * Math.min(1, 4 * (1 - departed))
     SequentialAnimation {
         id: dockFade
         PauseAnimation { duration: 320 * bp.ms }
@@ -243,6 +291,7 @@ Item {
     Accessible.ignored: docking
     Component.onCompleted: {
         enter()
+        made = true
         host.regionChanged()
         // The arrival is announced by the layer, for every one that arrives
         // (a bead's later ones and replacements too; NT-16).
@@ -398,6 +447,7 @@ Item {
                 height: bp.thick - bp.px(16)
                 Text {
                     id: titleText
+                    opacity: bp.textShown
                     width: parent.width - (timeText.visible ? timeText.width + bp.px(8) : 0)
                     y: bp.expanded ? (parent.height - height) / 2 : Math.max(0, (parent.height - height - lineText.height) / 2)
                     Accessible.ignored: true
@@ -409,6 +459,7 @@ Item {
                 }
                 Text {
                     id: lineText
+                    opacity: bp.textShown
                     anchors.top: titleText.bottom
                     width: firstLine.width
                     Accessible.ignored: true
@@ -444,6 +495,7 @@ Item {
             // Expanded: the full message, a preview, up to three quick replies.
             Item {
                 id: bodyText
+                opacity: bp.textShown
                 anchors.top: bp.grow > 0 ? firstLine.bottom : parent.top
                 width: parent.width
                 visible: bp.expanded
@@ -760,8 +812,8 @@ Item {
                     centerY: arc.height / 2
                     radiusX: (arc.width + beadItem.disc) / 4
                     radiusY: radiusX
-                    startAngle: -90 + 360 * (1 - arc.f)
-                    sweepAngle: 360 * arc.f
+                    startAngle: -90 + 360 * (1 - bp.arcShown)
+                    sweepAngle: 360 * bp.arcShown
                 }
             }
         }

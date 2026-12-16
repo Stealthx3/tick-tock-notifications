@@ -484,6 +484,134 @@ private Q_SLOTS:
         QCOMPARE(c.recall()->count(), 0);
     }
 
+    // Motion study "A notification arrives while the list is open": it in the open list pushes
+    // the rows one place, and what it pushes past the far edge is drawn until
+    // it has got there. Nothing else counts as a push.
+    void aNewcomerPushesTheOpenList()
+    {
+        NotificationCenter c;
+        c.useFallbackAnchor(1280, 400);
+        c.setScreenSize({1280, 400});
+        c.advance(0);
+        for (uint id = 1; id <= 10; ++id) {
+            c.add(note(id, u"App%1"_s.arg(id), u"t"_s));
+        }
+        const auto pushed = [&c](int row) {
+            return c.recall()->get(row).value(u"pushed"_s).toPointF();
+        };
+        // No animation: five rows before and after, and no push.
+        c.setRecallOpen(true);
+        c.add(note(11, u"New"_s, u"t"_s));
+        QVERIFY(!c.recallSliding());
+        QCOMPARE(c.recall()->count(), 5);
+        QCOMPARE(pushed(1), QPointF());
+        QVERIFY(!c.recall()->get(0).value(u"fresh"_s).toBool());
+        c.setRecallOpen(false);
+
+        c.setRecallSlideMs(100);
+        c.setRecallOpen(true);
+        for (int i = 0; i < 5; ++i) {
+            QVERIFY(!c.recall()->get(i).value(u"fresh"_s).toBool()); // opening is not arriving
+            QCOMPARE(pushed(i), QPointF());
+        }
+        bool told = false;
+        connect(&c, &NotificationCenter::recallSlidingChanged, this, [&] {
+            // Before the rows move, so their dimming is animated too.
+            told = told || (c.recallSliding() && c.recall()->get(0).value(u"nid"_s).toUInt() == 11u);
+        });
+        c.add(note(12, u"Newer"_s, u"t"_s));
+        QVERIFY(told);
+        QVERIFY(c.recallSliding());
+        QVERIFY(c.recall()->get(0).value(u"fresh"_s).toBool());
+        QCOMPARE(c.recall()->get(1).value(u"nid"_s).toUInt(), 11u);
+        QVERIFY(!c.recall()->get(1).value(u"fresh"_s).toBool());
+        for (int i = 1; i < 6; ++i) {
+            QCOMPARE(pushed(i), QPointF(c.pushSerial(), -c.rowStep())); // up, on the bottom edge
+        }
+        // The sixth has left the band, and goes once the slide is over.
+        QCOMPARE(c.recall()->count(), 6);
+        QCOMPARE(c.recall()->get(5).value(u"cut"_s).toReal(), 1.0);
+        // A second one meanwhile: two rows past the edge.
+        const int first = c.pushSerial();
+        c.add(note(13, u"Newest"_s, u"t"_s));
+        QCOMPARE(c.pushSerial(), first + 1);
+        QCOMPARE(c.recall()->count(), 7);
+        QTRY_VERIFY(!c.recallSliding());
+        QCOMPARE(c.recall()->count(), 5);
+
+        // The scroll, the zoom, The Timepiece, a row that goes and an update
+        // of the newest push nothing.
+        const int serial = c.pushSerial();
+        const QPointF was = pushed(2);
+        c.scrollRecall(1);
+        c.scrollRecall(-1);
+        c.setRecallZoom(1.5);
+        c.setRecallZoom(1);
+        c.setAnchor(u"top"_s, QRectF(500, 0, 280, 44), QRectF(618, 0, 44, 44), QRectF(580, 6, 32, 32));
+        c.useFallbackAnchor(1280, 400);
+        QCOMPARE(pushed(2), was);
+        c.remove(13);
+        c.remove(9);
+        c.update(note(12, u"Newer"_s, u"again"_s));
+        QCOMPARE(c.pushSerial(), serial);
+        QVERIFY(!c.recallSliding());
+
+        // Replaced by its app, one goes to the newest place past the others.
+        QCOMPARE(c.recall()->get(2).value(u"nid"_s).toUInt(), 10u);
+        c.update(note(10, u"App10"_s, u"again"_s));
+        QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 10u);
+        QVERIFY(!c.recall()->get(0).value(u"fresh"_s).toBool());
+        QCOMPARE(pushed(0), QPointF(serial + 1, 2 * c.rowStep()));
+        QCOMPARE(pushed(1), QPointF(serial + 1, -c.rowStep()));
+        QCOMPARE(pushed(2), QPointF(serial + 1, -c.rowStep()));
+        QCOMPARE(pushed(3).x() == serial + 1, false);
+        // Cleared meanwhile: only the rows in sight leave.
+        c.clearRecall(5000);
+        QVERIFY(!c.recallSliding());
+        for (const QVariantMap &r : c.recall()->rows()) {
+            QVERIFY(r.value(u"cut"_s).toReal() < 1);
+        }
+    }
+
+    // Motion study "A notification changes its text": said for a
+    // replacement with other words, not for a job's changing text, the same
+    // words again or another notification.
+    void aReplacementIsRewritten()
+    {
+        NotificationCenter c;
+        c.advance(0);
+        QSignalSpy rewritten(&c, &NotificationCenter::rewritten);
+        c.add(note(1, u"Mail"_s, u"10 of 40"_s));
+        c.add(note(2, u"Chat"_s, u"Ann"_s));
+        QCOMPARE(rewritten.count(), 0);
+        c.advance(1000);
+        const qreal arc = c.fraction(1, 0);
+        QVERIFY(arc < 0.9);
+        c.update(note(1, u"Mail"_s, u"30 of 40"_s));
+        QCOMPARE(rewritten.count(), 1);
+        QCOMPARE(rewritten.at(0).at(1).toReal(), arc); // it fills from there
+        QCOMPARE(c.fraction(1, 0), 1.0);
+        QString key;
+        for (const QVariantMap &r : c.beads()->rows()) {
+            if (r.value(u"nid"_s).toUInt() == 1) {
+                key = r.value(u"key"_s).toString();
+            }
+        }
+        QCOMPARE(rewritten.at(0).at(0).toString(), key);
+        c.update(note(1, u"Mail"_s, u"30 of 40"_s));
+        QCOMPARE(rewritten.count(), 1);
+        c.setFields(1, {{u"text"_s, u"file 7"_s}});
+        QCOMPARE(rewritten.count(), 1);
+        // In the open list its row says it (its bead is there too, not seen).
+        c.setRecallOpen(true);
+        c.update(note(1, u"Mail"_s, u"40 of 40"_s));
+        QStringList keys;
+        for (const auto &args : rewritten) {
+            keys << args.at(0).toString();
+        }
+        QVERIFY(keys.contains(u"r1"_s));
+    }
+
     void muteAndDoNotDisturb()
     {
         NotificationCenter c;
