@@ -115,6 +115,7 @@ start() {
     elif [ "$TT_CASE" = follow ]; then
         # Real motion on both sides: the pills' move is watched.
         motionarg=""; tpmotion="--motion 1"
+        export QT_MESSAGE_PATTERN='%{time hh:mm:ss.zzz} %{category}: %{message}'
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = ontop ]; then
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
@@ -647,6 +648,27 @@ follow)
                 check no-slide-across 1 "$(echo "$p3" | tr ' ' '\n' | grep . | sort -u | wc -l | tr -d ' ')"
                 check shown-there "boolean true" "$(prop Mapped)"
             fi
+        fi
+        # In lockstep: from The Timepiece's change (its log) to the first
+        # frame of the pills' move (ours), in ms, for each move. On its
+        # signal (tick-tock-timepiece#158) that is a frame or two; a busy
+        # test machine may hold one of them up, so the quickest counts and
+        # none may take as long as a reading twice a second would.
+        sed 's/^/T /' "$h/timepiece.log" >"$h/moves.log"; sed 's/^/N /' "$h/app.log" >>"$h/moves.log"
+        lags=$(awk '
+            function ms(t,  p) { split(t, p, /[:.]/); return ((p[1] * 60 + p[2]) * 60 + p[3]) * 1000 + p[4] }
+            $1 == "T" && $4 == "presence" { n++; at[n] = ms($2); to[n] = $5 " " $6 }
+            $1 == "N" && /follows The Timepiece:/ {
+                best = -1
+                for (i = 1; i <= n; i++) { d = ms($2) - at[i]; if (to[i] == $7 " " $8 && d >= 0 && (best < 0 || d < best)) best = d }
+                if (best >= 0) printf "%d%s ", best, ($NF == "(announced)" ? "" : "r")
+            }' "$h/moves.log")
+        info "lockstep: ms behind The Timepiece, per move: $lags(r: from a reading, not its signal)"
+        if [ -z "$(tprop MoveMs)" ]; then
+            info "The Timepiece does not announce its moves (older than tick-tock-timepiece#158): lockstep not checked"
+        else
+            check moves-on-its-signal yes "$(echo "$lags" | awk '{ print (NF >= 2 && $0 !~ /r/) ? "yes" : "no" }')"
+            check starts-within-two-frames yes "$(echo "$lags" | tr ' ' '\n' | grep . | sort -n | awk 'NR == 1 { a = $1 } { b = $1 } END { print (NR && a <= 34 && b <= 150) ? "yes" : "no" }')"
         fi
     fi
     ;;

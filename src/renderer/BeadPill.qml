@@ -118,10 +118,11 @@ Item {
     z: expanded ? 3 : raised ? 2 : 1
     onRaisedChanged: host.setRaised(bp, raised)
     // Recall rows follow the scroll directly.
-    // Following The Timepiece's move, in its time (InOutCubic, as its own).
+    // Following The Timepiece's move, in its time and easing.
     readonly property int moveMs: host.followMs > 0 ? host.followMs : 320 * bp.ms
-    Behavior on x { enabled: bp.ms > 0 && !bp.inRecall && bp.host.followMs >= 0; NumberAnimation { duration: bp.moveMs; easing.type: Easing.InOutCubic } }
-    Behavior on y { enabled: bp.ms > 0 && !bp.inRecall && bp.host.followMs >= 0; NumberAnimation { duration: bp.moveMs; easing.type: Easing.InOutCubic } }
+    readonly property int moveEasing: host.followMs > 0 ? host.followEasing : Easing.InOutCubic
+    Behavior on x { enabled: bp.ms > 0 && !bp.inRecall && bp.host.followMs >= 0; NumberAnimation { duration: bp.moveMs; easing.type: bp.moveEasing } }
+    Behavior on y { enabled: bp.ms > 0 && !bp.inRecall && bp.host.followMs >= 0; NumberAnimation { duration: bp.moveMs; easing.type: bp.moveEasing } }
     Connections {
         target: bp.host
         function onReentered() { bp.enter() }
