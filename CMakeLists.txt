@@ -49,6 +49,16 @@ add_subdirectory(src/core)
 # Renderer layer: a QML module on Qt 6 (KDE Frameworks join as they are needed).
 if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Qml Quick)
+    # Qt Shader Tools compile the water in a transfer's bead, at build time
+    # only; its own package, as in tick-tock-themes. Without it the water is
+    # flat and still.
+    find_package(Qt6ShaderTools ${QT_MIN_VERSION} QUIET)
+    set_package_properties(Qt6ShaderTools PROPERTIES TYPE OPTIONAL
+        PURPOSE "The moving water in a transfer's bead (flat and still without it)")
+    if(NOT TARGET Qt6::ShaderTools)
+        message(WARNING "tick-tock-notifications: built WITHOUT the moving water in a transfer's bead: Qt Shader Tools were not found "
+            "(qt6-shadertools on Arch, qt6-shadertools-dev on Debian and Ubuntu). It will be flat and still.")
+    endif()
     # The engine's core, for the person's pie order in each form (fan and
     # corner fan): tick-tock-shell builds it first; standalone, an installed
     # package. Without it the pie keeps one order in every form.

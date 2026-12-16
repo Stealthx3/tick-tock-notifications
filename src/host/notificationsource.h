@@ -19,8 +19,11 @@
 #include <QPersistentModelIndex>
 #include <QUrl>
 
+#include <transfer.h>
+
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace NotificationManager
 {
@@ -106,6 +109,7 @@ private Q_SLOTS:
 private:
     QVariantMap toMap(const NotificationManager::Notification &n) const;
     QVariantMap jobMap(const QModelIndex &idx) const;
+    std::optional<bool> jobUploads(const QModelIndex &idx) const;
     uint jobId(const QModelIndex &idx) const;
     bool jobLaunchable(const QModelIndex &idx) const;
     /// Asks the compositor for an xdg-activation token for `appId` (so the
@@ -132,5 +136,6 @@ private:
     };
     QHash<uint, Known> m_known;
     QHash<uint, QPersistentModelIndex> m_jobRows;
+    std::vector<ticktock::notifications::Mount> m_mounts; // as the newest job found them
     uint m_jobSerial = 0;
 };

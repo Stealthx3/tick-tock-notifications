@@ -342,10 +342,13 @@ public:
         connect(owner, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] {
             // Gone, or another one: what the last one said no longer counts.
             m_timepiece.clear();
+            applyShown();
             m_timepiecePoll.start();
             readTimepiece();
         });
         connect(m_center, SIGNAL(changed()), this, SLOT(placeAfterRecall()));
+        QDBusConnection::sessionBus().connect(u"org.freedesktop.ScreenSaver"_s, u"/ScreenSaver"_s, u"org.freedesktop.ScreenSaver"_s, u"ActiveChanged"_s, this,
+                                              SLOT(onLocked(bool)));
         m_timepiecePoll.setInterval(500);
         connect(&m_timepiecePoll, &QTimer::timeout, this, &NotificationsHost::readTimepiece);
         m_timepiecePoll.start();
@@ -415,6 +418,7 @@ public:
                 qCInfo(lcHost).noquote() << "screen: drawing at" << m_window->devicePixelRatio() << "on" << (m_window->screen() ? m_window->screen()->name() : QString())
                                          << "(screen scale" << (m_window->screen() ? m_window->screen()->devicePixelRatio() : 0) << ")";
             }
+            applyShown();
         }
         return QObject::eventFilter(watched, event);
     }
@@ -468,9 +472,8 @@ public Q_SLOTS:
     /// The recall button's right-click: the history pie (rule 6.7).
     bool OpenHistory()
     {
-        if (!m_window->isVisible()) {
-            show();
-        }
+        // The pie opening shows the window, with the keyboard from the start
+        // (onPieChanged, show()).
         QVariant ok;
         QMetaObject::invokeMethod(m_layer, "openHistory", Q_RETURN_ARG(QVariant, ok));
         return ok.toBool();
@@ -520,6 +523,20 @@ public Q_SLOTS:
         QVariant state;
         QMetaObject::invokeMethod(m_layer, "recallButtonState", Q_RETURN_ARG(QVariant, state), Q_ARG(QVariant, objectName));
         return state.toString();
+    }
+    /// Tests: the frames drawn since the last call, then each transfer's
+    /// glass that can be seen (NotificationLayer.qml's glassStates).
+    QString Glasses()
+    {
+        if (!m_countsFrames) {
+            m_countsFrames = true;
+            connect(m_window, &QQuickWindow::afterAnimating, this, [this] {
+                ++m_frames;
+            });
+        }
+        QVariant states;
+        QMetaObject::invokeMethod(m_layer, "glassStates", Q_RETURN_ARG(QVariant, states));
+        return u"%1 %2"_s.arg(std::exchange(m_frames, 0)).arg(states.toString()).trimmed();
     }
     /// Tests: the middle of the open pie's slice with this label, in the
     /// newest level ("x,y" on the screen), or "" when there is none. Where a
@@ -709,6 +726,7 @@ private Q_SLOTS:
             return;
         }
         m_overlay = overlay;
+        applyShown();
         LayerShellQt::Window::get(m_window)->setLayer(overlay ? LayerShellQt::Window::LayerOverlay : LayerShellQt::Window::LayerTop);
         if (m_window->isVisible()) {
             m_window->requestUpdate();
@@ -716,7 +734,7 @@ private Q_SLOTS:
         }
         scheduleRegion();
     }
-    void applyKeyboard()
+    void applyKeyboardMode()
     {
         auto *layer = LayerShellQt::Window::get(m_window);
         if (pieOpen()) {
@@ -726,6 +744,10 @@ private Q_SLOTS:
         } else {
             layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
         }
+    }
+    void applyKeyboard()
+    {
+        applyKeyboardMode();
         if (m_layer->property("wantsKeyboard").toBool()) {
             m_window->requestActivate();
             m_layer->forceActiveFocus();
@@ -759,6 +781,21 @@ private Q_SLOTS:
         }
         m_settings.setDoNotDisturb(on);
         m_settings.save();
+    }
+    /// The lock screen came or went.
+    void onLocked(bool locked)
+    {
+        m_locked = locked;
+        applyShown();
+    }
+    /// Whether anything of the surface can be seen; the water in a
+    /// transfer's bead waits while not. KWin goes on asking for frames under
+    /// a full-screen window, so The Timepiece says that: it is behind one,
+    /// and so is this surface, unless an expanded pill has it above.
+    void applyShown()
+    {
+        const bool behind = m_timepiece.value(u"Presence"_s).toString() == u"behind"_s && !m_overlay;
+        m_layer->setProperty("surfaceShown", m_window->isExposed() && !m_locked && !behind);
     }
     /// What it announced, taken as it is: its signals and answers come in
     /// the order it sent them.
@@ -837,9 +874,20 @@ private Q_SLOTS:
         const bool newScreen = m_onScreen.isValid() && m_onScreen.elapsed() < 500;
         const QString placement = p.value(u"Placement"_s).toString();
         const QString presence = p.value(u"Presence"_s).toString();
+        applyShown();
+        // Behind a full-screen window it is not on screen and has no
+        // footprint. Nor can the pills be seen: they stay where they were.
+        // (Placed by that, they were off the screen, and with room for one
+        // bead the others went to recall early.)
+        if (presence == u"behind"_s && m_lastRecall.isValid() && !m_enter) {
+            return;
+        }
         const QString edge = placement.section(u'-', 0, 0);
-        const QRectF footprint = parseRect(p.value(u"Footprint"_s).toString());
         const QRectF clock = parseRect(p.value(u"ClockRect"_s).toString());
+        QRectF footprint = parseRect(p.value(u"Footprint"_s).toString());
+        if (footprint.isEmpty()) {
+            footprint = clock;
+        }
         QRectF recall = parseRect(p.value(u"RecallRect"_s).toString());
         if (recall.isEmpty() && p.contains(u"RecallRect"_s)) {
             if (recallOpen() && m_lastRecall.isValid()) {
@@ -1037,6 +1085,9 @@ private:
     }
     void show()
     {
+        // Before KWin hears of the window: a pie opened from nothing takes
+        // the keyboard from its first commit, not as a change after it.
+        applyKeyboardMode();
         m_window->show();
         applyKeyboard();
     }
@@ -1088,6 +1139,9 @@ private:
     QQuickItem *m_layer;
     QObject *m_pie;
     bool m_pieWasOpen = false;
+    bool m_locked = false;
+    bool m_countsFrames = false; // tests
+    int m_frames = 0;
     bool m_overlay = false;
     std::optional<ticktock::notifications::DndHours> m_hours;
     QDateTime m_hoursOffUntil; ///< turned off by hand: until the current span ends

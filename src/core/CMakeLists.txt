@@ -9,6 +9,7 @@ add_library(tick_tock_notifications_core STATIC
     motion.cpp motion.h
     appcolor.cpp appcolor.h
     dndhours.cpp dndhours.h
+    transfer.cpp transfer.h
 )
 add_library(TickTock::NotificationsCore ALIAS tick_tock_notifications_core)
 set_target_properties(tick_tock_notifications_core PROPERTIES
@@ -31,6 +32,7 @@ install(FILES
     motion.h
     appcolor.h
     dndhours.h
+    transfer.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_notifications_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/Notifications"
 )

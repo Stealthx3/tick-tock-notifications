@@ -45,6 +45,8 @@ Item {
     required property string kind
     required property real progress
     required property bool running
+    required property var paused // a job set to wait
+    required property var upload // a job whose file leaves this computer
     required property bool docking
     required property real cx
     required property real cy
@@ -187,6 +189,16 @@ Item {
             return 0
         const from = y + pill.baseY
         return Math.max(roomTop - from, Math.min(0, roomBottom - (from + pill.height)))
+    }
+
+    /// A transfer's glass (TransferGlass.qml), else null.
+    readonly property alias glass: glassLoader.item
+    readonly property alias timeShown: timeText.text // tests
+    /// Another one's expanded pill lies over this bead.
+    readonly property bool covered: host.raisedPills.some(p => p !== bp && p.z >= z && p.covers(x, y, bead / 2))
+    function covers(atX, atY, half) {
+        const left = x + pill.x, top = y + pill.y
+        return atX - half >= left && atX + half <= left + pill.width && atY - half >= top && atY + half <= top + pill.height
     }
 
     /// What takes the pointer: the bead and the pill, as it is drawn now.
@@ -678,46 +690,27 @@ Item {
             radius: width / 2
             color: bp.kind === "download" ? Qt.rgba(0, 0, 0, 0.25) : bp.color
         }
-        // A download's progress fills the bead like glass filling with water,
-        // in the app's color (rule 6.8, motion brief).
-        // The filled part is the circle's own segment below the level (a
-        // curve, so its edge is anti-aliased; no clip).
-        Item {
-            id: glass
-            objectName: "glass"
+        // A transfer's progress is the water in its glass (rule 6.8). Its
+        // surface moves only while the job runs and the bead can be seen.
+        Loader {
+            id: glassLoader
             anchors.centerIn: parent
             width: beadItem.disc
             height: width
-            visible: bp.kind === "download" && bp.progress > 0
-            readonly property real level: Math.max(0, Math.min(1, bp.progress))
-            readonly property real r: width / 2
-            // Half the angle the filled segment spans, seen from the centre.
-            readonly property real half: Math.acos(1 - 2 * level)
-            Rectangle {
-                anchors.fill: parent
-                antialiasing: true
-                radius: width / 2
+            active: bp.kind === "download"
+            sourceComponent: TransferGlass {
+                id: glass
+                objectName: "glass"
+                progress: bp.progress
+                upload: bp.upload === true
                 color: bp.color
-                visible: glass.level >= 0.999
-            }
-            Shape {
-                anchors.fill: parent
-                preferredRendererType: Shape.CurveRenderer
-                visible: glass.level < 0.999
-                ShapePath {
-                    strokeWidth: -1
-                    fillColor: bp.color
-                    startX: glass.r + glass.r * Math.sin(glass.half)
-                    startY: glass.r + glass.r * Math.cos(glass.half)
-                    PathArc {
-                        x: glass.r - glass.r * Math.sin(glass.half)
-                        y: glass.r + glass.r * Math.cos(glass.half)
-                        radiusX: glass.r
-                        radiusY: glass.r
-                        useLargeArc: glass.level > 0.5
-                        direction: PathArc.Clockwise
-                    }
-                }
+                flat: bp.ms <= 0
+                time: bp.ms > 0 ? bp.host.waveTime / bp.ms : 0
+                active: bp.running && bp.paused !== true && bp.ms > 0 && !bp.docking && !bp.landing
+                    && bp.leaving < 0 && !bp.covered
+                onMovingChanged: bp.host.setWaving(glass, moving)
+                Component.onCompleted: if (moving) bp.host.setWaving(glass, true)
+                Component.onDestruction: bp.host.setWaving(glass, false)
             }
         }
         // The app's icon (rule 6.1), full color; the letter when the icon

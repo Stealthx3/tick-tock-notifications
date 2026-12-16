@@ -11,4 +11,9 @@ QString ModuleInfo::coreVersion() const
     return QString::fromUtf8(v.data(), static_cast<qsizetype>(v.size()));
 }
 
+bool ModuleInfo::shaders() const
+{
+    return TICKTOCK_NOTIFICATIONS_HAVE_SHADERS;
+}
+
 #include "moc_moduleinfo.cpp"

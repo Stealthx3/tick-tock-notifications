@@ -527,6 +527,14 @@ private Q_SLOTS:
         c.setProgress(9, 0.5, true);
         QCOMPARE(c.beads()->get(0).value(u"progress"_s).toReal(), 0.5);
         QCOMPARE(c.beads()->get(0).value(u"kind"_s).toString(), u"download"_s);
+        // Its direction and a pause, as the host learns them; one that says
+        // nothing of the direction keeps what is known.
+        QVERIFY(!c.beads()->get(0).value(u"upload"_s).toBool());
+        c.setFields(9, {{u"upload"_s, true}, {u"paused"_s, false}});
+        c.setFields(9, {{u"paused"_s, true}});
+        QVERIFY(c.beads()->get(0).value(u"upload"_s).toBool());
+        QVERIFY(c.beads()->get(0).value(u"paused"_s).toBool());
+        QCOMPARE(c.beads()->get(0).value(u"progress"_s).toReal(), 0.5);
     }
 
     // NT-13: replaced just after it folds, it is not also flying to the button.
