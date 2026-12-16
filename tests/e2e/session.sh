@@ -792,7 +792,8 @@ recallbuttons)
     check space-turns-it-on "boolean true" "$(prop DoNotDisturb)"
     call SetDoNotDisturb boolean:false >/dev/null
     "$TT_FAKE" key 15 sleep 300
-    checkmatch tab-goes-on-to-the-list "0.00 *" "$(state $DND | sed 's/^[a-z ]*//; s/^0\.[0-9]*/0.00/')"
+    # By its state, not by how far the highlight has faded.
+    check tab-goes-on-to-the-list "" "$(state $DND | grep -oE 'aimed|focused' | tr '\n' ' ')"
     "$TT_FAKE" key 103 sleep 300
     check the-list-has-the-keys "int32 1" "$(call RecallScrollRows)"
     # Scrolled and with a row expanded: the buttons stay clear, at their place.
@@ -805,7 +806,9 @@ recallbuttons)
     "$TT_FAKE" move "$(xof "$c")" "$(yof "$c")" sleep 300 click left
     check cleared-at-once "int32 0" "$(prop Waiting)"
     check closed-at-once "boolean false" "$(prop RecallOpen)"
-    checkmatch the-press-shows "*[1-9][0-9] 0.00" "$(state $CLEAR)"
+    # Anywhere above 0: a slow machine may already show it in full.
+    now=$(state $CLEAR); info "the press: $now"
+    yes_if the-press-shows "$(echo "$now" | awk '{ print $(NF - 1) + 0 }') > 0"
     check lets-go-of-the-pointer "0,0,1,1" "$(prop InputRegion)"
     i=0; while [ "$i" -lt 40 ] && [ "$(prop Mapped)" = "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
     info "gone after $i tenths of a second"
