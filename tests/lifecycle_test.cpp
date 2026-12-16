@@ -63,9 +63,9 @@ private Q_SLOTS:
         // ticktockrc [Animation] AllEffects; standard is today's look.
         QCOMPARE(*parseAnimationSpeed("off"), 0.0);
         QCOMPARE(*parseAnimationSpeed("faster"), 0.5);
-        QCOMPARE(*parseAnimationSpeed("fast"), 0.75);
+        QCOMPARE(*parseAnimationSpeed("fast"), 2.0 / 3);
         QCOMPARE(*parseAnimationSpeed(" Standard "), 1.0);
-        QCOMPARE(*parseAnimationSpeed("slow"), 1.5);
+        QCOMPARE(*parseAnimationSpeed("slow"), 2.0); // an old stored slow: half speed
         QCOMPARE(*parseAnimationSpeed("SLOWER"), 2.0);
         QVERIFY(!parseAnimationSpeed("").has_value());
         QVERIFY(!parseAnimationSpeed("ludicrous").has_value());
