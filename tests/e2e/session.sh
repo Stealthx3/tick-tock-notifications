@@ -71,6 +71,17 @@ start_timepiece() {
     tppid=$!
     waitname org.ticktock.Timepiece
 }
+# Until the host has The Timepiece's place: one still starting answers late,
+# and the pills stand at the fallback place until then.
+wait_placed() {
+    i=0
+    while [ "$i" -lt 150 ]; do
+        clock=$(tprop ClockRect)
+        case "$(prop Anchor)" in *" clock=${clock:-none} "*) return 0 ;; esac
+        sleep 0.1; i=$((i + 1))
+    done
+    info "the host has not The Timepiece's place after 15 s: $(prop Anchor), $clock"
+}
 start() {
     # A real fault for the crash cases: a signal sent with kill is returned from
     # by KCrash's handler where no DrKonqi starts (CI), so the process lives on.
@@ -591,10 +602,17 @@ follow)
         dockx() { prop Anchor | sed 's/.*dock=//' | cut -d, -f1; }
         tcx() { tprop ClockRect | awk -F, '{ printf "%d,%d", $1 + $3 / 2, $2 + $4 / 2 }'; }
         twait() { i=0; while [ "$i" -lt "${2:-100}" ] && [ "$(tprop Presence)" != "$1" ]; do sleep 0.1; i=$((i + 1)); done; }
-        watch() { # name: bead centers every 0.1 s for 2.5 s, then where it settled
-            path=""; k=0
-            while [ "$k" -lt 25 ]; do path="$path $(cxy)"; sleep 0.1; k=$((k + 1)); done
+        watch() { # name: bead centers every 0.1 s for 2.5 s and until it has
+            # stood still for half a second (a busy machine draws a move
+            # slower than its time), then the frames the host drew of the move
+            path=""; k=0; still=0; last=""
+            while [ "$k" -lt 25 ] || { [ "$still" -lt 5 ] && [ "$k" -lt 100 ]; }; do
+                at=$(cxy); path="$path $at"
+                if [ "$at" = "$last" ]; then still=$((still + 1)); else still=0; last=$at; fi
+                sleep 0.1; k=$((k + 1))
+            done
             info "$1: path$path"
+            path="$path $(sed -n 's/.* moved: //p' "$h/app.log" | tail -n 1 | tr ' ' '\n' | sed 's/.*://' | tr '\n' ' ')"
         }
         near() { # name want got (x,y): within 3 px
             check "$1" yes "$(printf '%s %s\n' "$2" "$3" | awk '{ split($1, a, ","); split($2, b, ","); d = (a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2; print (d <= 9) ? "yes" : "no" }')"
@@ -609,9 +627,11 @@ follow)
             info "$1: input $region"
         }
         "$TT_FAKE" move 20 20 sleep 200
+        wait_placed
         id=$(send "Follow" "Stays" "follows The Timepiece")
         waitmatch Beads "*:$id:*" 20; sleep 1
         start=$(cxy); info "placed: bead $start, timepiece $(tcx) $(tprop Presence)"
+        told=$(($(wc -l <"$h/app.log") + 1)) # its moves from here on
         "$TT_TESTWIN" Cover >"$h/window.log" 2>&1 &
         win=$!
         twait bead
@@ -630,11 +650,21 @@ follow)
         between slides-back "$now" "$back" "$p2"
         one_place nothing-left-at-the-bead "${back%,*}"
         # In lockstep: from The Timepiece's change (its log) to the first
-        # frame of the pills' move (ours), in ms, for each move. On its
-        # signal (tick-tock-timepiece#158) that is a frame or two; a busy
-        # test machine may hold one of them up, so the quickest counts and
-        # none may take as long as a reading twice a second would.
-        sed 's/^/T /' "$h/timepiece.log" >"$h/moves.log"; sed 's/^/N /' "$h/app.log" >>"$h/moves.log"
+        # frame of the pills' move (ours), in ms, for each move; there and
+        # back twice more, so the middle one counts and not a hitch. On its
+        # signal (tick-tock-timepiece#158) that is at most three frames: its
+        # announcement waits for one, ours is drawn in the next, and one more
+        # for the way between. Frames as long as this run really drew them (a
+        # slow machine's are longer), at least 20 ms; but never 100 ms,
+        # which a reading twice a second takes and a slow machine does not.
+        for n in 2 3; do
+            "$TT_TESTWIN" Cover >>"$h/window.log" 2>&1 &
+            win=$!
+            twait bead; sleep 1
+            kill "$win"
+            twait placed; sleep 1.5
+        done
+        sed 's/^/T /' "$h/timepiece.log" >"$h/moves.log"; tail -n "+$told" "$h/app.log" | sed 's/^/N /' >>"$h/moves.log"
         lags=$(awk '
             function ms(t,  p) { split(t, p, /[:.]/); return ((p[1] * 60 + p[2]) * 60 + p[3]) * 1000 + p[4] }
             $1 == "T" && $4 == "presence" { n++; at[n] = ms($2); to[n] = $5 " " $6 }
@@ -648,7 +678,10 @@ follow)
             info "The Timepiece does not announce its moves (older than tick-tock-timepiece#158): lockstep not checked"
         else
             check moves-on-its-signal yes "$(echo "$lags" | awk '{ print (NF >= 2 && $0 !~ /r/) ? "yes" : "no" }')"
-            check starts-within-two-frames yes "$(echo "$lags" | tr ' ' '\n' | grep . | sort -n | awk 'NR == 1 { a = $1 } { b = $1 } END { print (NR && a <= 34 && b <= 150) ? "yes" : "no" }')"
+            frame=$(awk -v want=frame -f "$(dirname "$0")/moves.awk" "$h/moves.log")
+            late=$(echo "$lags" | tr -d r | tr ' ' '\n' | grep . | sort -n | awk '{ a[NR] = $1 } END { print NR ? a[int((NR + 1) / 2)] : 999 }')
+            info "lockstep: the middle one $late ms, this run's frames $frame ms"
+            check starts-within-three-frames yes "$(awk -v late="$late" -v f="$frame" 'BEGIN { if (f < 20) f = 20; print (late <= 3 * f && late < 100) ? "yes" : "no" }')"
         fi
         if ! command -v kscreen-doctor >/dev/null 2>&1; then
             info "no kscreen-doctor here: the move between outputs not run"
@@ -699,6 +732,7 @@ followbead)
         dbus-monitor --session "type=method_call,path=/Timepiece,member=GetAll" >"$h/reads.log" 2>&1 &
         reads() { grep -c 'member=GetAll' "$h/reads.log"; }
         "$TT_FAKE" move 20 20 sleep 200
+        wait_placed
         id=$(send "Follow" "Stays" "follows The Timepiece")
         waitmatch Beads "*:$id:*" 20; sleep 1
         n=$(reads); sleep 3; n=$(($(reads) - n)); info "read $n times in 3 s"
@@ -726,35 +760,36 @@ followbead)
             near the-bead-was-dragged "$((x - 120))" "${c%,*}"
             b=$(cxy); near follows-the-dragged-bead "${c%,*}" "${b%,*}"
             checkmatch dragged-in-its-time "* $(ms) ms InOutCubic (announced)" "$(last_move)"
-            # Flicked: our bead's way is timed against OutQuad.
-            x=${c%,*}; y=${c#*,}; from=${b%,*}
-            steps=""; i=1
-            while [ "$i" -le 12 ]; do steps="$steps move $((x - 14 * i)) $y sleep 10"; i=$((i + 1)); done
-            "$TT_FAKE" move "$x" "$y" sleep 150 down left sleep 100 $steps up left sleep 1500 &
-            flick=$!
-            # %N, not %3N: uutils' date (Ubuntu) drops the latter's zeros.
-            : >"$h/coast.log"
-            while kill -0 "$flick" 2>/dev/null; do echo "$(date +%H:%M:%S.%N) $(cxy)" >>"$h/coast.log"; done
-            c=$(tcx); b=$(cxy); info "flicked: from $x to ${c%,*}, our bead $b, $(last_move)"
+            # Flicked. On a busy machine the pointer can stand still for a
+            # moment before the button goes up, and The Timepiece rightly
+            # takes that for a drop. So its next release is given a speed
+            # (tick-tock-timepiece#161); an older one does not know the call,
+            # and there it is tried again from where it is.
+            try=0
+            while [ "$try" -lt 4 ]; do
+                try=$((try + 1))
+                x=${c%,*}; y=${c#*,}; from=${b%,*}
+                steps=""; i=1
+                while [ "$i" -le 12 ]; do steps="$steps move $((x - 14 * i)) $y sleep 10"; i=$((i + 1)); done
+                tcall SetReleaseVelocity double:-1400 double:0 >/dev/null
+                "$TT_FAKE" move "$x" "$y" sleep 150 down left sleep 100 $steps up left sleep 1500
+                c=$(tcx); b=$(cxy)
+                case "$(tprop MoveEasing)" in *OutQuad*) break ;; esac
+            done
+            info "flicked (try $try): from $x to ${c%,*}, our bead from $from to $b, $(last_move)"
             check the-bead-coasted yes "$([ "${c%,*}" -lt $((x - 190)) ] && echo yes || echo no)"
             near follows-the-flicked-bead "${c%,*}" "${b%,*}"
             checkmatch flicked-in-its-time "* $(ms) ms OutQuad (announced)" "$(last_move)"
-            coast=$(awk -v start="$(last_move | cut -d' ' -f1)" -v ms="$(ms)" -v a="$from" -v b="${b%,*}" '
-                function at(t,  p) { split(t, p, /[:.]/); return ((p[1] * 60 + p[2]) * 60 + p[3]) * 1000 + substr(p[4], 1, 3) }
-                function abs(v) { return v < 0 ? -v : v }
-                { u = (at($1) - at(start)) / ms; if (u < 0.1 || u > 0.9 || a == b) next
-                  split($2, p, ","); d = (p[1] - a) / (b - a); n++
-                  quad += abs(d - (1 - (1 - u) ^ 2)); cubic += abs(d - (u < 0.5 ? 4 * u ^ 3 : 1 - (2 - 2 * u) ^ 3 / 2)) }
-                END { if (n) printf "%d %.3f %.3f", n, quad / n, cubic / n }' "$h/coast.log")
-            info "coast: samples, mean distance from OutQuad, from InOutCubic: $coast"
-            check coasts-as-it-does yes "$(echo "$coast" | awk '{ print ($1 >= 5 && $2 < 0.1 && $2 < $3) ? "yes" : "no" }')"
+            coast=$(awk -v want=curve -v ms="$(ms)" -v to="${b%,*}" -f "$(dirname "$0")/moves.awk" "$h/app.log")
+            info "coast: frames, mean distance from OutQuad, from InOutCubic: $coast"
+            check coasts-as-it-does yes "$(echo "$coast" | awk '{ print ($1 >= 4 && $2 < 0.05 && $2 < $3 / 2) ? "yes" : "no" }')"
             # Gone: the fallback at once. Back: its place, and no reading again.
             was=$(prop Anchor); n=$(reads)
             kill "$tppid"; i=0
             while [ "$i" -lt 30 ] && [ "$(prop Anchor)" = "$was" ]; do sleep 0.1; i=$((i + 1)); done
             gone=$(prop Anchor); info "gone: $gone (after $i tenths of a second)"
             check gone-falls-back yes "$([ "$gone" != "$was" ] && echo yes || echo no)"
-            start_timepiece; sleep 3
+            start_timepiece; sleep 3; wait_placed
             info "back: $(prop Anchor)"
             checkmatch back-at-its-place "*clock=$(tprop ClockRect) *" "$(prop Anchor)"
             check read-once-it-is-back yes "$([ "$(reads)" -gt "$n" ] && echo yes || echo no)"

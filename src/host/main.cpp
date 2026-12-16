@@ -65,6 +65,7 @@
 #endif
 #include <QTime>
 #include <QTimer>
+#include <QVariantAnimation>
 
 #include <optional>
 #include <string_view>
@@ -323,7 +324,13 @@ public:
         // Asked without blocking, one question at a time: a Timepiece that
         // stalls must never stall the notifications.
         m_followDone.setSingleShot(true);
-        connect(&m_followDone, &QTimer::timeout, this, [this] { m_layer->setProperty("followMs", 0); });
+        m_moveClock.setStartValue(0.0);
+        m_moveClock.setEndValue(1.0);
+        m_moveClock.setDuration(60000);
+        connect(&m_followDone, &QTimer::timeout, this, [this] {
+            m_layer->setProperty("followMs", 0);
+            logMove();
+        });
         // It announces its place and its moves (tick-tock-timepiece#158,
         // #160), so one reading is enough and the pills start with it. An
         // older one is read twice a second, as is the bus while none answers.
@@ -879,6 +886,25 @@ private Q_SLOTS:
             connect(m_window, &QQuickWindow::afterAnimating, this, [presence, placement, ms, coasts, announced] {
                 qCDebug(lcHost).noquote() << "follows The Timepiece:" << presence << placement << ms << "ms" << (coasts ? "OutQuad" : "InOutCubic") << (announced ? "(announced)" : "(read)");
             }, Qt::SingleShotConnection);
+            // And where the first bead is now and in each of its frames, by
+            // the wall clock and by the one Qt's animations go by (on a busy
+            // machine that one steps by frames drawn, not by time passed).
+            logMove();
+            m_sinceMove.start();
+            m_moveClock.start();
+            m_moved = u"0,0:"_s + ItemCenter(u"bead"_s);
+            m_moveFrames = connect(m_window, &QQuickWindow::afterAnimating, this, [this] {
+                m_moved += u" %1,%2:%3"_s.arg(m_sinceMove.elapsed()).arg(m_moveClock.currentTime()).arg(ItemCenter(u"bead"_s));
+            });
+        }
+    }
+    /// Tests: the frames of the move that just ended.
+    void logMove()
+    {
+        disconnect(m_moveFrames);
+        m_moveClock.stop();
+        if (!m_moved.isEmpty()) {
+            qCDebug(lcHost).noquote() << "moved:" << std::exchange(m_moved, {}).trimmed();
         }
     }
 
@@ -904,6 +930,10 @@ private:
     QElapsedTimer m_onScreen; ///< since the surface went to another output
     bool m_enter = false; ///< the pills enter again at their next spot (another output)
     bool m_heldByRecall = false; ///< a move waits for the open recall list to close
+    QMetaObject::Connection m_moveFrames; ///< records the frames of a move (debug logging only)
+    QElapsedTimer m_sinceMove;
+    QVariantAnimation m_moveClock; ///< only for its time: the animations' clock
+    QString m_moved; ///< its frames so far
     QTimer m_followDone; ///< ends a move with The Timepiece (followMs back to 0)
     QString m_settingsLine; ///< what the last settings log line said
     QString m_scaleLine; ///< the scale and output last logged
