@@ -845,7 +845,7 @@ speed)
     # Their own keys win over AllEffects.
     printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\nNotificationSpeed=fast\nRecallSpeed=off\n' >"$XDG_CONFIG_HOME/ticktockrc"
     sleep 1
-    check own-notification-speed "double 0.75" "$(prop NotificationScale)"
+    checkmatch own-notification-speed "double 0.666*" "$(prop NotificationScale)"
     check own-recall-speed "double 0" "$(prop RecallScale)"
     check pies-keep-all-effects "double 2" "$(prop MotionScale)"
     printf '[Animation]\nAllEffects=off\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"

@@ -15,8 +15,9 @@
 namespace ticktock::notifications
 {
 
-/// "off" 0 (instant), "faster" 0.5, "fast" 0.75, "standard" 1, "slow" 1.5,
-/// "slower" 2: how much longer than standard each effect runs. Any case,
+/// "off" 0 (instant), "faster" 0.5, "fast" 2/3, "standard" 1, "slower" 2:
+/// how much longer than standard each effect runs. "slow" is no longer
+/// offered: an old stored one is half speed, 2. Any case,
 /// spaces around ignored. std::nullopt when unreadable (the caller keeps
 /// standard).
 std::optional<double> parseAnimationSpeed(std::string_view text);

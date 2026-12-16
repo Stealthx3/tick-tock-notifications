@@ -28,15 +28,13 @@ std::optional<double> parseAnimationSpeed(std::string_view text)
         return 0.5;
     }
     if (word == "fast") {
-        return 0.75;
+        return 2.0 / 3; // 1.5x the speed
     }
     if (word == "standard") {
         return 1.0;
     }
-    if (word == "slow") {
-        return 1.5;
-    }
-    if (word == "slower") {
+    // "slow" is no longer offered: an old stored one is half speed.
+    if (word == "slower" || word == "slow") {
         return 2.0;
     }
     return std::nullopt;
