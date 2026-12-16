@@ -12,6 +12,7 @@
 #include <QTest>
 
 #include "notificationcenter.h"
+#include "placements.h"
 
 using namespace Qt::StringLiterals;
 
@@ -303,8 +304,12 @@ private Q_SLOTS:
         QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 10u);
         QCOMPARE(c.recall()->get(3).value(u"cut"_s).toReal(), 0.0);
         QVERIFY(c.recall()->get(4).value(u"cut"_s).toReal() > 0.3);
-        QVERIFY(c.recallControlsAt().y() - 13 >= 0); // the controls stay on screen
-        QVERIFY(c.recallBand().top() > c.recallControlsAt().y());
+        // "N more" is past the far edge and on screen, the buttons before the
+        // near one.
+        QVERIFY(c.recallMoreAt().y() - 13 >= 0);
+        QVERIFY(c.recallBand().top() > c.recallMoreAt().y());
+        QVERIFY(c.recallBand().bottom() < c.recallControlsAt().y());
+        const qreal newest = c.recall()->get(0).value(u"cy"_s).toReal();
         // Scrolled by pixels, not rows: the newest is cut at the near edge.
         c.setRecallOffset(30);
         QCOMPARE(c.recallOffset(), 30.0);
@@ -317,12 +322,166 @@ private Q_SLOTS:
         QCOMPARE(c.recallOlder(), 0);
         QCOMPARE(c.recall()->count(), 4); // the oldest is whole: nothing cut
         QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 4u);
-        QCOMPARE(c.recall()->get(0).value(u"cy"_s).toReal(), c.beads()->get(0).value(u"cy"_s).toReal());
+        QCOMPARE(c.recall()->get(0).value(u"cy"_s).toReal(), newest);
         c.scrollRecall(-1);
         QCOMPARE(c.recallScroll(), 5);
         c.setRecallOpen(false);
         c.setRecallOpen(true);
         QCOMPARE(c.recallScroll(), 0); // opens on the newest
+    }
+
+    // On all ten placements, with no, few and many rows: the buttons' row is
+    // the same, nearest the recall button, and no row ever reaches it, while
+    // rows come and go and the list scrolls (maintainer, 2026-12-16).
+    void theButtonsStandStill()
+    {
+        const double W = 1280, H = 800;
+        for (const PlacedAnchor &p : tenPlacements(W, H)) {
+            const QString name = QString::fromStdString(p.name);
+            const auto rect = [](const ticktock::notifications::Rect &r) { return QRectF(r.x, r.y, r.w, r.h); };
+            NotificationCenter c;
+            c.setMotionScale(0);
+            c.advance(0);
+            c.setScreenSize({W, H});
+            c.setAnchor(QString::fromLatin1(ticktock::notifications::edgeName(p.anchor.edge)), rect(p.anchor.footprint), rect(p.anchor.clock), rect(p.anchor.recall));
+            c.setRecallOpen(true);
+            const QPointF at = c.recallControlsAt();
+            const double sign = c.pillGrowth(), half = 18 * c.uiScale();
+            const auto holds = [&](const char *when) {
+                const QString where = name + u' ' + QString::fromLatin1(when);
+                QVERIFY2(c.recallControlsAt() == at, qPrintable(where));
+                const QRectF band = c.recallBand();
+                const double nearEdge = sign > 0 ? band.top() : band.bottom();
+                // The band, which every row is cut to, begins past them.
+                QVERIFY2(sign * (nearEdge - at.y()) > half, qPrintable(where));
+                // Nearer the recall button than the newest whole row.
+                for (int i = 0; i < c.recall()->count(); ++i) {
+                    const QVariantMap r = c.recall()->get(i);
+                    if (r.value(u"cut"_s).toReal() == 0) {
+                        QVERIFY2(std::abs(r.value(u"cy"_s).toReal() - p.anchor.recall.cy()) > std::abs(at.y() - p.anchor.recall.cy()), qPrintable(where));
+                    }
+                }
+            };
+            QCOMPARE(c.recall()->count(), 0);
+            holds("empty");
+            for (uint id = 1; id <= 3; ++id) {
+                c.add(note(id, u"App%1"_s.arg(id), u"t"_s));
+            }
+            holds("few");
+            for (uint id = 4; id <= 40; ++id) {
+                c.add(note(id, u"App%1"_s.arg(id), u"t"_s));
+            }
+            holds("many");
+            QVERIFY(c.recallOlder() > 0);
+            // The count at the far end, where the list goes on, on screen.
+            const QPointF more = c.recallMoreAt();
+            QVERIFY2(sign * (more.y() - (sign > 0 ? c.recallBand().bottom() : c.recallBand().top())) > 0, qPrintable(name));
+            QVERIFY2(more.y() - half >= 0 && more.y() + half <= H, qPrintable(name));
+            c.setRecallOffset(c.rowStep() / 2);
+            holds("half a row on");
+            c.scrollRecall(1000);
+            holds("at the oldest");
+            for (uint id = 40; id > 2; --id) {
+                c.dismiss(id);
+            }
+            holds("dismissed down to two");
+            c.dismiss(1);
+            c.dismiss(2);
+            holds("empty again");
+        }
+    }
+
+    // The wide digital clock is a capsule, lying or standing: the beads and
+    // pills are as beside a round clock of its thickness, and they start
+    // beside its footprint, also when it is a bead.
+    void besideACapsuleClock()
+    {
+        NotificationCenter c;
+        c.setMotionScale(0);
+        c.advance(0);
+        c.setScreenSize({1280, 800});
+        c.add(note(1, u"App"_s, u"t"_s));
+        const auto sizes = [&] { return QList<qreal>{c.beadSize(), c.pillLength(), c.pillThickness(), c.rowStep(), c.uiScale()}; };
+        c.setAnchor(u"bottom"_s, {498, 746, 284, 48}, {616, 746, 48, 48}, {581, 753, 35, 35});
+        const QList<qreal> round = sizes();
+        // Lying on the bottom edge.
+        c.setAnchor(u"bottom"_s, {467, 746, 346, 48}, {616, 746, 110, 48}, {581, 753, 35, 35});
+        QCOMPARE(sizes(), round);
+        // Standing on the right edge, clock at the bottom.
+        c.setAnchor(u"right"_s, {1226, 470, 48, 324}, {1226, 684, 48, 110}, {1233, 649, 35, 35});
+        QCOMPARE(sizes(), round);
+        QCOMPARE(c.pillGrowth(), -1);
+        const QVariantMap b = c.beads()->get(0);
+        QCOMPARE(b.value(u"cy"_s).toReal(), 666.5); // level with the recall button
+        QVERIFY(b.value(u"cx"_s).toReal() + c.beadSize() / 2 < 1226);
+        // Folded to its own capsule there: docking on its middle.
+        c.setAnchor(u"right"_s, {1226, 684, 48, 110}, {1226, 684, 48, 110}, {1226, 684, 48, 110});
+        QCOMPARE(sizes(), round);
+        QCOMPARE(c.pillGrowth(), -1);
+        QCOMPARE(c.dockPoint(), QPointF(1250, 739));
+        // And on the bottom edge, as a bead lying in the corner.
+        c.setAnchor(u"bottom"_s, {1164, 746, 110, 48}, {1164, 746, 110, 48}, {1164, 746, 110, 48});
+        QCOMPARE(sizes(), round);
+        QCOMPARE(c.dockPoint(), QPointF(1219, 770));
+        QCOMPARE(c.pillSide(), -1); // room for a pill on that side only
+    }
+
+    void clearedRowsLeaveForTheButton()
+    {
+        NotificationCenter c;
+        c.useFallbackAnchor(1280, 800);
+        c.setScreenSize({1280, 800});
+        c.advance(0);
+        c.setRecallZoom(1.5);
+        for (uint id = 1; id <= 3; ++id) {
+            c.add(note(id, u"App%1"_s.arg(id), u"t"_s));
+        }
+        c.setRecallOpen(true);
+        const qreal size = c.beadSize();
+        const QPointF at = c.recallControlsAt();
+        QSignalSpy removed(c.recall(), &QAbstractItemModel::rowsRemoved);
+        QSignalSpy closed(&c, &NotificationCenter::closeRequested);
+        c.clearRecall(60);
+        // Everything is cleared and recall is closed: nobody waits.
+        QCOMPARE(closed.count(), 3);
+        QCOMPARE(c.waitingCount(), 0);
+        QVERIFY(!c.recallOpen());
+        // The rows are still there to be drawn, the same ones, as large as
+        // they were; the oldest goes first, the newest last.
+        QVERIFY(c.clearing());
+        QCOMPARE(c.recall()->count(), 3);
+        QCOMPARE(removed.count(), 0);
+        QCOMPARE(c.beadSize(), size);
+        QCOMPARE(c.recallControlsAt(), at);
+        QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 3u);
+        QCOMPARE(c.recall()->get(0).value(u"leaving"_s).toInt(), 2);
+        QCOMPARE(c.recall()->get(2).value(u"leaving"_s).toInt(), 0);
+        QTRY_VERIFY(!c.clearing());
+        QCOMPARE(c.recall()->count(), 0);
+        QVERIFY(c.beadSize() < size); // recall's zoom went with it
+
+        // The layer says when they have left; after that nothing changes.
+        c.add(note(5, u"App"_s, u"t"_s));
+        c.setRecallOpen(true);
+        c.clearRecall(60000);
+        QVERIFY(c.clearing());
+        c.leavingDone();
+        QVERIFY(!c.clearing());
+        QCOMPARE(c.recall()->count(), 0);
+
+        // Opened again at once: the new list, not the leaving one.
+        c.add(note(7, u"App"_s, u"t"_s));
+        c.setRecallOpen(true);
+        c.clearRecall(5000);
+        c.add(note(8, u"App"_s, u"t"_s));
+        c.setRecallOpen(true);
+        QVERIFY(!c.clearing());
+        QCOMPARE(c.recall()->count(), 1);
+        QCOMPARE(c.recall()->get(0).value(u"leaving"_s).toInt(), -1);
+        // Reduced motion: at once.
+        c.clearRecall(0);
+        QVERIFY(!c.clearing());
+        QCOMPARE(c.recall()->count(), 0);
     }
 
     void muteAndDoNotDisturb()

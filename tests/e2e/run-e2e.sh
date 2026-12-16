@@ -27,6 +27,10 @@
 #   followbead  by what it announces alone, never read while nothing happens:
 #               its bead dragged along the edge and flicked, an open recall
 #               list meanwhile, The Timepiece gone and back
+#   recallbuttons  Clear all and Do not disturb: the row nearest the recall
+#               button on all ten placements, with few, many and no rows; at
+#               rest, aimed and pressed by mouse, touch and keys; Do not disturb
+#               turning over; the rows leaving; an expanded row beside them
 #   bead        The Timepiece folded to its bead (a maximized window): pills
 #               still run down and dock, also after the bead opened
 # Apps are played by notify-send (or gdbus, the same D-Bus call, where
@@ -37,6 +41,7 @@
 #                   <fake-input> <job-client> <e2e folder> [tick-tock-timepiece]
 #                   [notifications-no-core library, for the crash cases]
 # TICKTOCK_TEST_KEEP=<dir> keeps the logs and snapshots there.
+# TICKTOCK_TEST_FACE=<face> gives The Timepiece that clock face.
 set -u
 CASE="$1"; APP="$2"; QMLPATH="$3"; FAKE="$4"; JOB="$5"; E2E="$6"; TIMEPIECE="${7:-}"; NOCORE="${8:-}"
 

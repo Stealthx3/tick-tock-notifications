@@ -28,7 +28,8 @@ const QStringList kRoles{u"key"_s, u"nid"_s, u"id"_s,       u"ids"_s,      u"cou
                          u"appName"_s,   u"appIcon"_s,  u"letter"_s,   u"color"_s,    u"title"_s,      u"text"_s,         u"body"_s,
                          u"time"_s,      u"kind"_s,     u"phase"_s,    u"progress"_s,   u"running"_s,      u"docking"_s,
                          u"cx"_s,        u"cy"_s,        u"expired"_s,  u"actions"_s,    u"hasReply"_s,     u"replyLabel"_s,
-                         u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s, u"cut"_s};
+                         u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s, u"cut"_s,
+                         u"leaving"_s};
 
 tn::Kind kindFromString(const QString &s)
 {
@@ -62,6 +63,8 @@ NotificationCenter::NotificationCenter(QObject *parent)
     connect(&m_ticker, &QTimer::timeout, this, &NotificationCenter::step);
     m_wake.setSingleShot(true);
     connect(&m_wake, &QTimer::timeout, this, &NotificationCenter::step);
+    m_leave.setSingleShot(true);
+    connect(&m_leave, &QTimer::timeout, this, &NotificationCenter::leavingDone);
     m_minute.setInterval(30000);
     connect(&m_minute, &QTimer::timeout, this, [this] {
         rebaseSnoozes();
@@ -326,10 +329,12 @@ void NotificationCenter::applyMetrics()
     if (m_screen.isEmpty()) {
         return;
     }
-    const bool reported = !m_fallbackAnchor && m_anchor.clock.h > 0;
-    m_metrics = tn::listMetrics(reported ? m_anchor.clock.h : tn::clockForScreen(m_screen.width(), m_screen.height()));
+    // A capsule (the wide digital clock) by its thickness, as a round one.
+    const double clock = tn::clockThickness(m_anchor.clock);
+    const bool reported = !m_fallbackAnchor && clock > 0;
+    m_metrics = tn::listMetrics(reported ? clock : tn::clockForScreen(m_screen.width(), m_screen.height()));
     m_base = m_metrics;
-    m_zoom = recallOpen() ? m_recallZoom : 1;
+    m_zoom = recallOpen() || clearing() ? m_recallZoom : 1;
     if (m_zoom != 1) {
         // A pill never wider than most of the screen.
         m_metrics = tn::zoomed(m_metrics, m_zoom, 0.75 * m_screen.width());
@@ -351,8 +356,9 @@ void NotificationCenter::setRecallZoom(qreal zoom)
     applyFit();
 }
 
-// PLACEHOLDER: Clear all and Do not disturb are 26 px tall (NotificationLayer.qml).
-static constexpr double kControlsHeight = 36; // at 1080
+// PLACEHOLDER: how tall Clear all, Do not disturb and the "N more" count are
+// beside an 84 px clock (NotificationLayer.qml).
+static constexpr double kControlsHeight = 36;
 
 void NotificationCenter::setScreenSize(const QSizeF &size)
 {
@@ -376,10 +382,10 @@ int NotificationCenter::recallFit() const
     if (m_screen.isEmpty()) {
         return std::numeric_limits<int>::max();
     }
-    // Past the last whole row: the cut-off row's peek, a gap, then Clear all
-    // and Do not disturb, whole.
+    // Past the last whole row: the cut-off row's peek, a gap, then the "N
+    // more" count, whole.
     const double beyond = std::max(m_metrics.bead, m_metrics.pillThickness) / 2 + peekOf(rowStep()) + m_metrics.gap + kControlsHeight * m_metrics.scale + m_metrics.gap / 2;
-    return tn::rowsThatFit(geometry(), m_screen.height(), beyond);
+    return tn::rowsThatFit(recallGeometry().list, m_screen.height(), beyond);
 }
 
 qreal NotificationCenter::maxRecallOffset() const
@@ -418,7 +424,7 @@ void NotificationCenter::scrollRecall(int rows)
 void NotificationCenter::applyFit()
 {
     m_life.setMaxBeads(m_screen.isEmpty() ? 0
-                                          : std::size_t(tn::rowsThatFit(tn::listGeometry(m_anchor, m_base, m_screen.width()), m_screen.height(),
+                                          : std::size_t(tn::rowsThatFit(tn::listGeometry(m_anchor, m_base, m_screen.width(), m_screen.height()), m_screen.height(),
                                                                         std::max(m_base.bead, m_base.pillThickness) / 2)));
     settle();
 }
@@ -435,7 +441,12 @@ void NotificationCenter::settle()
 
 tn::ListGeometry NotificationCenter::geometry() const
 {
-    return tn::listGeometry(m_anchor, m_metrics, m_screen.isEmpty() ? 0 : m_screen.width());
+    return tn::listGeometry(m_anchor, m_metrics, std::max(0.0, m_screen.width()), std::max(0.0, m_screen.height()));
+}
+
+tn::RecallGeometry NotificationCenter::recallGeometry() const
+{
+    return tn::recallGeometry(m_anchor, m_metrics, std::max(0.0, m_screen.width()), std::max(0.0, m_screen.height()), kControlsHeight * m_metrics.scale);
 }
 
 QPointF NotificationCenter::dockPoint() const
@@ -502,6 +513,7 @@ QVariantMap NotificationCenter::row(uint id, int slot, bool docking, const QPoin
         r[u"time"_s] = locale.toString(QDateTime::fromMSecsSinceEpoch(created).time(), QLocale::ShortFormat);
     }
     r[u"cut"_s] = 0.0; // recall sets it for a row at the band's edge
+    r[u"leaving"_s] = -1; // clearRecall() sets it
     for (const QString &role : kRoles) {
         if (!r.contains(role)) {
             r[role] = QVariant();
@@ -580,7 +592,13 @@ void NotificationCenter::rebuild()
 
     QList<QVariantMap> recallRows;
     m_recallMore = 0;
-    if (m_life.recallOpen()) {
+    if (clearing()) {
+        recallRows = m_leaving;
+    } else if (m_life.recallOpen()) {
+        // Clear all and Do not disturb are next to the recall button, then
+        // the newest (maintainer, 2026-12-16).
+        const tn::RecallGeometry rg = recallGeometry();
+        const tn::ListGeometry &g = rg.list;
         // One continuous list (maintainer's decision, 2026-12-01): rows move
         // with the offset, and a row at the band's edge is cut off there.
         const auto list = m_life.recallList();
@@ -592,12 +610,13 @@ void NotificationCenter::rebuild()
         const bool more = total > fit;
         m_recallOffset = std::clamp<qreal>(m_recallOffset, 0, maxRecallOffset());
         const int shown = std::max(1, std::min(total, fit));
-        const double nearY = g.first.y - sign * half;
+        const double nearY = rg.nearEdge;
         const double farY = g.first.y + g.step.y * (shown - 1) + sign * (half + (more ? peekOf(rowPx) : 0));
         const double lo = std::min(nearY, farY), hi = std::max(nearY, farY);
         const double width = m_screen.isEmpty() ? 1e6 : m_screen.width();
         m_recallBand = QRectF(0, lo, width, hi - lo);
-        m_recallControls = QPointF(g.first.x, farY + sign * (m_metrics.gap + kControlsHeight * m_metrics.scale / 2));
+        m_recallControls = QPointF(rg.controls.x, rg.controls.y);
+        m_recallMoreAt = QPointF(g.first.x, farY + sign * (m_metrics.gap + kControlsHeight * m_metrics.scale / 2));
         for (int i = 0; i < total; ++i) {
             const double y = g.first.y + g.step.y * i - sign * m_recallOffset;
             const double top = std::max(lo, y - half), bottom = std::min(hi, y + half);
@@ -914,6 +933,10 @@ void NotificationCenter::setRecallOpen(bool open)
         return;
     }
     m_life.setRecallOpen(open, now());
+    if (open) {
+        m_leave.stop();
+        m_leaving.clear(); // opened again while the old rows were leaving
+    }
     m_recallOffset = 0; // opens on the newest
     applyMetrics(); // recall's zoom applies while it is open only
     Q_EMIT anchorChanged();
@@ -1107,6 +1130,39 @@ void NotificationCenter::clearAll()
     note(u"clear-all"_s);
     rebuild();
     schedule();
+}
+
+void NotificationCenter::clearRecall(int atMostMs)
+{
+    if (!recallOpen()) {
+        return;
+    }
+    QList<QVariantMap> rows = atMostMs > 0 ? m_recall.rows() : QList<QVariantMap>();
+    for (int i = 0; i < rows.size(); ++i) {
+        // The oldest shown goes first and the newest last: the list draws
+        // back toward the button (the watch's recall, motion guesses).
+        rows[i][u"leaving"_s] = int(rows.size()) - 1 - i;
+    }
+    // Before they are cleared: the same rows stay in the model (and their
+    // delegates), at recall's zoom, until they have left.
+    m_leaving = rows;
+    if (!rows.isEmpty()) {
+        m_leave.start(atMostMs);
+    }
+    clearAll();
+    setRecallOpen(false);
+}
+
+void NotificationCenter::leavingDone()
+{
+    if (!clearing()) {
+        return;
+    }
+    m_leave.stop();
+    m_leaving.clear();
+    applyMetrics();
+    Q_EMIT anchorChanged();
+    applyFit();
 }
 
 QVariantList NotificationCenter::quickReplies(uint id) const

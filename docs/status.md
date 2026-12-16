@@ -333,7 +333,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 7. **Reminders:** no standard marks a reminder or carries its event time. The placeholder recognizes the category `x-kde.calendar…` and KDE's reminder daemons, and the event time is empty until a source is found.
 8. **Groups:** while showing, notifications from one app share a bead and the newest's countdown, and the pill shows the newest. Recall lists every notification on its own row.
 9. **Recall** lists everything not dismissed, the ones still showing included, and holds every countdown while open.
-10. **Clear all and Do not disturb** sit at the far end of the recall list, past the oldest. The case study says only "beneath them".
+10. **Clear all and Do not disturb** are the row nearest the recall button, the newest after them (maintainer, 2026-12-16; `docs/status/2026-12-16-recall-controls-near.md`).
 11. **Do not disturb:** new notifications go straight to recall with no pill. Calls and critical ones still show, as in Plasma.
 12. **Mute app:** that app's notifications go straight to recall with no pill; they are not dropped.
 13. **Snooze times:** Tonight is 19:00 (after 18:00, three hours on); Tomorrow is 9:00 the next day.

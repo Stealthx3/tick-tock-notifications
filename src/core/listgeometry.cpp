@@ -42,7 +42,12 @@ double clockForScreen(double width, double height)
     return std::clamp(0.06 * std::min(width, height), 44.0, 80.0);
 }
 
-ListGeometry listGeometry(const Anchor &a, const ListMetrics &m, double screenWidth)
+double clockThickness(const Rect &clock)
+{
+    return std::min(clock.w, clock.h);
+}
+
+ListGeometry listGeometry(const Anchor &a, const ListMetrics &m, double screenWidth, double screenHeight)
 {
     ListGeometry g;
     g.dock = {a.recall.cx(), a.recall.cy()};
@@ -80,13 +85,32 @@ ListGeometry listGeometry(const Anchor &a, const ListMetrics &m, double screenWi
         // (plate p. 137); the list grows away from the clock.
         const double x = right ? a.footprint.x - m.gap - m.bead / 2 : a.footprint.right() + m.gap + m.bead / 2;
         g.first = {x, a.recall.cy()};
-        g.step = {0, a.clock.cy() > a.recall.cy() ? -row : row};
+        const double apart = a.clock.cy() - a.recall.cy();
+        const bool up = std::abs(apart) > 0.5 ? apart > 0 : screenHeight > 0 && a.clock.cy() > screenHeight / 2;
+        g.step = {0, up ? -row : row};
         g.pillSide = {right ? -1.0 : 1.0, 0}; // into the screen
         break;
     }
     }
     g.growY = g.step.y < 0 ? -1 : 1;
     return g;
+}
+
+RecallGeometry recallGeometry(const Anchor &a, const ListMetrics &m, double screenWidth, double screenHeight, double controls)
+{
+    RecallGeometry r;
+    r.list = listGeometry(a, m, screenWidth, screenHeight);
+    const double sign = r.list.growY;
+    const double half = std::max(m.bead, m.pillThickness) / 2;
+    if (a.edge == Edge::Bottom || a.edge == Edge::Top) {
+        const double from = a.edge == Edge::Bottom ? a.footprint.y : a.footprint.bottom();
+        r.controls = {r.list.first.x, from + sign * (m.gap + controls / 2)};
+    } else {
+        r.controls = {r.list.first.x, a.recall.cy()};
+    }
+    r.nearEdge = r.controls.y + sign * (controls / 2 + m.gap);
+    r.list.first.y = r.nearEdge + sign * half;
+    return r;
 }
 
 Point beadCenter(const ListGeometry &g, int index)

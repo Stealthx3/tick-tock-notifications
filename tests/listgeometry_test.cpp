@@ -9,6 +9,8 @@
 
 #include <listgeometry.h>
 
+#include "placements.h"
+
 using namespace ticktock::notifications;
 
 class ListGeometryTest : public QObject
@@ -212,6 +214,61 @@ private Q_SLOTS:
             QCOMPARE(growY > 0 ? r.y : r.bottom(), growY > 0 ? row.y : row.bottom());
             // And it never covers The Timepiece.
             QVERIFY(r.bottom() <= a.footprint.y || r.y >= a.footprint.bottom() || r.right() <= a.footprint.x || r.x >= a.footprint.right());
+        }
+    }
+
+    // Clear all and Do not disturb: the row nearest the recall button, then
+    // the newest, whichever way the list grows (maintainer, 2026-12-16).
+    void theButtonsComeFirstInRecall()
+    {
+        const double W = 1280, H = 800, tall = 25;
+        const ListMetrics m = listMetrics(clockForScreen(W, H));
+        for (const PlacedAnchor &p : tenPlacements(W, H)) {
+            const char *name = p.name.c_str();
+            const ListGeometry beads = listGeometry(p.anchor, m, W);
+            const RecallGeometry r = recallGeometry(p.anchor, m, W, H, tall);
+            const double sign = beads.growY;
+            QCOMPARE(r.list.growY, sign);
+            QCOMPARE(r.list.step.y, beads.step.y);
+            QCOMPARE(r.list.first.x, beads.first.x);
+            QCOMPARE(r.controls.x, beads.first.x);
+            // From the button outward: the buttons, then the rows, each clear
+            // of the one before.
+            QVERIFY2(sign * (r.nearEdge - (r.controls.y + sign * tall / 2)) >= m.gap - 0.01, name);
+            QVERIFY2(sign * (r.list.first.y - sign * std::max(m.bead, m.pillThickness) / 2 - r.nearEdge) >= -0.01, name);
+            QVERIFY2(r.controls.y - tall / 2 >= 0 && r.controls.y + tall / 2 <= H, name);
+            if (p.anchor.edge == Edge::Top || p.anchor.edge == Edge::Bottom) {
+                // Next to The Timepiece, and not on it.
+                const double from = p.anchor.edge == Edge::Bottom ? p.anchor.footprint.y : p.anchor.footprint.bottom();
+                QCOMPARE(sign * (r.controls.y - sign * tall / 2 - from), m.gap);
+            } else {
+                QCOMPARE(r.controls.y, p.anchor.recall.cy()); // beside the button itself
+            }
+        }
+    }
+
+    // Folded to a bead, The Timepiece's recall button is the clock itself:
+    // on a side edge the list grows toward the farther end of the screen.
+    void fromABeadOnASideEdgeTheListGrowsIntoTheScreen()
+    {
+        const double W = 1280, H = 800;
+        const ListMetrics m = listMetrics(48);
+        for (const Edge edge : {Edge::Left, Edge::Right}) {
+            for (const bool bottom : {false, true}) {
+                // Round, and standing (the wide digital clock).
+                for (const double tall : {48.0, 110.0}) {
+                    Anchor a;
+                    a.edge = edge;
+                    a.clock = {edge == Edge::Left ? 6 : W - 54, bottom ? H - 6 - tall : 6, 48, tall};
+                    a.recall = a.footprint = a.clock;
+                    const ListGeometry g = listGeometry(a, m, W, H);
+                    QCOMPARE(g.growY, bottom ? -1.0 : 1.0);
+                    QVERIFY(rowsThatFit(g, H, m.bead / 2) > 8);
+                    const RecallGeometry r = recallGeometry(a, m, W, H, 25);
+                    QCOMPARE(r.controls.y, a.clock.cy());
+                    QCOMPARE(r.list.growY, g.growY);
+                }
+            }
         }
     }
 
