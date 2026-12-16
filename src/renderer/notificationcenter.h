@@ -78,8 +78,8 @@ class NotificationCenter : public QObject
     Q_PROPERTY(QSizeF screenSize READ screenSize WRITE setScreenSize NOTIFY anchorChanged)
     /// Recall is one continuous list (maintainer's decision on open point 26,
     /// 2026-12-01). This many rows show whole; where the list goes on, the
-    /// next row shows cut off at the band's far edge, and Clear all and Do
-    /// not disturb stay on screen past it.
+    /// next row shows cut off at the band's far edge, and the "N more" count
+    /// stays on screen past it.
     Q_PROPERTY(int recallFit READ recallFit NOTIFY anchorChanged)
     /// How far recall has scrolled, in pixels toward the older end (0: the
     /// newest sits on the button). Clamped so the oldest stops at the last
@@ -89,10 +89,17 @@ class NotificationCenter : public QObject
     Q_PROPERTY(int recallScroll READ recallScroll NOTIFY changed)
     /// The older rows past the far end, not wholly shown: the "N more" count.
     Q_PROPERTY(int recallOlder READ recallOlder NOTIFY changed)
-    /// Where recall's rows show (full width; rows are cut at its edges), and
-    /// the center of Clear all and Do not disturb, past its far edge.
+    /// Where recall's rows show (full width; rows are cut at its edges); the
+    /// row of Clear all and Do not disturb, the nearest to the recall button,
+    /// which no row ever enters; and the "N more" count past the far edge.
+    /// The buttons' row depends on The Timepiece and the zoom only, never on
+    /// the list (maintainer, 2026-12-16).
     Q_PROPERTY(QRectF recallBand READ recallBand NOTIFY changed)
     Q_PROPERTY(QPointF recallControlsAt READ recallControlsAt NOTIFY changed)
+    Q_PROPERTY(QPointF recallMoreAt READ recallMoreAt NOTIFY changed)
+    /// Clear all was pressed: its rows are gone, and still drawn while they
+    /// leave for the recall button.
+    Q_PROPERTY(bool clearing READ clearing NOTIFY changed)
     /// One row's step along the list, in pixels (scrolling by rows).
     Q_PROPERTY(qreal rowStep READ rowStep NOTIFY anchorChanged)
     /// How many are waiting on the recall button (rule 6.3).
@@ -157,6 +164,8 @@ public:
     int recallOlder() const { return m_recallMore; }
     QRectF recallBand() const { return m_recallBand; }
     QPointF recallControlsAt() const { return m_recallControls; }
+    QPointF recallMoreAt() const { return m_recallMoreAt; }
+    bool clearing() const { return !m_leaving.isEmpty(); }
     qreal rowStep() const { return m_metrics.row; }
     /// Scrolls recall by `rows`: positive toward the older end.
     Q_INVOKABLE void scrollRecall(int rows);
@@ -207,6 +216,12 @@ public:
     Q_INVOKABLE void snooze(uint id, const QString &choice);
     Q_INVOKABLE void muteApp(uint id);
     Q_INVOKABLE void clearAll();
+    /// Clear all from the open list: everything is cleared and recall closes
+    /// at once, and its rows stay in the model to be drawn leaving
+    /// (`leaving`: 0 goes first, the newest last), until leavingDone(), or
+    /// `atMostMs` at the latest.
+    Q_INVOKABLE void clearRecall(int atMostMs);
+    Q_INVOKABLE void leavingDone();
     /// The recall list as JSON, oldest first, for the host to keep across a
     /// crash; restoreRecall() puts it back (docked, actions dimmed, under new
     /// ids from 0x60000000, which meet neither the server's nor the jobs').
@@ -271,6 +286,7 @@ private:
     ticktock::notifications::Incoming incoming(const QVariantMap &n) const;
     void note(const QString &action);
     ticktock::notifications::ListGeometry geometry() const;
+    ticktock::notifications::RecallGeometry recallGeometry() const;
     void applyFit(); ///< the bead cap, from the screen and the anchor
     void applyMetrics(); ///< the sizes, from The Timepiece's clock
     bool m_fallbackAnchor = true;
@@ -291,6 +307,9 @@ private:
     int m_recallMore = 0;
     QRectF m_recallBand;
     QPointF m_recallControls;
+    QPointF m_recallMoreAt;
+    QList<QVariantMap> m_leaving; ///< Clear all: the rows as they stood, until m_leave
+    QTimer m_leave;
     qreal maxRecallOffset() const;
     struct Docking {
         uint id;

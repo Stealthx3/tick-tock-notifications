@@ -42,7 +42,7 @@ Item {
     readonly property bool pieClosing: pieView.closing === true || !!controls.closing
     /// The pie's pointer goes through this, for pull past the rim (rule 2.14).
     readonly property alias controls: controls
-    /// The amber of the arcs and the switched-on Do not disturb button.
+    /// The amber of the arcs.
     /// PLACEHOLDER until tick-tock-themes has the token (NT-21).
     readonly property color amber: "#f2a516"
     /// Which pie is open: "", "notification" or "history".
@@ -156,7 +156,7 @@ Item {
         for (const rep of [beadRepeater, recallRepeater]) {
             for (let i = 0; i < rep.count; ++i) {
                 const it = rep.itemAt(i)
-                if (it && it.visible && it.opacity > 0 && !it.docking)
+                if (it && it.visible && it.opacity > 0 && !it.docking && it.leaving < 0)
                     out.push(it.hitRect)
             }
         }
@@ -293,8 +293,8 @@ Item {
     onRecallShownChanged: {
         if (recallShown)
             recallInput.forceActiveFocus()
-        else if (recallInput.activeFocus)
-            root.forceActiveFocus()
+        else if (!pie.open && replyingTo === 0)
+            root.forceActiveFocus() // from the list or its buttons
     }
 
     // The rows show inside the band and are cut off at its edges (the cut
@@ -302,18 +302,20 @@ Item {
     Item {
         id: recallViewport
         objectName: "recallViewport"
-        visible: root.center.recallOpen
+        visible: root.center.recallOpen || root.center.clearing
         // Under the history pie, faded back: the pie is read over it (NT-26).
         opacity: root.openPie === "history" ? 0.25 : 1
-        // An expanded row is not cut at the band's edge and lies over Clear
-        // all and Do not disturb.
+        // An expanded row is not cut at the band's far edge: it may reach to
+        // the screen's. At the near edge every row ends, always: Clear all
+        // and Do not disturb are there. Cleared, the rows leave past it.
         readonly property bool lifted: root.raisedPills.some(p => p.inRecall)
-        clip: !lifted
+        readonly property rect band: root.center.recallBand
+        clip: !root.center.clearing
         z: lifted ? 3 : 0
-        x: root.center.recallBand.x
-        y: root.center.recallBand.y
-        width: Math.min(root.width, root.center.recallBand.width)
-        height: root.center.recallBand.height
+        x: band.x
+        y: lifted && root.olderUp ? 0 : band.y
+        width: Math.min(root.width, band.width)
+        height: !lifted ? band.height : root.olderUp ? band.y + band.height : root.height - band.y
 
         Item {
             x: -recallViewport.x
@@ -353,6 +355,17 @@ Item {
             // reach the field, not be swallowed here (input IN-5).
             enabled: overList
             listOlderUp: root.olderUp
+            // To the buttons: Tab, or an arrow toward them from the newest.
+            Keys.onPressed: (event) => {
+                const toButtons = root.olderUp ? Qt.Key_Down : Qt.Key_Up
+                if (event.key === Qt.Key_Tab || (event.key === toButtons && event.modifiers === Qt.NoModifier && root.center.recallOffset <= 0))
+                    recallControls.focusFirst()
+                else if (event.key === Qt.Key_Backtab)
+                    recallControls.focusLast()
+                else
+                    return
+                event.accepted = true
+            }
             onListScrollRequested: (amount, unit) => root.scrollRecallBy(amount, unit)
         }
         // An input module older than tick-tock-input#33 has no list zoom.
@@ -377,84 +390,175 @@ Item {
         }
     }
 
-    // Clear all and Do not disturb. GUESS: at the far end of the list, past
-    // the oldest (the case study puts them "beneath" the list; no plate
-    // places them for every edge).
+    // Clear all and Do not disturb: the row nearest the recall button, on
+    // every edge, and always at the same place: not the list's length, its
+    // scroll or an expanded row moves or covers them (maintainer, 2026-12-16:
+    // "always the row closest to the notification recall button").
     // Fixed positions, not a Row: positioners lay out only when a frame is drawn.
-    // The recall list's buttons (a click, or the accessibility press).
     function activateRecallControl(id) {
         if (id === "more") {
             // The next page of older rows.
             center.scrollRecall(Math.max(1, center.recallFit - 1))
         } else if (id === "clearAll") {
-            center.clearAll()
-            center.recallOpen = false
+            sounds.play("select", "notifications")
+            clearRecall()
         } else {
+            // Heard while it is off: before it goes on, after it goes off.
+            if (!center.doNotDisturb)
+                sounds.play("flip", "notifications")
             center.doNotDisturb = !center.doNotDisturb
+            if (!center.doNotDisturb)
+                sounds.play("flipOff" in ActiveTheme.theme.sounds ? "flipOff" : "flip", "notifications")
         }
+    }
+
+    // Clear all, from the list: everything is cleared and the surface lets
+    // go of the pointer and the keys at once; what is still drawn is the
+    // press, then the rows leaving for the recall button one after the other,
+    // the newest last, however many in the same short time.
+    // GUESS: 280 ms a row and 240 ms between the first and the last (no
+    // study times the desktop's Clear all).
+    readonly property int leavePause: clearButton.flashMs
+    readonly property int leaveMs: 280 * recallScale
+    readonly property real leaveStagger: Math.min(40, 240 / Math.max(1, center.recall.count - 1)) * recallScale
+    readonly property real lastLeaves: leavePause + leaveStagger * Math.max(0, center.recall.count - 1)
+    /// How long ago it was pressed: the rows and the buttons go by this.
+    property real leaveTime: 0
+    NumberAnimation {
+        target: root
+        property: "leaveTime"
+        running: root.center.clearing && root.recallScale > 0
+        from: 0
+        to: root.lastLeaves + root.leaveMs
+        duration: to
+        onFinished: root.center.leavingDone()
+    }
+    function clearRecall() {
+        leaveTime = 0
+        // The animation says when they have left (a busy machine plays it
+        // slower than its time); the center's own time is only the latest.
+        center.clearRecall(recallScale > 0 ? 5 * (leavePause + (240 + 280) * recallScale) : leavePause)
     }
 
     Item {
         id: recallControls
         objectName: "recallControls"
-        visible: root.center.recallOpen
-        // Clear all, the "N more" count beside it (open point 26), Do not disturb.
+        visible: root.center.recallOpen || root.center.clearing
+        enabled: root.center.recallOpen && !pie.open
+        // Under the history pie, faded back with the list (NT-26). The rows
+        // gone, the buttons go too.
+        opacity: root.openPie === "history" ? 0.25 : !root.center.clearing || root.recallScale <= 0 ? 1
+            : 1 - Math.max(0, Math.min(1, (root.leaveTime - root.lastLeaves) / root.leaveMs)) // with the last row
+        // Between the two, and on one that is dimmed, a click does nothing:
+        // not even close recall, as one beside the list does.
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton }
+        // The rows pass behind them on their way to the recall button.
+        z: 1
         readonly property real u: root.center.uiScale
         // Each button as wide as its label needs (a translation may be
         // longer), at least the plate's width (NT-20).
         readonly property real labelSize: Math.round(Math.max(11, 15 * u / root.center.zoom) * root.center.zoom)
-        TextMetrics { id: clearMetrics; text: qsTr("Clear all"); font.pixelSize: recallControls.labelSize }
-        TextMetrics { id: dndMetrics; text: qsTr("Do not disturb"); font.pixelSize: recallControls.labelSize }
-        readonly property real clearW: Math.max(126 * u, clearMetrics.width + 28 * u)
-        readonly property real moreW: 90 * u
-        readonly property real dndW: Math.max(184 * u, dndMetrics.width + 28 * u)
-        readonly property real spacing: 10 * u
-        width: clearW + spacing + (root.center.recallOlder > 0 ? moreW + spacing : 0) + dndW
+        TextMetrics { id: clearMetrics; text: clearButton.label; font.pixelSize: recallControls.labelSize }
+        TextMetrics { id: dndMetrics; text: dndButton.label; font.pixelSize: recallControls.labelSize }
+        readonly property real clearW: Math.round(Math.max(126 * u, clearMetrics.width + 28 * u))
+        readonly property real dndW: Math.round(Math.max(184 * u, dndMetrics.width + 28 * u))
+        readonly property real spacing: Math.round(10 * u)
+        width: clearW + spacing + dndW
         height: Math.round(36 * u)
-        // Past the band's far edge (the center keeps it on screen).
-        readonly property real slotX: root.center.recallControlsAt.x
-        x: root.center.pillSide < 0 ? slotX - width + root.center.beadSize / 2 : slotX - root.center.beadSize / 2
-        y: root.center.recallControlsAt.y - height / 2
+        // Along the pills, from the beads' column; whole pixels, on screen.
+        function along(width, at) {
+            const x = root.center.pillSide < 0 ? at + root.center.beadSize / 2 - width : at - root.center.beadSize / 2
+            return Math.round(Math.max(4, Math.min(root.width - width - 4, x)))
+        }
+        x: along(width, root.center.recallControlsAt.x)
+        y: Math.round(root.center.recallControlsAt.y - height / 2)
+        readonly property bool hovered: clearButton.hovered || dndButton.hovered
 
-        ThemePalette { id: themePalette }
-        Repeater {
-            model: [
-                { id: "clearAll", label: qsTr("Clear all"), at: 0, w: 126 },
-                { id: "more", label: "", at: 136, w: 90 },
-                { id: "dnd", label: qsTr("Do not disturb"), at: 236, w: 184 }
-            ]
-            delegate: Rectangle {
-                required property var modelData
-                required property int index
-                objectName: "recall-" + modelData.id
-                antialiasing: true
-                Accessible.role: modelData.id === "more" ? Accessible.StaticText : Accessible.Button
-                Accessible.name: modelData.id === "more" ? qsTr("%1 older").arg(root.center.recallOlder) : modelData.label
-                Accessible.ignored: !visible
-                Accessible.checkable: modelData.id === "dnd"
-                Accessible.checked: on
-                Accessible.onPressAction: if (modelData.id !== "more") root.activateRecallControl(modelData.id)
-                readonly property bool on: modelData.id === "dnd" && root.center.doNotDisturb
-                // Beside each other (plate nt-recall) until the "N more" count
-                // needs its place between them.
-                x: modelData.id === "clearAll" ? 0
-                    : modelData.id === "more" ? recallControls.clearW + recallControls.spacing
-                    : recallControls.clearW + recallControls.spacing + (root.center.recallOlder > 0 ? recallControls.moreW + recallControls.spacing : 0)
-                width: modelData.id === "clearAll" ? recallControls.clearW : modelData.id === "more" ? recallControls.moreW : recallControls.dndW
-                visible: modelData.id !== "more" || root.center.recallOlder > 0
-                height: recallControls.height
-                radius: height / 2
-                color: on ? root.amber : themePalette.button
-                border.color: themePalette.mid
-                Text { id: label; anchors.centerIn: parent; Accessible.ignored: true; text: parent.modelData.id === "more" ? qsTr("%1 more").arg(root.center.recallOlder) : parent.modelData.label; font.pixelSize: recallControls.labelSize; elide: Text.ElideRight; width: Math.min(implicitWidth, parent.width - 12 * recallControls.u); color: themePalette.buttonText }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.activateRecallControl(parent.modelData.id)
+        // The keyboard: first from the recall button, Tab goes Clear all, Do
+        // not disturb, then the list; Left and Right go between the two, and
+        // an arrow toward the list goes to it.
+        function focusFirst() { (clearButton.dimmed ? dndButton : clearButton).forceActiveFocus(Qt.TabFocusReason) }
+        function focusLast() { dndButton.forceActiveFocus(Qt.BacktabFocusReason) }
+        Keys.onPressed: (event) => {
+            const toList = root.olderUp ? Qt.Key_Up : Qt.Key_Down
+            if (event.key === Qt.Key_Right || (event.key === Qt.Key_Tab && clearButton.activeFocus)) {
+                dndButton.forceActiveFocus(Qt.TabFocusReason)
+            } else if (event.key === Qt.Key_Left || (event.key === Qt.Key_Backtab && dndButton.activeFocus)) {
+                if (clearButton.dimmed) {
+                    if (event.key === Qt.Key_Backtab)
+                        recallInput.forceActiveFocus()
+                } else {
+                    clearButton.forceActiveFocus(Qt.TabFocusReason)
                 }
+            } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab || event.key === toList) {
+                recallInput.forceActiveFocus()
+            } else {
+                return
             }
+            event.accepted = true
+        }
+
+        RecallButton {
+            id: clearButton
+            objectName: "recall-clearAll"
+            width: recallControls.clearW
+            height: recallControls.height
+            label: qsTr("Clear all")
+            // While its own press shows, it is not dimmed yet.
+            dimmed: root.center.recall.count === 0 && !root.center.clearing && !flashing
+            // The last row went while the keyboard was here.
+            onDimmedChanged: if (dimmed && activeFocus) dndButton.forceActiveFocus(Qt.TabFocusReason)
+            elsewhere: dndButton.hovered
+            motionScale: root.motionScale
+            labelSize: recallControls.labelSize
+            u: recallControls.u
+            onActivated: root.activateRecallControl("clearAll")
+        }
+        RecallButton {
+            id: dndButton
+            objectName: "recall-dnd"
+            x: recallControls.clearW + recallControls.spacing
+            width: recallControls.dndW
+            height: recallControls.height
+            label: qsTr("Do not disturb")
+            checkable: true
+            on: root.center.doNotDisturb
+            elsewhere: clearButton.hovered
+            motionScale: root.motionScale
+            labelSize: recallControls.labelSize
+            u: recallControls.u
+            onActivated: root.activateRecallControl("dnd")
         }
         onXChanged: root.regionChanged()
         onYChanged: root.regionChanged()
+    }
+    // "N more" (open point 26), past the far end, where the list goes on.
+    RecallButton {
+        id: moreButton
+        objectName: "recall-more"
+        visible: root.center.recallOpen && root.center.recallOlder > 0
+        enabled: !pie.open
+        opacity: recallViewport.opacity
+        width: Math.round(90 * recallControls.u)
+        height: recallControls.height
+        x: recallControls.along(width, root.center.recallMoreAt.x)
+        y: Math.round(root.center.recallMoreAt.y - height / 2)
+        plain: true
+        label: qsTr("%1 more").arg(root.center.recallOlder)
+        spoken: qsTr("%1 older").arg(root.center.recallOlder)
+        motionScale: root.motionScale
+        labelSize: recallControls.labelSize
+        u: recallControls.u
+        onActivated: root.activateRecallControl("more")
+    }
+    /// Tests: a button's states, "aimed pressed on 1.00 1.00 0.00" (the
+    /// words that hold; then how far the aim, the press and the turn are).
+    function recallButtonState(name) {
+        const b = { "recall-clearAll": clearButton, "recall-dnd": dndButton, "recall-more": moreButton }[name]
+        if (!b || !b.visible)
+            return ""
+        return (b.aimed ? "aimed " : "") + (b.pressed ? "pressed " : "") + (b.on ? "on " : "") + (b.dimmed ? "dimmed " : "")
+            + (b.activeFocus ? "focused " : "") + b.aim.toFixed(2) + " " + b.press.toFixed(2) + " " + b.turn.toFixed(2)
     }
 
     // The pie sits above the pills (its fan rests on the pill's top edge).

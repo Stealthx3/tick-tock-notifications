@@ -134,11 +134,17 @@ start() {
         motionarg=""; tpmotion="--motion 1"
         export QT_MESSAGE_PATTERN='%{time hh:mm:ss.zzz} %{category}: %{message}'
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    elif [ "$TT_CASE" = recallbuttons ]; then
+        # Real motion for the notifications; The Timepiece moves at once.
+        motionarg=""
+        printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = ontop ]; then
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     else
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     fi
+    # Any case beside another clock face (rule 4.3), such as wide-digital.
+    [ -n "${TICKTOCK_TEST_FACE:-}" ] && printf '\n[Timepiece]\nFace=%s\n' "$TICKTOCK_TEST_FACE" >>"$XDG_CONFIG_HOME/ticktockrc"
     # The screens case moves the surface itself: no Timepiece to move it back.
     if [ -n "$TT_TIMEPIECE" ] && [ "$TT_CASE" != screens ] && [ "$TT_CASE" != scales ]; then
         start_timepiece
@@ -712,6 +718,107 @@ follow)
             fi
         fi
     fi
+    ;;
+recallbuttons)
+    # Clear all and Do not disturb (maintainer, 2026-12-16): "always the row
+    # closest to the notification recall button", with highlight and press.
+    CLEAR=string:recall-clearAll; DND=string:recall-dnd
+    rect() { call ItemRect "$1"; }
+    state() { call RecallButton "$1"; }
+    yes_if() { check "$1" yes "$(awk "BEGIN { print ($2) ? \"yes\" : \"no: $2\" }")"; }
+    # The nearest row's edge toward the buttons, and theirs toward the rows:
+    # nothing between them and the recall button but them.
+    nearest() { # name
+        a=$(prop Anchor); ry=$(echo "$a" | sed 's/.*dock=//' | cut -d, -f2)
+        b=$(rect $DND); by=$(echo "$b" | awk -F, '{ print $2 + $4 / 2 }')
+        rows=$(prop RecallList | tr '|' '\n' | grep . | cut -d: -f3 | cut -d, -f2)
+        bad=$(for y in $rows; do echo "$y"; done | awk -v b="$by" -v r="$ry" 'function d(v) { return v < 0 ? -v : v } d($1 - r) <= d(b - r) { printf "%s ", $1 }')
+        check "$1" "" "$bad"
+    }
+    if [ -n "$TT_TIMEPIECE" ] && [ -n "$(tprop RecallRect)" ]; then
+        wait_placed
+        for many in 0 3 20; do
+            [ "$many" = 0 ] || { i=$(prop Waiting | sed 's/int32 //'); while [ "$i" -lt "$many" ]; do i=$((i + 1)); send "App$i" "n$i" "b" >/dev/null; done; sleep 4; }
+            for place in bottom-center bottom-left bottom-right top-center top-left top-right left-top left-bottom right-top right-bottom; do
+                tcall SetDefaultPlacement "string:$place" >/dev/null; sleep 0.2; wait_placed
+                call ToggleRecall >/dev/null; sleep 0.3
+                nearest "$many-rows-$place"
+                eval "was=\${at_$(echo "$place" | tr - _):-}"; now=$(rect $CLEAR)/$(rect $DND)
+                if [ -z "$was" ]; then eval "at_$(echo "$place" | tr - _)=\$now"; info "$place: $now, recall $(tprop RecallRect)"
+                else check "$many-rows-same-place-$place" "$was" "$now"; fi
+                call ToggleRecall >/dev/null; sleep 0.1
+            done
+        done
+        tcall SetDefaultPlacement string:bottom-center >/dev/null; sleep 0.3; wait_placed
+    else
+        info "no Timepiece with RecallRect here: the ten placements not run"
+        i=0; while [ "$i" -lt 20 ]; do i=$((i + 1)); send "App$i" "n$i" "b" >/dev/null; done; sleep 4
+    fi
+    call ToggleRecall >/dev/null; sleep 0.6
+    c=$(call ItemCenter $CLEAR); d=$(call ItemCenter $DND); still=$(rect $CLEAR)
+    # At rest, aimed by the mouse, pressed, slid off: canceled.
+    checkmatch at-rest "0.00 0.00 0.00" "$(state $CLEAR)"
+    "$TT_FAKE" move "$(xof "$c")" "$(yof "$c")" sleep 600
+    checkmatch aimed-by-the-mouse "aimed 1.00 0.00 0.00" "$(state $CLEAR)"
+    # Looked at while it is held: a run of the fake input lets go as it ends.
+    "$TT_FAKE" move "$(($(xof "$c") + 1))" "$(yof "$c")" sleep 100 down left sleep 900 move 20 20 sleep 400 up left sleep 100 &
+    sleep 0.7; pressed=$(state $CLEAR); sleep 0.6; off=$(state $CLEAR); wait $!; sleep 0.2
+    checkmatch pressed-by-the-mouse "*pressed *1.00 1.00 0.00" "$pressed"
+    checkmatch slid-off "0.00 0.00 0.00" "$off"
+    check sliding-off-cancels "boolean true" "$(prop RecallOpen)"
+    checkmatch and-clears-nothing "int32 20" "$(prop Waiting)"
+    check at-the-same-place "$still" "$(rect $CLEAR)"
+    # A finger: pressed at once, and nothing stays lit after it.
+    # (The app hears of the touch screen only as the fake device appears.)
+    "$TT_FAKE" sleep 300 touch "$(xof "$d")" "$(yof "$d")" sleep 800 lift sleep 100 &
+    sleep 0.8; pressed=$(state $DND); wait $!; sleep 0.2
+    checkmatch pressed-by-a-finger "*pressed *" "$pressed"
+    check a-tap-turns-it-on "boolean true" "$(prop DoNotDisturb)"
+    sleep 1
+    checkmatch on-and-not-aimed "on 0.00 0.00 0.00" "$(state $DND)"
+    # Changed from elsewhere: it turns over too.
+    call SetDoNotDisturb boolean:false >/dev/null
+    turns=""; i=0; while [ "$i" -lt 12 ]; do turns="$turns $(state $DND | awk '{ print $NF }')"; sleep 0.02; i=$((i + 1)); done
+    info "turning:$turns"
+    checkmatch turns-over-from-elsewhere yes "$(echo "$turns" | tr ' ' '\n' | awk '$1 > 0 && $1 < 1 { m = 1 } END { print m ? "yes" : "no" }')"
+    # The keys (Tab 15, Enter 28, Space 57, Esc 1): first from the button.
+    "$TT_FAKE" key 15 sleep 500
+    checkmatch tab-aims-the-first "aimed focused 1.00 *" "$(state $CLEAR)"
+    "$TT_FAKE" key 15 sleep 500
+    checkmatch tab-aims-the-next "aimed focused 1.00 *" "$(state $DND)"
+    "$TT_FAKE" keydown 57 sleep 800 keyup 57 sleep 100 &
+    sleep 0.5; pressed=$(state $DND); wait $!; sleep 0.2
+    checkmatch space-presses "*pressed *" "$pressed"
+    check space-turns-it-on "boolean true" "$(prop DoNotDisturb)"
+    call SetDoNotDisturb boolean:false >/dev/null
+    "$TT_FAKE" key 15 sleep 300
+    checkmatch tab-goes-on-to-the-list "0.00 *" "$(state $DND | sed 's/^[a-z ]*//; s/^0\.[0-9]*/0.00/')"
+    "$TT_FAKE" key 103 sleep 300
+    check the-list-has-the-keys "int32 1" "$(call RecallScrollRows)"
+    # Scrolled and with a row expanded: the buttons stay clear, at their place.
+    row=$(prop RecallList | tr '|' '\n' | sed -n 2p | cut -d: -f3)
+    "$TT_FAKE" move "$(xof "$row")" "$(yof "$row")" sleep 900
+    e=$(prop ExpandedPill); info "expanded: $e; the buttons $(rect $CLEAR)"
+    check clear-of-an-expanded-row yes "$(echo "$e;$still" | awk -F'[,;]' 'NF < 8 { print "yes"; exit } { print ($2 + $4 <= $6 + 0.5 || $2 >= $6 + $8 - 0.5) ? "yes" : "no" }')"
+    check scrolled-at-the-same-place "$still" "$(rect $CLEAR)"
+    # Clear all: cleared at once, the press shows, the rows leave in turn.
+    "$TT_FAKE" move "$(xof "$c")" "$(yof "$c")" sleep 300 click left
+    check cleared-at-once "int32 0" "$(prop Waiting)"
+    check closed-at-once "boolean false" "$(prop RecallOpen)"
+    checkmatch the-press-shows "*[1-9][0-9] 0.00" "$(state $CLEAR)"
+    check lets-go-of-the-pointer "0,0,1,1" "$(prop InputRegion)"
+    i=0; while [ "$i" -lt 40 ] && [ "$(prop Mapped)" = "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
+    info "gone after $i tenths of a second"
+    yes_if gone-quickly "$i < 20"
+    # Nothing to clear: dimmed, and a click on it does nothing, not even close.
+    call ToggleRecall >/dev/null; sleep 0.5
+    checkmatch dimmed-when-empty "dimmed *" "$(state $CLEAR)"
+    "$TT_FAKE" move "$(($(xof "$c") + 1))" "$(yof "$c")" sleep 200 click left sleep 300
+    check a-click-on-it-does-nothing "boolean true" "$(prop RecallOpen)"
+    "$TT_FAKE" key 15 sleep 400
+    checkmatch the-keys-skip-it "*focused*" "$(state $DND)"
+    "$TT_FAKE" key 1 sleep 300
+    check esc-still-closes "boolean false" "$(prop RecallOpen)"
     ;;
 followbead)
     # The pills follow The Timepiece by what it announces alone

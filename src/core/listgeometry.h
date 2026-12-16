@@ -48,9 +48,15 @@ enum class Edge { Top, Right, Bottom, Left };
 struct Anchor {
     Edge edge = Edge::Bottom;
     Rect footprint;
+    /// Round, or a capsule (the wide digital clock: lying on the top and
+    /// bottom edges, standing on a side edge). Its thickness sets the sizes.
     Rect clock;
+    /// Its recall button; folded to a bead it has none, and this is the clock.
     Rect recall;
 };
+
+/// The clock's diameter, or a capsule's thickness.
+double clockThickness(const Rect &clock);
 
 /// Sizes beside a clock 84 px across, in the proportions of the plate
 /// "Desktop: every part in its place" (bird's-eye 1/6): the bead as wide as
@@ -94,8 +100,23 @@ struct ListGeometry {
 
 /// `screenWidth` (0: unknown) keeps the pills on screen: on the top and
 /// bottom edges they run away from the clock unless that side has no room
-/// for an expanded pill, and then toward it (LW-10).
-ListGeometry listGeometry(const Anchor &anchor, const ListMetrics &m = {}, double screenWidth = 0);
+/// for an expanded pill, and then toward it (LW-10). `screenHeight` (0:
+/// unknown) says which way the list grows on a side edge where The Timepiece
+/// is a bead, its recall button gathered into the clock: toward the farther
+/// end.
+ListGeometry listGeometry(const Anchor &anchor, const ListMetrics &m = {}, double screenWidth = 0, double screenHeight = 0);
+
+/// Recall's list: the same column, with one row for Clear all and Do not
+/// disturb between it and the recall button (maintainer, 2026-12-16: "always
+/// the row closest to the notification recall button").
+struct RecallGeometry {
+    ListGeometry list; ///< the rows, the newest past the buttons
+    Point controls; ///< the buttons' row: its center line, at the beads' x
+    double nearEdge = 0; ///< where the rows begin: none is drawn nearer
+};
+/// `controls`: how tall the buttons are. On the top and bottom edges their
+/// row is next to The Timepiece, on a side edge level with the recall button.
+RecallGeometry recallGeometry(const Anchor &anchor, const ListMetrics &m, double screenWidth, double screenHeight, double controls);
 
 /// The bead's center in slot `index` (0 is the newest).
 Point beadCenter(const ListGeometry &g, int index);
@@ -108,8 +129,8 @@ Rect expandedPillRect(const ListGeometry &g, int index, double height, const Lis
 /// How many rows of the column fit on a screen `screenHeight` tall, counting
 /// from the newest (slot 0): a row fits when its bead's center plus `beyond`
 /// (toward the older end) is still on screen. At least 1. For the beads,
-/// `beyond` is half a row; for recall, it also holds Clear all and Do not
-/// disturb past the oldest row (maintainer's decision, 2026-12-01).
+/// `beyond` is half a row; for recall, it also holds the "N more" count past
+/// the oldest row.
 int rowsThatFit(const ListGeometry &g, double screenHeight, double beyond);
 
 /// The fallback when The Timepiece does not report itself: bottom center of

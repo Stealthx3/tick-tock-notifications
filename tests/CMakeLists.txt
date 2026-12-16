@@ -79,6 +79,23 @@ if(NOT _timepiece AND TARGET tick-tock-timepiece)
     set(_timepiece "$<TARGET_FILE:tick-tock-timepiece>")
 endif()
 
+# RecallButton.qml's states by each input, offscreen. It needs this module
+# built with its plugin and the modules it imports.
+if(TICKTOCK_BUILD_RENDERER AND _have_engine_qml)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick)
+    add_executable(notifications_recallbutton_test recallbutton_test.cpp)
+    set_target_properties(notifications_recallbutton_test PROPERTIES AUTOMOC ON)
+    target_link_libraries(notifications_recallbutton_test PRIVATE Qt6::Quick Qt6::Test)
+    if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
+        # A pen's events go in where the platform gives them to Qt.
+        target_link_libraries(notifications_recallbutton_test PRIVATE Qt6::GuiPrivate)
+        target_compile_definitions(notifications_recallbutton_test PRIVATE HAVE_GUI_PRIVATE=1)
+    endif()
+    add_test(NAME tick-tock-notifications.renderer.recallbutton COMMAND notifications_recallbutton_test)
+    set_tests_properties(tick-tock-notifications.renderer.recallbutton PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_IMPORT_PATH=${_qml_path}")
+endif()
+
 find_program(KWIN_WAYLAND_EXECUTABLE kwin_wayland)
 if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     enable_language(C)
@@ -105,7 +122,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     # commit while the lab's headless nested KWin cannot composite.
     set(_cases lifecycle migrate speed screens sound second unheard)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
-        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y bead scales follow followbead)
+        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y bead scales follow followbead recallbuttons)
     else()
         message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall, dnd, overflow, onepie, layout, ontop, collapse, recallzoom and a11y need Qt's private Gui headers here; left out")
     endif()

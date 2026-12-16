@@ -9,7 +9,7 @@ The notification pie is covered by the pie engine's survey (`docs/accessibility.
 | The bead, the count badge, the glyphs inside buttons | ignored | | decorative |
 | Quick replies, Answer and Decline | button | the action's label | |
 | Inline reply field | editable text | Reply | |
-| Recall: Clear all | button | Clear all | |
+| Recall: Clear all | button | Clear all | disabled while there is nothing to clear |
 | Recall: Do not disturb | button, checkable | Do not disturb | checked while on |
 | Recall: "N more" | static text | "N older" | |
 
@@ -19,4 +19,4 @@ Hidden items (the reply field, the recall buttons while recall is closed) are ig
 
 **Check.** The e2e case `a11y` (`tests/e2e/atspi-notifications.py`): a notification arrives (announcement heard, pill named and described), recall opens (the two buttons have role and name, Do not disturb is checkable); then, walking the tree as it is, an expanded group's members are buttons named "sender: line" and a download's description holds its percent (added 2026-12-11 for what came after 12-06). It needs python-gobject and at-spi2-core; without them it reports "not walked".
 
-**Keyboard.** Nothing new: the surface takes no keyboard focus; the pie's keyboard path is the engine's. The inline reply field takes focus when it opens, as before.
+**Keyboard.** Open, recall has the keys: the arrows, Page, Home and End scroll the list and Esc closes it. Tab, or an arrow toward the recall button from the newest row, goes to the buttons, Clear all first, then Do not disturb; Tab again, or an arrow toward the list, goes back to it. Left and Right go between the two. Enter or Space presses the one that is aimed, as it is let go. The pie's keyboard path is the engine's. The inline reply field takes focus when it opens.

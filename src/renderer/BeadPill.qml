@@ -54,6 +54,8 @@ Item {
     /// In recall: how much of the row is cut off at the band's edge (0 to
     /// 1). A cut-off row is faded: the list goes on (open point 26).
     required property real cut
+    /// Cleared: its turn to leave for the recall button (0 first), or -1.
+    required property int leaving
     property bool inRecall: false
 
     readonly property var center: host.center
@@ -79,7 +81,7 @@ Item {
     readonly property bool isCall: kind === "call"
     readonly property bool hovered: hover.hovered
     readonly property bool replying: host.replyingTo === nid && nid > 0
-    readonly property bool expanded: (hovered || replying || host.pieFor === nid) && !docking && !landing
+    readonly property bool expanded: (hovered || replying || host.pieFor === nid) && !docking && !landing && leaving < 0
     property bool landing: false
     readonly property var quick: center.quickReplies(nid)
 
@@ -106,7 +108,19 @@ Item {
         entrance.duration = (inRecall ? 320 : 280) * ms
         entrance.restart()
     }
-    transform: Translate { x: bp.fromX * (1 - bp.entered); y: bp.fromY * (1 - bp.entered) }
+    // Cleared with the whole list (NotificationLayer.clearRecall): after the
+    // button's press and its turn, it folds into its bead on the way to the
+    // recall button and is gone as it gets there. All of them go by the
+    // layer's one clock: pauses of their own would end together where frames
+    // come late. Reduced motion: gone at once, only the button's press shows.
+    readonly property real leaveU: leaving < 0 ? 0 : ms <= 0 ? 1
+        : Math.max(0, Math.min(1, (host.leaveTime - host.leavePause - leaving * host.leaveStagger) / host.leaveMs))
+    readonly property bool going: leaveU > 0
+    readonly property real departed: leaveU < 0.5 ? 4 * Math.pow(leaveU, 3) : 1 - Math.pow(2 - 2 * leaveU, 3) / 2
+    transform: Translate {
+        x: bp.fromX * (1 - bp.entered) + (bp.center.dockPoint.x - bp.cx) * bp.departed
+        y: bp.fromY * (1 - bp.entered) + (bp.center.dockPoint.y - bp.cy) * bp.departed
+    }
 
     // Where it stands: its slot, or the recall button once it lands.
     // Whole pixels, so 1 px rims stay crisp (NT-18).
@@ -115,7 +129,8 @@ Item {
     // Expanded, and until the expansion has fully receded, it lies over
     // everything else here and keeps the pointer (maintainer, 2026-12-04).
     readonly property bool raised: expanded || pill.height > thick + 0.5 || pill.width > pillLen + 0.5
-    z: expanded ? 3 : raised ? 2 : 1
+    // Leaving, the older rows pass behind the newer ones.
+    z: expanded ? 3 : raised ? 2 : leaving >= 0 ? leaving / 1000 : 1
     onRaisedChanged: host.setRaised(bp, raised)
     // Recall rows follow the scroll directly.
     // Following The Timepiece's move, in its time and easing.
@@ -131,7 +146,7 @@ Item {
     // Docking, the bead fades on reaching the recall button (motion brief:
     // 320 ms shown), after its 320 ms way there.
     property real faded: 0
-    opacity: entered * (1 - faded) * (cut > 0.001 ? 0.45 : 1)
+    opacity: entered * (1 - faded) * (cut > 0.001 ? 0.45 : 1) * Math.min(1, 4 * (1 - departed))
     SequentialAnimation {
         id: dockFade
         PauseAnimation { duration: 320 * bp.ms }
@@ -162,7 +177,17 @@ Item {
         return Math.max(margin - from, Math.min(0, room - margin - (from + length)))
     }
     readonly property real shiftX: raised ? inward(x + pill.baseX, pill.width, host.width) : 0
-    readonly property real shiftY: raised ? inward(y + pill.baseY, pill.height, host.height) : 0
+    // In recall the list's near edge ends the room: Clear all and Do not
+    // disturb are past it, and an expanded row never covers them (maintainer,
+    // 2026-12-16). A row scrolled half behind them comes out whole.
+    readonly property real roomTop: inRecall && grow > 0 ? center.recallBand.y : margin
+    readonly property real roomBottom: inRecall && grow < 0 ? center.recallBand.y + center.recallBand.height : host.height - margin
+    readonly property real shiftY: {
+        if (!raised)
+            return 0
+        const from = y + pill.baseY
+        return Math.max(roomTop - from, Math.min(0, roomBottom - (from + pill.height)))
+    }
 
     /// What takes the pointer: the bead and the pill, as it is drawn now.
     readonly property rect hitRect: {
@@ -245,7 +270,7 @@ Item {
         y: Math.min(pill.y, beadItem.y)
         width: pill.width + bp.bead + bp.gap
         height: Math.max(pill.y + pill.height, beadItem.y + beadItem.height) - y
-        HoverHandler { id: hover; enabled: !bp.docking }
+        HoverHandler { id: hover; enabled: !bp.docking && bp.leaving < 0 }
     }
     // Expanded, the pill takes the pointer over its whole area: nothing
     // under it is clicked or hovered. Below the pill's own areas.
@@ -310,8 +335,8 @@ Item {
         objectName: "pill"
         antialiasing: true
         readonly property real open: (bp.docking || bp.landing) ? 0 : 1
-        width: bp.fullLen * open
-        height: bp.expanded ? Math.max(bp.thick, Math.min(content.implicitHeight + bp.px(16), bp.host.height - 2 * bp.margin)) : bp.thick
+        width: bp.leaving >= 0 ? bp.pillLen * Math.pow(1 - bp.leaveU, 3) : bp.fullLen * open
+        height: bp.expanded ? Math.max(bp.thick, Math.min(content.implicitHeight + bp.px(16), bp.roomBottom - bp.roomTop)) : bp.thick
         // On the side away from the clock (or into the screen). Expanding, it
         // grows away from the screen edge (rule 6.4; maintainer's decision
         // 2026-11-30). The first line stays on the bead's row, so nothing
@@ -328,9 +353,11 @@ Item {
         // Solid while raised: nothing under it shows through. Folding, it
         // stays drawn while its width runs down into the bead (rule 6.3,
         // NT-06), and goes only once there is nothing left of it.
-        opacity: (open > 0 || width > bp.px(2)) ? (bp.raised ? 1 : 0.96) : 0
+        // Leaving, it fades as it gets narrower than it is tall: no sliver
+        // beside the bead.
+        opacity: bp.going ? Math.min(0.96, width / bp.thick) : (open > 0 || width > bp.px(2)) ? (bp.raised ? 1 : 0.96) : 0
         clip: true
-        Behavior on width { enabled: bp.ms > 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InCubic } }
+        Behavior on width { enabled: bp.ms > 0 && bp.leaving < 0; NumberAnimation { duration: 320 * bp.ms; easing.type: Easing.InCubic } }
         Behavior on height { enabled: bp.ms > 0; NumberAnimation { duration: 160 * bp.ms } }
 
         // Laid out with anchors and explicit sizes, not positioners: those lay

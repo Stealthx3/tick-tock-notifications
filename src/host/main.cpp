@@ -513,6 +513,14 @@ public Q_SLOTS:
         const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
         return u"%1,%2,%3,%4"_s.arg(qRound(r.x())).arg(qRound(r.y())).arg(qRound(r.width())).arg(qRound(r.height()));
     }
+    /// Tests: the states of a recall button, by its objectName
+    /// (NotificationLayer.qml's recallButtonState).
+    QString RecallButton(const QString &objectName)
+    {
+        QVariant state;
+        QMetaObject::invokeMethod(m_layer, "recallButtonState", Q_RETURN_ARG(QVariant, state), Q_ARG(QVariant, objectName));
+        return state.toString();
+    }
     /// Tests: the middle of the open pie's slice with this label, in the
     /// newest level ("x,y" on the screen), or "" when there is none. Where a
     /// slice sits is the pie engine's; a test aims at it by name.
@@ -948,7 +956,7 @@ private:
     bool wanted() const
     {
         return m_center->property("beads").value<QObject *>()->property("count").toInt() > 0 || recallOpen() || pieOpen()
-            || m_layer->property("pieClosing").toBool();
+            || m_layer->property("pieClosing").toBool() || m_center->property("clearing").toBool();
     }
     bool inHours() const
     {
