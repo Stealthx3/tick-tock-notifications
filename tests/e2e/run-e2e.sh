@@ -24,6 +24,9 @@
 #               a new surface, at that output's scale (1, 1.25, 1, 1.25)
 #   follow      the pills follow The Timepiece's moves (to its bead and back,
 #               to the other output), in its time
+#   followbead  by what it announces alone, never read while nothing happens:
+#               its bead dragged along the edge and flicked, an open recall
+#               list meanwhile, The Timepiece gone and back
 #   bead        The Timepiece folded to its bead (a maximized window): pills
 #               still run down and dock, also after the bead opened
 # Apps are played by notify-send (or gdbus, the same D-Bus call, where

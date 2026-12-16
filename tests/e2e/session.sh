@@ -65,6 +65,12 @@ send() {
         "$1" 0 "${TT_ICON:-}" "$2" "$3" "${4:-$noactions}" "${5:-$nohints}" "int32 ${6:--1}" | sed -E 's/^\(uint32 ([0-9]+),\)$/\1/'
 }
 
+start_timepiece() {
+    QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 TICKTOCK_TIMEPIECE_COMMIT_STATE=1 \
+        "$TT_TIMEPIECE" ${tpmotion:---motion 0} >>"$h/timepiece.log" 2>&1 &
+    tppid=$!
+    waitname org.ticktock.Timepiece
+}
 start() {
     # A real fault for the crash cases: a signal sent with kill is returned from
     # by KCrash's handler where no DrKonqi starts (CI), so the process lives on.
@@ -112,7 +118,7 @@ start() {
         printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = migrate ]; then
         printf '[General]\nHideDelay=7\n\n[Applications][Quiet]\nMute=true\n' >"$XDG_CONFIG_HOME/tick-tock-notificationsrc"
-    elif [ "$TT_CASE" = follow ]; then
+    elif [ "$TT_CASE" = follow ] || [ "$TT_CASE" = followbead ]; then
         # Real motion on both sides: the pills' move is watched.
         motionarg=""; tpmotion="--motion 1"
         export QT_MESSAGE_PATTERN='%{time hh:mm:ss.zzz} %{category}: %{message}'
@@ -124,9 +130,7 @@ start() {
     fi
     # The screens case moves the surface itself: no Timepiece to move it back.
     if [ -n "$TT_TIMEPIECE" ] && [ "$TT_CASE" != screens ] && [ "$TT_CASE" != scales ]; then
-        QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 TICKTOCK_TIMEPIECE_COMMIT_STATE=1 \
-            "$TT_TIMEPIECE" ${tpmotion:---motion 0} >"$h/timepiece.log" 2>&1 &
-        waitname org.ticktock.Timepiece
+        start_timepiece
     fi
     QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="org.ticktock.notifications.*.debug=true" \
         TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 "$@" "$TT_APP" $motionarg >"$h/app.log" 2>&1 &
@@ -625,30 +629,6 @@ follow)
         near follows-back "$start" "$back"
         between slides-back "$now" "$back" "$p2"
         one_place nothing-left-at-the-bead "${back%,*}"
-        if ! command -v kscreen-doctor >/dev/null 2>&1; then
-            info "no kscreen-doctor here: the move between outputs not run"
-        else
-            before=$(tprop Screen); other=$( [ "$before" = Virtual-1 ] && echo Virtual-0 || echo Virtual-1 )
-            kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$h/outputs-before.txt"
-            kscreen-doctor "output.$other.priority.1" >"$h/kscreen.log" 2>&1
-            sleep 1
-            [ "$(tprop Screen)" = "$before" ] && kscreen-doctor "output.$other.primary" >>"$h/kscreen.log" 2>&1
-            kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$h/outputs-after.txt"
-            i=0; while [ "$i" -lt 50 ] && [ "$(tprop Screen)" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
-            if [ "$(tprop Screen)" = "$before" ]; then
-                info "The Timepiece stayed on $before (one older than tick-tock-timepiece#151): the move between outputs not checked"
-            else
-                watch other-output; p3="$path"
-                check follows-to-the-other-output "$(tprop Screen)" "$(prop Screen)"
-                dock=$(prop Anchor | sed 's/.*dock=//')
-                check over-the-recall-button-there "${dock%,*}" "$(cxy | cut -d, -f1)"
-                # A new surface there, the pill at its spot at once: still
-                # from the first sample on (both outputs are one size, so the
-                # spot's own coordinates are the same as before).
-                check no-slide-across 1 "$(echo "$p3" | tr ' ' '\n' | grep . | sort -u | wc -l | tr -d ' ')"
-                check shown-there "boolean true" "$(prop Mapped)"
-            fi
-        fi
         # In lockstep: from The Timepiece's change (its log) to the first
         # frame of the pills' move (ours), in ms, for each move. On its
         # signal (tick-tock-timepiece#158) that is a frame or two; a busy
@@ -669,6 +649,117 @@ follow)
         else
             check moves-on-its-signal yes "$(echo "$lags" | awk '{ print (NF >= 2 && $0 !~ /r/) ? "yes" : "no" }')"
             check starts-within-two-frames yes "$(echo "$lags" | tr ' ' '\n' | grep . | sort -n | awk 'NR == 1 { a = $1 } { b = $1 } END { print (NR && a <= 34 && b <= 150) ? "yes" : "no" }')"
+        fi
+        if ! command -v kscreen-doctor >/dev/null 2>&1; then
+            info "no kscreen-doctor here: the move between outputs not run"
+        else
+            before=$(tprop Screen); other=$( [ "$before" = Virtual-1 ] && echo Virtual-0 || echo Virtual-1 )
+            kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$h/outputs-before.txt"
+            # Another size there (1.25), so another spot too.
+            kscreen-doctor "output.$other.scale.1.25" >"$h/kscreen.log" 2>&1
+            sleep 1
+            kscreen-doctor "output.$other.priority.1" >>"$h/kscreen.log" 2>&1
+            sleep 1
+            [ "$(tprop Screen)" = "$before" ] && kscreen-doctor "output.$other.primary" >>"$h/kscreen.log" 2>&1
+            kscreen-doctor -o 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$h/outputs-after.txt"
+            i=0; while [ "$i" -lt 50 ] && [ "$(tprop Screen)" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+            if [ "$(tprop Screen)" = "$before" ]; then
+                info "The Timepiece stayed on $before (one older than tick-tock-timepiece#151): the move between outputs not checked"
+            else
+                watch other-output; p3="$path"
+                check follows-to-the-other-output "$(tprop Screen)" "$(prop Screen)"
+                dock=$(prop Anchor | sed 's/.*dock=//')
+                check over-the-recall-button-there "${dock%,*}" "$(cxy | cut -d, -f1)"
+                # A new surface there, the pill at its spot at once: never
+                # drawn between the old spot and the new one.
+                there=$(cxy); info "other-output: from ${back%,*} to ${there%,*}"
+                check another-spot-there yes "$([ "${there%,*}" != "${back%,*}" ] && echo yes || echo no)"
+                check no-slide-across "" "$(echo "$p3" | tr ' ' '\n' | grep . | awk -F, -v a="${back%,*}" -v b="${there%,*}" '($1 - a) ^ 2 > 9 && ($1 - b) ^ 2 > 9 { printf "%s ", $0 }')"
+                check shown-there "boolean true" "$(prop Mapped)"
+            fi
+        fi
+    fi
+    ;;
+followbead)
+    # The pills follow The Timepiece by what it announces alone
+    # (tick-tock-timepiece#160): no reading while nothing happens; the bead
+    # dragged along its edge and let go, and flicked (rule 4.23: it coasts,
+    # OutQuad, in its own time); The Timepiece gone and back.
+    if [ -z "$TT_TIMEPIECE" ]; then
+        info "no Timepiece here: followbead not run"
+    else
+        cxy() { call ItemCenter string:bead; } # the one bead as drawn, "x,y"
+        dockx() { prop Anchor | sed 's/.*dock=//' | cut -d, -f1; }
+        tcx() { tprop ClockRect | awk -F, '{ printf "%d,%d", $1 + $3 / 2, $2 + $4 / 2 }'; }
+        ms() { tprop MoveMs | sed 's/.* //'; }
+        near() { # name want got (x): within 3 px
+            check "$1" yes "$([ -n "$2" ] && [ -n "$3" ] && [ $(($2 - $3)) -le 3 ] && [ $(($3 - $2)) -le 3 ] && echo yes || echo "no: want $2 got $3")"
+        }
+        last_move() { grep 'follows The Timepiece:' "$h/app.log" | tail -n 1; }
+        dbus-monitor --session "type=method_call,path=/Timepiece,member=GetAll" >"$h/reads.log" 2>&1 &
+        reads() { grep -c 'member=GetAll' "$h/reads.log"; }
+        "$TT_FAKE" move 20 20 sleep 200
+        id=$(send "Follow" "Stays" "follows The Timepiece")
+        waitmatch Beads "*:$id:*" 20; sleep 1
+        n=$(reads); sleep 3; n=$(($(reads) - n)); info "read $n times in 3 s"
+        if [ -z "$(tprop MoveMs)" ]; then
+            check keeps-reading-an-older-one yes "$([ "$n" -ge 4 ] && echo yes || echo no)"
+            info "The Timepiece does not announce its moves (older than tick-tock-timepiece#158): the rest not run"
+        else
+            check not-read-while-nothing-happens 0 "$n"
+            # An open recall list stays put while The Timepiece folds (LW-10);
+            # closed, the pills go to the bead.
+            before=$(dockx)
+            call ToggleRecall >/dev/null; sleep 0.5
+            "$TT_TESTWIN" Cover >"$h/window.log" 2>&1 &
+            i=0; while [ "$i" -lt 100 ] && [ "$(tprop Presence)" != bead ]; do sleep 0.1; i=$((i + 1)); done
+            sleep 1
+            check open-recall-stays "$before" "$(dockx)"
+            call ToggleRecall >/dev/null; sleep 1
+            c=$(tcx); near closed-it-goes-to-the-bead "${c%,*}" "$(dockx)"
+            # Dragged along its edge and let go still.
+            c=$(tcx); x=${c%,*}; y=${c#*,}
+            steps=""; i=1
+            while [ "$i" -le 10 ]; do steps="$steps move $((x - 12 * i)) $y sleep 30"; i=$((i + 1)); done
+            "$TT_FAKE" move "$x" "$y" sleep 150 down left sleep 100 $steps sleep 200 up left sleep 1000
+            c=$(tcx); info "dragged: from $x to ${c%,*}, our bead $(cxy), $(last_move)"
+            near the-bead-was-dragged "$((x - 120))" "${c%,*}"
+            b=$(cxy); near follows-the-dragged-bead "${c%,*}" "${b%,*}"
+            checkmatch dragged-in-its-time "* $(ms) ms InOutCubic (announced)" "$(last_move)"
+            # Flicked: our bead's way is timed against OutQuad.
+            x=${c%,*}; y=${c#*,}; from=${b%,*}
+            steps=""; i=1
+            while [ "$i" -le 12 ]; do steps="$steps move $((x - 14 * i)) $y sleep 10"; i=$((i + 1)); done
+            "$TT_FAKE" move "$x" "$y" sleep 150 down left sleep 100 $steps up left sleep 1500 &
+            flick=$!
+            # %N, not %3N: uutils' date (Ubuntu) drops the latter's zeros.
+            : >"$h/coast.log"
+            while kill -0 "$flick" 2>/dev/null; do echo "$(date +%H:%M:%S.%N) $(cxy)" >>"$h/coast.log"; done
+            c=$(tcx); b=$(cxy); info "flicked: from $x to ${c%,*}, our bead $b, $(last_move)"
+            check the-bead-coasted yes "$([ "${c%,*}" -lt $((x - 190)) ] && echo yes || echo no)"
+            near follows-the-flicked-bead "${c%,*}" "${b%,*}"
+            checkmatch flicked-in-its-time "* $(ms) ms OutQuad (announced)" "$(last_move)"
+            coast=$(awk -v start="$(last_move | cut -d' ' -f1)" -v ms="$(ms)" -v a="$from" -v b="${b%,*}" '
+                function at(t,  p) { split(t, p, /[:.]/); return ((p[1] * 60 + p[2]) * 60 + p[3]) * 1000 + substr(p[4], 1, 3) }
+                function abs(v) { return v < 0 ? -v : v }
+                { u = (at($1) - at(start)) / ms; if (u < 0.1 || u > 0.9 || a == b) next
+                  split($2, p, ","); d = (p[1] - a) / (b - a); n++
+                  quad += abs(d - (1 - (1 - u) ^ 2)); cubic += abs(d - (u < 0.5 ? 4 * u ^ 3 : 1 - (2 - 2 * u) ^ 3 / 2)) }
+                END { if (n) printf "%d %.3f %.3f", n, quad / n, cubic / n }' "$h/coast.log")
+            info "coast: samples, mean distance from OutQuad, from InOutCubic: $coast"
+            check coasts-as-it-does yes "$(echo "$coast" | awk '{ print ($1 >= 5 && $2 < 0.1 && $2 < $3) ? "yes" : "no" }')"
+            # Gone: the fallback at once. Back: its place, and no reading again.
+            was=$(prop Anchor); n=$(reads)
+            kill "$tppid"; i=0
+            while [ "$i" -lt 30 ] && [ "$(prop Anchor)" = "$was" ]; do sleep 0.1; i=$((i + 1)); done
+            gone=$(prop Anchor); info "gone: $gone (after $i tenths of a second)"
+            check gone-falls-back yes "$([ "$gone" != "$was" ] && echo yes || echo no)"
+            start_timepiece; sleep 3
+            info "back: $(prop Anchor)"
+            checkmatch back-at-its-place "*clock=$(tprop ClockRect) *" "$(prop Anchor)"
+            check read-once-it-is-back yes "$([ "$(reads)" -gt "$n" ] && echo yes || echo no)"
+            n=$(reads); sleep 2
+            check then-not-again 0 "$(($(reads) - n))"
         fi
     fi
     ;;

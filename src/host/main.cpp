@@ -34,9 +34,11 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QDateTime>
 #include <QDebug>
 #include <QEasingCurve>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QCoreApplication>
 #include <QDir>
@@ -322,13 +324,21 @@ public:
         // stalls must never stall the notifications.
         m_followDone.setSingleShot(true);
         connect(&m_followDone, &QTimer::timeout, this, [this] { m_layer->setProperty("followMs", 0); });
-        // It announces its moves (tick-tock-timepiece#158), so the pills
-        // start with it. The slow reading is for what it does not announce
-        // (a bead dragged along its edge, its icons) and for an older one.
+        // It announces its place and its moves (tick-tock-timepiece#158,
+        // #160), so one reading is enough and the pills start with it. An
+        // older one is read twice a second, as is the bus while none answers.
         QDBusConnection::sessionBus().connect(u"org.ticktock.Timepiece"_s, u"/Timepiece"_s, u"org.freedesktop.DBus.Properties"_s, u"PropertiesChanged"_s, this,
                                               SLOT(onTimepieceChanged(QString, QVariantMap, QStringList)));
         QDBusConnection::sessionBus().connect(u"org.ticktock.Timepiece"_s, u"/Timepiece"_s, u"org.ticktock.Timepiece"_s, u"ScreenChanged"_s, this,
                                               SLOT(onTimepieceScreen(QString)));
+        auto *owner = new QDBusServiceWatcher(u"org.ticktock.Timepiece"_s, QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForOwnerChange, this);
+        connect(owner, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] {
+            // Gone, or another one: what the last one said no longer counts.
+            m_timepiece.clear();
+            m_timepiecePoll.start();
+            readTimepiece();
+        });
+        connect(m_center, SIGNAL(changed()), this, SLOT(placeAfterRecall()));
         m_timepiecePoll.setInterval(500);
         connect(&m_timepiecePoll, &QTimer::timeout, this, &NotificationsHost::readTimepiece);
         m_timepiecePoll.start();
@@ -735,23 +745,32 @@ private Q_SLOTS:
         m_settings.setDoNotDisturb(on);
         m_settings.save();
     }
-    void onTimepieceChanged(const QString &interface, const QVariantMap &, const QStringList &)
+    /// What it announced, taken as it is: its signals and answers come in
+    /// the order it sent them.
+    void onTimepieceChanged(const QString &interface, const QVariantMap &changed, const QStringList &)
     {
-        if (interface == u"org.ticktock.Timepiece"_s) {
-            readTimepieceNow();
+        if (interface != u"org.ticktock.Timepiece"_s || m_timepiece.isEmpty()) {
+            return; // not read yet: the answer under way has this
+        }
+        m_timepiece.insert(changed);
+        placeByTimepiece(true);
+    }
+    void onTimepieceScreen(const QString &screen)
+    {
+        if (!m_timepiece.isEmpty()) {
+            m_timepiece.insert(u"Screen"_s, screen);
+            placeByTimepiece(true);
         }
     }
-    void onTimepieceScreen(const QString &)
+    /// Recall closed: the move it held back (LW-10).
+    void placeAfterRecall()
     {
-        readTimepieceNow();
-    }
-    /// The Timepiece said it changed: an answer still on its way may be from
-    /// before that, so it is dropped and the question asked again.
-    void readTimepieceNow()
-    {
-        m_timepieceAnnounced = true;
-        m_timepieceAgain = m_timepieceAsking;
-        readTimepiece();
+        if (m_heldByRecall && !recallOpen()) {
+            m_heldByRecall = false;
+            if (!m_timepiece.isEmpty()) {
+                placeByTimepiece(true);
+            }
+        }
     }
     void readTimepiece()
     {
@@ -766,33 +785,41 @@ private Q_SLOTS:
         connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
             w->deleteLater();
             m_timepieceAsking = false;
-            if (std::exchange(m_timepieceAgain, false)) {
-                readTimepiece();
-                return;
-            }
             const QDBusPendingReply<QVariantMap> all = *w;
             if (all.isError() && all.error().type() == QDBusError::NoReply) {
                 // There but slow (stopped, or busy): keep the last place.
                 return;
             }
-            onTimepiece(all.isError() ? std::nullopt : std::optional<QVariantMap>(all.value()));
+            if (all.isError()) {
+                if (!m_fallback) {
+                    const QSize s = m_window->screen()->size();
+                    QMetaObject::invokeMethod(m_center, "useFallbackAnchor", Q_ARG(qreal, s.width()), Q_ARG(qreal, s.height()));
+                    m_fallback = true;
+                    m_lastAnchor = {}; // back at the same place, it counts again
+                }
+                return;
+            }
+            m_timepiece = all.value();
+            if (m_timepiece.contains(u"MoveMs"_s)) {
+                m_timepiecePoll.stop(); // it announces the rest
+            }
+            placeByTimepiece(false);
         });
     }
-    void onTimepiece(const std::optional<QVariantMap> &all)
+    /// Puts the pills where The Timepiece said it is (m_timepiece), on its
+    /// signal or from a reading.
+    void placeByTimepiece(bool announced)
     {
-        if (!all) {
-            if (!m_fallback) {
-                const QSize s = m_window->screen()->size();
-                QMetaObject::invokeMethod(m_center, "useFallbackAnchor", Q_ARG(qreal, s.width()), Q_ARG(qreal, s.height()));
-                m_fallback = true;
-            }
-            return;
-        }
         m_fallback = false;
-        const QVariantMap p = *all;
+        const QVariantMap &p = m_timepiece;
         // Decision 19 (2026-12-01): notifications follow The Timepiece's
         // screen. Its rectangles are in that screen's coordinates.
-        const bool newScreen = followScreen(p.value(u"Screen"_s).toString());
+        if (followScreen(p.value(u"Screen"_s).toString())) {
+            m_enter = true;
+            m_onScreen.start();
+        }
+        // Its rectangles there can follow a moment after its output's name.
+        const bool newScreen = m_onScreen.isValid() && m_onScreen.elapsed() < 500;
         const QString placement = p.value(u"Placement"_s).toString();
         const QString presence = p.value(u"Presence"_s).toString();
         const QString edge = placement.section(u'-', 0, 0);
@@ -803,6 +830,7 @@ private Q_SLOTS:
             if (recallOpen() && m_lastRecall.isValid()) {
                 // The Timepiece has no recall button for a moment (it folded
                 // to a bead): an open recall list stays where it was (LW-10).
+                m_heldByRecall = true;
                 return;
             }
             // Folded, its recall button gathers into the bead (rule 4.18):
@@ -825,7 +853,6 @@ private Q_SLOTS:
                               : QRectF(before ? clock.left() - 32 : clock.right(), c.y() - 16, 32, 32);
         }
         const auto anchor = std::make_tuple(edge, footprint, clock, recall);
-        const bool announced = std::exchange(m_timepieceAnnounced, false);
         if (anchor == m_lastAnchor) {
             return;
         }
@@ -838,18 +865,19 @@ private Q_SLOTS:
             ms = p.value(u"MoveMs"_s).toInt();
             ms = ms > 0 ? ms : -1;
         }
-        m_layer->setProperty("followEasing", int(p.value(u"MoveEasing"_s).toString() == u"OutQuad"_s ? QEasingCurve::OutQuad : QEasingCurve::InOutCubic));
+        const bool coasts = p.value(u"MoveEasing"_s).toString() == u"OutQuad"_s;
+        m_layer->setProperty("followEasing", int(coasts ? QEasingCurve::OutQuad : QEasingCurve::InOutCubic));
         m_layer->setProperty("followMs", ms);
         QMetaObject::invokeMethod(m_center, "setAnchor", Q_ARG(QString, edge), Q_ARG(QRectF, footprint), Q_ARG(QRectF, clock),
                                   Q_ARG(QRectF, recall));
-        if (newScreen) {
+        if (std::exchange(m_enter, false)) {
             QMetaObject::invokeMethod(m_layer, "reentered");
         }
         m_followDone.start(std::max(ms, 0) + 100);
         if (m_window->isVisible() && lcHost().isDebugEnabled()) {
             // Tests: when the first frame of the move is drawn.
-            connect(m_window, &QQuickWindow::afterAnimating, this, [presence, placement, ms, announced] {
-                qCDebug(lcHost).noquote() << "follows The Timepiece:" << presence << placement << ms << "ms" << (announced ? "(announced)" : "(read)");
+            connect(m_window, &QQuickWindow::afterAnimating, this, [presence, placement, ms, coasts, announced] {
+                qCDebug(lcHost).noquote() << "follows The Timepiece:" << presence << placement << ms << "ms" << (coasts ? "OutQuad" : "InOutCubic") << (announced ? "(announced)" : "(read)");
             }, Qt::SingleShotConnection);
         }
     }
@@ -872,8 +900,10 @@ private:
     }
     QRectF m_lastRecall; ///< the Timepiece's last recall button (LW-10)
     std::tuple<QString, QRectF, QRectF, QRectF> m_lastAnchor; ///< the last place given to the center
-    bool m_timepieceAnnounced = false; ///< the next reading is on its signal
-    bool m_timepieceAgain = false; ///< it changed while a question was on its way
+    QVariantMap m_timepiece; ///< what The Timepiece says of itself; empty until it answers
+    QElapsedTimer m_onScreen; ///< since the surface went to another output
+    bool m_enter = false; ///< the pills enter again at their next spot (another output)
+    bool m_heldByRecall = false; ///< a move waits for the open recall list to close
     QTimer m_followDone; ///< ends a move with The Timepiece (followMs back to 0)
     QString m_settingsLine; ///< what the last settings log line said
     QString m_scaleLine; ///< the scale and output last logged
