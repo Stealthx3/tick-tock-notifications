@@ -82,6 +82,8 @@ Item {
     /// not slide across: -1 puts them at the new spot at once, and
     /// `reentered` makes each enter again there.
     property int followMs: 0
+    /// That move's easing, The Timepiece's own.
+    property int followEasing: Easing.InOutCubic
     signal reentered()
     /// A choice made in one of its pies (for the host's log and tests).
     signal activated(string pieName, var path, string actionType, var args)

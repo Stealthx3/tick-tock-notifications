@@ -36,6 +36,7 @@
 #include <QDBusPendingReply>
 #include <QDateTime>
 #include <QDebug>
+#include <QEasingCurve>
 #include <QFile>
 #include <QCoreApplication>
 #include <QDir>
@@ -66,6 +67,7 @@
 #include <optional>
 #include <string_view>
 #include <tuple>
+#include <utility>
 
 #include <KConfigGroup>
 #include <notificationmanager/server.h>
@@ -320,6 +322,13 @@ public:
         // stalls must never stall the notifications.
         m_followDone.setSingleShot(true);
         connect(&m_followDone, &QTimer::timeout, this, [this] { m_layer->setProperty("followMs", 0); });
+        // It announces its moves (tick-tock-timepiece#158), so the pills
+        // start with it. The slow reading is for what it does not announce
+        // (a bead dragged along its edge, its icons) and for an older one.
+        QDBusConnection::sessionBus().connect(u"org.ticktock.Timepiece"_s, u"/Timepiece"_s, u"org.freedesktop.DBus.Properties"_s, u"PropertiesChanged"_s, this,
+                                              SLOT(onTimepieceChanged(QString, QVariantMap, QStringList)));
+        QDBusConnection::sessionBus().connect(u"org.ticktock.Timepiece"_s, u"/Timepiece"_s, u"org.ticktock.Timepiece"_s, u"ScreenChanged"_s, this,
+                                              SLOT(onTimepieceScreen(QString)));
         m_timepiecePoll.setInterval(500);
         connect(&m_timepiecePoll, &QTimer::timeout, this, &NotificationsHost::readTimepiece);
         m_timepiecePoll.start();
@@ -726,11 +735,26 @@ private Q_SLOTS:
         m_settings.setDoNotDisturb(on);
         m_settings.save();
     }
+    void onTimepieceChanged(const QString &interface, const QVariantMap &, const QStringList &)
+    {
+        if (interface == u"org.ticktock.Timepiece"_s) {
+            readTimepieceNow();
+        }
+    }
+    void onTimepieceScreen(const QString &)
+    {
+        readTimepieceNow();
+    }
+    /// The Timepiece said it changed: an answer still on its way may be from
+    /// before that, so it is dropped and the question asked again.
+    void readTimepieceNow()
+    {
+        m_timepieceAnnounced = true;
+        m_timepieceAgain = m_timepieceAsking;
+        readTimepiece();
+    }
     void readTimepiece()
     {
-        // While something is on the surface it follows The Timepiece's moves
-        // closely (100 ms behind at most); otherwise twice a second will do.
-        m_timepiecePoll.setInterval(m_window->isVisible() ? 100 : 500);
         if (m_timepieceAsking) {
             return;
         }
@@ -742,6 +766,10 @@ private Q_SLOTS:
         connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
             w->deleteLater();
             m_timepieceAsking = false;
+            if (std::exchange(m_timepieceAgain, false)) {
+                readTimepiece();
+                return;
+            }
             const QDBusPendingReply<QVariantMap> all = *w;
             if (all.isError() && all.error().type() == QDBusError::NoReply) {
                 // There but slow (stopped, or busy): keep the last place.
@@ -797,41 +825,33 @@ private Q_SLOTS:
                               : QRectF(before ? clock.left() - 32 : clock.right(), c.y() - 16, 32, 32);
         }
         const auto anchor = std::make_tuple(edge, footprint, clock, recall);
-        const QString before = m_lastPresence;
-        m_lastPresence = presence;
+        const bool announced = std::exchange(m_timepieceAnnounced, false);
         if (anchor == m_lastAnchor) {
             return;
         }
         m_lastAnchor = anchor;
-        // The pills move with The Timepiece, in its time. On another output
-        // they enter again at the new spot rather than slide across.
-        int ms = -1;
-        if (!newScreen) {
-            ms = p.contains(u"MoveMs"_s) ? p.value(u"MoveMs"_s).toInt()
-                                         : int(timepieceMoveMs(before, presence, p.value(u"Reason"_s).toString()) * p.value(u"MotionScale"_s, 1.0).toDouble());
+        // The pills move with The Timepiece, in its time and easing (0: at
+        // once). On another output they enter again at the new spot rather
+        // than slide across. An older Timepiece does not say: their own move.
+        int ms = newScreen ? -1 : 0;
+        if (!newScreen && p.contains(u"MoveMs"_s)) {
+            ms = p.value(u"MoveMs"_s).toInt();
+            ms = ms > 0 ? ms : -1;
         }
-        m_layer->setProperty("followMs", ms == 0 ? -1 : ms);
+        m_layer->setProperty("followEasing", int(p.value(u"MoveEasing"_s).toString() == u"OutQuad"_s ? QEasingCurve::OutQuad : QEasingCurve::InOutCubic));
+        m_layer->setProperty("followMs", ms);
         QMetaObject::invokeMethod(m_center, "setAnchor", Q_ARG(QString, edge), Q_ARG(QRectF, footprint), Q_ARG(QRectF, clock),
                                   Q_ARG(QRectF, recall));
         if (newScreen) {
             QMetaObject::invokeMethod(m_layer, "reentered");
         }
         m_followDone.start(std::max(ms, 0) + 100);
-    }
-    /// PLACEHOLDER until The Timepiece publishes its move's time (MoveMs, an
-    /// interface need): its own durations (tick-tock-timepiece
-    /// Timepiece.qml, the motion studies' guesses shown at half speed):
-    /// folding into the bead 320 ms, folding back from the opened bead 760,
-    /// opening the bead 600, back to the default spot 1280, a dodge 600.
-    static int timepieceMoveMs(const QString &before, const QString &presence, const QString &reason)
-    {
-        if (presence == u"bead"_s && before != u"bead"_s) {
-            return before == u"open-bead"_s ? 760 : 320;
+        if (m_window->isVisible() && lcHost().isDebugEnabled()) {
+            // Tests: when the first frame of the move is drawn.
+            connect(m_window, &QQuickWindow::afterAnimating, this, [presence, placement, ms, announced] {
+                qCDebug(lcHost).noquote() << "follows The Timepiece:" << presence << placement << ms << "ms" << (announced ? "(announced)" : "(read)");
+            }, Qt::SingleShotConnection);
         }
-        if (presence == u"open-bead"_s) {
-            return 600;
-        }
-        return reason == u"default free"_s ? 1280 : 600;
     }
 
 private:
@@ -852,7 +872,8 @@ private:
     }
     QRectF m_lastRecall; ///< the Timepiece's last recall button (LW-10)
     std::tuple<QString, QRectF, QRectF, QRectF> m_lastAnchor; ///< the last place given to the center
-    QString m_lastPresence; ///< The Timepiece's presence at the last reading
+    bool m_timepieceAnnounced = false; ///< the next reading is on its signal
+    bool m_timepieceAgain = false; ///< it changed while a question was on its way
     QTimer m_followDone; ///< ends a move with The Timepiece (followMs back to 0)
     QString m_settingsLine; ///< what the last settings log line said
     QString m_scaleLine; ///< the scale and output last logged
