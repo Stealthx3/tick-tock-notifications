@@ -1301,6 +1301,8 @@ replykeys)
     ;;
 second)
     # NT-11: a second copy exits and leaves the running one's bookkeeping alone.
+    # Once the first one's own start is written down.
+    i=0; while [ "$i" -lt 100 ] && [ ! -e "$XDG_RUNTIME_DIR/tick-tock/notifications.recall" ]; do sleep 0.1; i=$((i + 1)); done
     first=$(owner)
     before=$(ls -l --time-style=+%s.%N "$XDG_RUNTIME_DIR/tick-tock/" 2>/dev/null | md5sum)
     QML_IMPORT_PATH="$TT_QMLPATH" TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 timeout 20 "$TT_APP" --motion 0 >"$h/second.log" 2>&1
