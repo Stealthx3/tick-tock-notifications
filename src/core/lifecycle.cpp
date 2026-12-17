@@ -130,6 +130,18 @@ void Lifecycle::setMuted(const std::string &app, bool muted)
     }
 }
 
+namespace
+{
+// Several from one app share a bead (rule 6.8), except an incoming call: it
+// keeps a bead of its own, with its ring and buttons, whatever else that app
+// shows (KDE Connect brings a phone's calls and its other notifications
+// under one app), and only it breaks through a fullscreen app.
+bool shareBead(const Entry &a, const Entry &b)
+{
+    return a.id == b.id || (a.app == b.app && a.kind != Kind::Call && b.kind != Kind::Call);
+}
+} // namespace
+
 bool Lifecycle::isHeld(Id id) const
 {
     const Entry *e = find(id);
@@ -141,7 +153,7 @@ bool Lifecycle::isHeld(Id id) const
             continue;
         }
         const Entry *o = find(otherId);
-        if (o && (otherId == id || (o->phase == Phase::Showing && e->phase == Phase::Showing && o->app == e->app))) {
+        if (o && (otherId == id || (o->phase == Phase::Showing && e->phase == Phase::Showing && shareBead(*o, *e)))) {
             return true;
         }
     }
@@ -171,7 +183,7 @@ std::vector<Entry *> Lifecycle::sameBead(const Entry &e)
 {
     std::vector<Entry *> out;
     for (auto &[id, o] : m_entries) {
-        if (o.phase == Phase::Showing && o.app == e.app) {
+        if (o.phase == Phase::Showing && shareBead(o, e)) {
             out.push_back(&o);
         }
     }
@@ -473,6 +485,10 @@ std::vector<std::vector<Id>> Lifecycle::beads() const
     std::vector<std::vector<Id>> out;
     std::map<std::string, std::size_t> index;
     for (const Entry *e : showing) {
+        if (e->kind == Kind::Call) {
+            out.push_back({e->id}); // a call's bead is its own (shareBead)
+            continue;
+        }
         const auto it = index.find(e->app);
         if (it == index.end()) {
             index[e->app] = out.size();

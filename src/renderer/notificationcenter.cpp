@@ -695,6 +695,14 @@ QHash<QString, NotificationCenter::Said> NotificationCenter::saidBy(uint id) con
     return out;
 }
 
+QString NotificationCenter::beadGroup(uint id) const
+{
+    // An app's bead, or a call's own (Lifecycle::beads).
+    const QVariantMap &n = m_data.value(id);
+    const QString app = n.value(u"app"_s).toString();
+    return n.value(u"kind"_s).toString() == u"call"_s ? u"%1\ncall %2"_s.arg(app).arg(id) : app;
+}
+
 void NotificationCenter::rebuild()
 {
     const tn::ListGeometry g = geometry();
@@ -703,7 +711,7 @@ void NotificationCenter::rebuild()
     for (int slot = 0; slot < int(beads.size()); ++slot) {
         const auto &ids = beads[slot];
         const uint id = ids.front();
-        const QString app = m_data.value(id).value(u"app"_s).toString();
+        const QString app = beadGroup(id);
         QString key = m_beadKeys.value(app);
         if (key.isEmpty()) {
             key = u"b%1"_s.arg(++m_keySerial);
@@ -743,7 +751,7 @@ void NotificationCenter::rebuild()
     for (auto it = m_beadKeys.begin(); it != m_beadKeys.end();) {
         bool showing = false;
         for (const auto &ids : beads) {
-            if (m_data.value(ids.front()).value(u"app"_s).toString() == it.key()) {
+            if (beadGroup(ids.front()) == it.key()) {
                 showing = true;
                 break;
             }
@@ -931,7 +939,7 @@ void NotificationCenter::step()
             m_docking.append({ev.id, {ev.id}, k, QPointF(bead.value(u"cx"_s).toReal(), bead.value(u"cy"_s).toReal()), t + dockMs});
             // The bead's key goes with it to the recall button; the next one
             // from that app gets a bead of its own.
-            const QString app = m_data.value(ev.id).value(u"app"_s).toString();
+            const QString app = beadGroup(ev.id);
             if (m_beadKeys.value(app) == k) {
                 m_beadKeys.remove(app);
             }

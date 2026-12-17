@@ -71,6 +71,30 @@ private Q_SLOTS:
         QVERIFY(!parseAnimationSpeed("ludicrous").has_value());
     }
 
+    void aCallSharesNoBead()
+    {
+        // One app's call and its other notifications (KDE Connect's phone):
+        // the call has a bead of its own and keeps no countdown, the others
+        // share theirs and run down.
+        Lifecycle l;
+        l.add(plain(1, "phone"), 0);
+        l.add({2, "phone", Kind::Call, false}, 10);
+        l.add(plain(3, "phone"), 20);
+        const auto beads = l.beads();
+        QCOMPARE(beads.size(), std::size_t(2));
+        QCOMPARE(beads[0], (std::vector<Id>{3, 1}));
+        QCOMPARE(beads[1], (std::vector<Id>{2}));
+        QCOMPARE(l.fraction(2, 20), 1.0);
+        // Holding the call's bead holds only the call.
+        l.hold(2, true, 20);
+        QVERIFY(!l.isHeld(1));
+        l.hold(2, false, 20);
+        l.tick(60 * 1000);
+        QCOMPARE(int(l.find(1)->phase), int(Phase::Docked));
+        QCOMPARE(int(l.find(3)->phase), int(Phase::Docked));
+        QCOMPARE(int(l.find(2)->phase), int(Phase::Showing));
+    }
+
     void beadsAreCappedAndTheOldestFoldsEarly()
     {
         Lifecycle l;
