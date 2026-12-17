@@ -129,7 +129,8 @@ Item {
         target: RememberedZoom
         function onChanged() { root.readRecallZoom() }
     }
-    // A newcomer in the open list: its rows make room (BeadPill.slideIn).
+    // A newcomer in the open list: its rows make room; a dismissed row: they
+    // close its gap (BeadPill.slideIn).
     Binding { target: root.center; property: "recallSlideMs"; value: Math.round(280 * root.recallScale) }
     /// A row of recall is expanded: the list is not cut at its far edge.
     readonly property bool recallLifted: raisedPills.some(p => p.inRecall)

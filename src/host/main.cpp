@@ -494,6 +494,18 @@ public Q_SLOTS:
     {
         return m_commitState && m_window->isVisible() && m_window->grabWindow().save(path);
     }
+    /// Tests: as if the notification pie's Dismiss were pulled for `id`, so
+    /// several can follow each other faster than a pull. Only in a test run,
+    /// as Snapshot.
+    bool DismissForTests(uint id)
+    {
+        if (!m_commitState) {
+            return false;
+        }
+        const QVariantMap args{{u"id"_s, id}};
+        QMetaObject::invokeMethod(m_center, "choose", Q_ARG(QString, u"notification.dismiss"_s), Q_ARG(QVariantMap, args));
+        return true;
+    }
     /// Tests: the center of the first visible item with this objectName
     /// ("x,y" on the screen), or "" when there is none.
     QString ItemCenter(const QString &objectName)

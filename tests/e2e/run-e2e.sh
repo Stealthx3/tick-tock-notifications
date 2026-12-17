@@ -29,6 +29,8 @@
 #               list meanwhile, The Timepiece gone and back
 #   recallslide  a newcomer in the open list: the rows make room, the new one
 #              enters; a replaced notification's text fades in
+#   gapslide   a row dismissed from the open list: the others close its gap
+#              by sliding (pulled, several quickly, the oldest, the last)
 #   recallbuttons  Clear all and Do not disturb: the row nearest the recall
 #               button on all ten placements, with few, many and no rows; at
 #               rest, aimed and pressed by mouse, touch and keys; Do not disturb

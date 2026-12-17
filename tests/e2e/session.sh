@@ -121,7 +121,7 @@ start() {
     if [ "$TT_CASE" = collapse ]; then
         motionarg="--motion 10"
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
-    elif [ "$TT_CASE" = recallslide ]; then
+    elif [ "$TT_CASE" = recallslide ] || [ "$TT_CASE" = gapslide ]; then
         # Ten times the standard too: the rows are caught on their way.
         motionarg="--motion 10"
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
@@ -919,6 +919,89 @@ recallslide)
     checkmatch words-on-screen-fade "0.* 1.00 many back=no" "$(path "$(of "$id" 4)")"
     check arc-fills-and-runs-down "yes" "$(of "$id" 5 | awk '{ top = 1; for (i = 2; i <= NF; i++) if ($i > $top) top = i
         print ($1 < 0.97 && top > 4 && $top > 0.95 && $NF < $top ? "yes" : "no: from " $1 " to " $top " after " top " samples, then " $NF) }')"
+    ;;
+gapslide)
+    # Dismissed from the open list, a row's gap closes by sliding, as the
+    # list makes room for a newcomer (maintainer, 2026-12-17), at ten times
+    # the standard: 2.8 s.
+    drawn() { call RowsDrawn; }
+    of() { tr ' ' '\n' <"$h/samples" | grep "^$1:" | cut -d: -f"$2" | tr '\n' ' '; }
+    sample() { # seconds name
+        : >"$h/samples"; t0=$(date +%s%N)
+        while [ $((($(date +%s%N) - t0) / 100000000)) -lt $(($1 * 10)) ]; do drawn >>"$h/samples"; echo >>"$h/samples"; sleep 0.05; done
+        sed 's/^ *//' "$h/samples" | grep . >"$h/samples-$2"
+    }
+    path() { echo "$1" | awk '{ n = 0; back = "no"; up = $NF < $1
+        for (i = 2; i <= NF; i++) { if ($i != $(i - 1)) n++; if (up ? $i > $(i - 1) : $i < $(i - 1)) back = "yes" }
+        print $1, $NF, (n > 4 ? "many" : n), "back=" back }'; }
+    placed() { prop RecallList | tr '|' '\n' | awk -F: '{ split($3, c, ","); printf "%s%s:%s", (NR > 1 ? " " : ""), $2, c[2] }'; }
+    at_rest() { drawn | tr ' ' '\n' | awk -F: '{ printf "%s%s:%s", (NR > 1 ? " " : ""), $1, $2 }'; }
+    nth() { placed | cut -d' ' -f"$1" | cut -d: -f"$2"; } # row, 1 id or 2 y
+    frames() { call Glasses >/dev/null; sleep "$1"; call Glasses | cut -d' ' -f1; }
+    # Within this far of the way from a to b at the first sample (0 there).
+    started() { echo "$1" | awk -v a="$2" -v b="$3" '{ d = ($1 - a) / (b - a); print (d >= 0 && d < 0.9 ? "yes" : "no: " d) }'; }
+    i=0; while [ "$i" -lt 20 ]; do i=$((i + 1)); send "App$i" "n$i" "b" >/dev/null; done
+    sleep 1
+    call ToggleRecall >/dev/null; sleep 4
+    check opened-at-rest "$(placed)" "$(at_rest)"
+    many=$(placed | wc -w)
+    info "rows: $(placed)"
+    y1=$(nth 1 2); y2=$(nth 2 2); y3=$(nth 3 2); y4=$(nth 4 2)
+    first=$(nth 1 1); gone=$(nth 2 1); third=$(nth 3 1); fourth=$(nth 4 1)
+    # The notification pie's Dismiss, pulled on the second row (rule 2.14).
+    bead=$(prop RecallList | tr '|' '\n' | grep "^r$gone:" | cut -d: -f3)
+    "$TT_FAKE" move "$(($(xof "$bead") + 2))" "$(($(yof "$bead") + 2))" sleep 100 move "$(xof "$bead")" "$(yof "$bead")" sleep 150 click right sleep 800
+    check pie-on-the-row notification "$(prop OpenPie)"
+    at=$(call SliceCenter string:Dismiss); pr=$(prop ExpandedPill); info "Dismiss at $at, the pill at $pr"
+    hx=$(echo "$pr" | awk -F, '{ printf "%d", $1 + $3 / 2 }')
+    hy=$(echo "$pr" | awk -F, -v y="$(yof "$at")" '{ printf "%d", (y < $2 + $4 / 2 ? $2 : $2 + $4) }')
+    ax=$(xof "$at"); ay=$(yof "$at"); dx=$((ax - hx)); dy=$((ay - hy))
+    "$TT_FAKE" move $((ax + 2)) $((ay + 2)) sleep 100 move "$ax" "$ay" sleep 200 down left sleep 150 \
+        move $((hx + dx * 3 / 2)) $((hy + dy * 3 / 2)) sleep 80 move $((hx + dx * 2)) $((hy + dy * 2)) sleep 80 \
+        move $((hx + dx * 5 / 2)) $((hy + dy * 5 / 2)) sleep 300 up left sleep 20
+    sample 4 pulled
+    check dismissed "dismiss:$gone" "$(prop LastAction)"
+    info "the newest: $(of "$first" 2); the third: $(of "$third" 2); the fourth: $(of "$fourth" 2)"
+    check the-newest-stays "$y1 $y1 0 back=no" "$(path "$(of "$first" 2)")"
+    checkmatch the-third-closes-the-gap "* $y2 many back=no" "$(path "$(of "$third" 2)")"
+    checkmatch the-fourth-too "* $y3 many back=no" "$(path "$(of "$fourth" 2)")"
+    check from-its-place "yes" "$(started "$(of "$third" 2)" "$y3" "$y2")"
+    check one-less "$((many))" "$(placed | wc -w)"
+    check at-rest "$(placed)" "$(at_rest)"
+    check nothing-runs-after "0" "$(frames 1)"
+    # Two more quickly, the second while the first still slides: one row
+    # comes down two places, from where it is, and never goes back.
+    two=$(nth 2 1); three=$(nth 3 1); five=$(nth 5 1); y5=$(nth 5 2)
+    call DismissForTests "uint32:$two" >/dev/null; sleep 0.5; call DismissForTests "uint32:$three" >/dev/null
+    sample 5 quickly
+    info "from the fifth place: $(of "$five" 2)"
+    checkmatch two-places-in-one-go "* $y3 many back=no" "$(path "$(of "$five" 2)")"
+    check from-the-fifth "yes" "$(started "$(of "$five" 2)" "$y5" "$y3")"
+    check at-rest-again "$(placed)" "$(at_rest)"
+    # Scrolled to the oldest, the oldest goes: the list can't go past its
+    # end, so the newer ones go one place the other way.
+    call ScrollRecall int32:100 >/dev/null; sleep 0.3
+    n=$(placed | wc -w); oldest=$(nth "$n" 1); yo=$(nth "$n" 2); next=$(nth $((n - 1)) 1); yn=$(nth $((n - 1)) 2)
+    info "scrolled to the end: $(placed)"
+    call DismissForTests "uint32:$oldest" >/dev/null
+    sample 4 oldest
+    info "the next oldest: $(of "$next" 2)"
+    checkmatch the-newer-ones-move "* $yo many back=no" "$(path "$(of "$next" 2)")"
+    check from-the-next-place "yes" "$(started "$(of "$next" 2)" "$yn" "$yo")"
+    check at-rest-at-the-end "$(placed)" "$(at_rest)"
+    # The last row: nothing is left to move, and nothing runs. (Its app
+    # closing one goes at once, as before.)
+    prop State | tr '|' '\n' | cut -d: -f1 | while read -r id; do
+        gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$id" >/dev/null
+    done
+    sleep 0.3
+    last=$(send "Last" "last" "b"); sleep 3.5
+    check one-row-left "$last" "$(prop State | cut -d: -f1)"
+    check it-is-drawn "$(placed)" "$(at_rest)"
+    call DismissForTests "uint32:$last" >/dev/null; sleep 0.2
+    check none-left "" "$(prop RecallList)"
+    check recall-stays-open "boolean true" "$(prop RecallOpen)"
+    check nothing-runs-at-the-end "0" "$(frames 1)"
     ;;
 followbead)
     # The pills follow The Timepiece by what it announces alone

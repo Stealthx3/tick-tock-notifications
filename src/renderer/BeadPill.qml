@@ -105,7 +105,7 @@ Item {
         if (inRecall) {
             if (host.recallShown && !fresh) {
                 if (center.pushingNow() && pushed && pushed.x === center.pushSerial())
-                    slideIn(pushed.y) // from past the near edge
+                    slideIn(pushed.y) // from past an edge
                 return // scrolled into view, not coming back
             }
         }
@@ -123,7 +123,8 @@ Item {
     // places, over whatever the scroll does meanwhile, and with the row it
     // enters as a pill does (motion study "A notification arrives while
     // the list is open", approved 2026-12-16: 280 ms shown). Another one on the
-    // way: from where the row is drawn now.
+    // way: from where the row is drawn now. A row dismissed from the open
+    // list: the others close its gap the same way (maintainer, 2026-12-17).
     property real slid: 0 // px still to go
     NumberAnimation { id: slide; target: bp; property: "slid"; to: 0; duration: bp.center.recallSlideMs; easing.type: Easing.OutCubic }
     function slideIn(by) {
