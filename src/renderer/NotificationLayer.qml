@@ -73,6 +73,35 @@ Item {
     function expandedRect() { return expandedPill ? expandedPill.hitRect : Qt.rect(0, 0, 0, 0) }
     function expandedShown() { return expandedPill ? expandedPill.shownPillRect() : Qt.rect(0, 0, 0, 0) }
 
+    // ---- The water's surface in the transfers' beads (TransferGlass.qml) -------
+    /// The host clears this while nothing of the surface can be seen: the
+    /// screen is locked, or a full-screen window covers it.
+    property bool surfaceShown: true
+    /// The glasses whose surface moves now. One clock steps them together,
+    /// 30 times a second whatever the screen's rate: the wave goes about a
+    /// quarter of a pixel up or down between two steps, and every step
+    /// draws this whole surface again (docs/status/2026-12-16-transfer-beads.md).
+    property var waving: []
+    function setWaving(glass, on) {
+        if (waving.includes(glass) !== on)
+            waving = on ? waving.concat([glass]) : waving.filter(g => g !== glass)
+    }
+    property real waveTime: 0
+    property int waveStep: 33
+    Timer {
+        interval: root.waveStep
+        repeat: true
+        running: root.waving.length > 0 && root.surfaceShown
+        property real last: 0
+        onRunningChanged: last = Date.now()
+        // After a wait (a busy moment, a suspend) it goes on from where it was.
+        onTriggered: {
+            const now = Date.now()
+            root.waveTime += Math.max(0, Math.min(100, now - last))
+            last = now
+        }
+    }
+
     /// Something that takes the pointer moved or changed size.
     signal regionChanged()
     /// Following The Timepiece (maintainer, 2026-12-13: the pills follow it
@@ -559,6 +588,21 @@ Item {
             return ""
         return (b.aimed ? "aimed " : "") + (b.pressed ? "pressed " : "") + (b.on ? "on " : "") + (b.dimmed ? "dimmed " : "")
             + (b.activeFocus ? "focused " : "") + b.aim.toFixed(2) + " " + b.press.toFixed(2) + " " + b.turn.toFixed(2)
+    }
+
+    /// Tests: each transfer's glass: "upload|download level moving|still|flat
+    /// phase shader|plain percentage", one per bead that can be seen.
+    function glassStates() {
+        const out = []
+        for (const rep of [beadRepeater, recallRepeater]) {
+            for (let i = 0; i < rep.count; ++i) {
+                const g = rep.itemAt(i)?.glass
+                if (g && g.visible)
+                    out.push([g.upload ? "upload" : "download", g.level.toFixed(2), g.moving && root.surfaceShown ? "moving" : g.amplitude > 0 ? "still" : "flat",
+                              g.phase.toFixed(3), g.usable ? "shader" : "plain", rep.itemAt(i).timeShown].join(" "))
+            }
+        }
+        return out.join(";")
     }
 
     // The pie sits above the pills (its fan rests on the pill's top edge).

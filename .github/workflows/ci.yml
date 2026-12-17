@@ -21,7 +21,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install toolchain, Qt and ECM only
-        run: pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules qt6-base qt6-declarative
+        run: pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules qt6-base qt6-declarative qt6-shadertools
       - name: Check that no Plasma package is installed
         run: |
           for p in kwin plasma-workspace libplasma plasma-desktop layer-shell-qt; do
@@ -48,7 +48,7 @@ jobs:
     steps:
       - name: Install toolchain, Qt, KDE Frameworks and Plasma
         run: |
-          pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules qt6-base qt6-declarative plasma-workspace layer-shell-qt plasma-wayland-protocols wayland libnotify
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules qt6-base qt6-declarative qt6-shadertools plasma-workspace layer-shell-qt plasma-wayland-protocols wayland libnotify
       - uses: actions/checkout@v4
       - name: Install the pie engine's core (per-form pie layouts)
         run: |

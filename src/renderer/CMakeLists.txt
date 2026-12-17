@@ -13,10 +13,21 @@ target_sources(TickTockNotificationsQml PRIVATE
 # NotificationLayer.qml imports org.ticktock.pieengine (tick-tock-pie-engine's
 # renderer) at run time for the notification and history pies, and
 # org.ticktock.themes for the active theme's look and palette.
-ecm_target_qml_sources(TickTockNotificationsQml SOURCES NotificationLayer.qml BeadPill.qml RecallButton.qml)
+ecm_target_qml_sources(TickTockNotificationsQml SOURCES NotificationLayer.qml BeadPill.qml RecallButton.qml TransferGlass.qml)
 target_link_libraries(TickTockNotificationsQml PRIVATE Qt6::Qml Qt6::Quick TickTock::NotificationsCore)
 if(TARGET TickTock::PieEngineCore)
     target_link_libraries(TickTockNotificationsQml PRIVATE TickTock::PieEngineCore)
     target_compile_definitions(TickTockNotificationsQml PRIVATE TICKTOCK_NOTIFICATIONS_PIE_LAYOUTS=1)
+endif()
+# The water in a transfer's bead (TransferGlass.qml): qrc:/ticktock-notifications/shaders/.
+# ModuleInfo.shaders says whether it is there.
+if(TARGET Qt6::ShaderTools)
+    qt6_add_shaders(TickTockNotificationsQml ticktock_notifications_shaders
+        PREFIX "/ticktock-notifications"
+        FILES shaders/water.frag
+    )
+    target_compile_definitions(TickTockNotificationsQml PRIVATE TICKTOCK_NOTIFICATIONS_HAVE_SHADERS=1)
+else()
+    target_compile_definitions(TickTockNotificationsQml PRIVATE TICKTOCK_NOTIFICATIONS_HAVE_SHADERS=0)
 endif()
 ecm_finalize_qml_module(TickTockNotificationsQml DESTINATION ${KDE_INSTALL_QMLDIR})

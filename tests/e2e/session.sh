@@ -138,6 +138,10 @@ start() {
         # Real motion for the notifications; The Timepiece moves at once.
         motionarg=""
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    elif [ "$TT_CASE" = transfers ]; then
+        # Real motion, and no countdown: frames are the water's only.
+        motionarg=""
+        printf '[Notifications]\nHideDelay=never\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = ontop ]; then
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     else
@@ -149,6 +153,9 @@ start() {
     if [ -n "$TT_TIMEPIECE" ] && [ "$TT_CASE" != screens ] && [ "$TT_CASE" != scales ]; then
         start_timepiece
     fi
+    # The history case: what the server and KWin tell each other, in case the
+    # pie opened again gets no keyboard.
+    [ "$TT_CASE" = history ] && set -- env WAYLAND_DEBUG=client
     QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="org.ticktock.notifications.*.debug=true" \
         TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 "$@" "$TT_APP" $motionarg >"$h/app.log" 2>&1 &
     waitname org.ticktock.Notifications
@@ -804,6 +811,7 @@ recallbuttons)
     check scrolled-at-the-same-place "$still" "$(rect $CLEAR)"
     # Clear all: cleared at once, the press shows, the rows leave in turn.
     "$TT_FAKE" move "$(xof "$c")" "$(yof "$c")" sleep 300 click left
+    waitmatch Waiting "int32 0" 5 # the click may be on its way yet
     check cleared-at-once "int32 0" "$(prop Waiting)"
     check closed-at-once "boolean false" "$(prop RecallOpen)"
     # Anywhere above 0: a slow machine may already show it in full.
@@ -1151,6 +1159,7 @@ history)
     # closed from outside, one pie at a time, does the same).
     waitmatch Beads "" 60
     check all-docked "" "$(prop Beads)"
+    said=$(wc -l <"$h/app.log")
     check opens-again "boolean true" "$(call OpenHistory)"
     check mapped-for-the-pie "boolean true" "$(prop Mapped)"
     # The second Esc was lost on Ubuntu runners now and then (shell#106: the
@@ -1158,6 +1167,13 @@ history)
     # in shell#93; never on the Dell, even loaded. Esc is proven above, so
     # here, after waiting for focus, a lost key is said and sent once more.
     focused "second Esc"
+    # Seen twice on Ubuntu runners (shell#106, shell#118), never in about
+    # 1,300 openings elsewhere: mapped, wanting the keyboard, and not given it
+    # in 5 s. Then this is what was said about it.
+    if [ "$(prop HasKeyboard)" != "boolean true" ]; then
+        sed -n "$((said + 1)),\$p" "$h/app.log" | tr -d '\000' | grep -aE "wl_keyboard|layer_s|xdg_activation|wl_surface[#@][0-9]+\.(attach|commit|enter|leave|destroy)|create_surface" \
+            | head -60 | while IFS= read -r l; do info "wayland: $l"; done
+    fi
     "$TT_FAKE" key 1 sleep 500
     if ! waitmatch PieOpen "boolean false" 10; then
         info "second Esc: pie still open (keyboard $(prop HasKeyboard), wants $(prop WantsKeyboard), mapped $(prop Mapped)); Esc again"
@@ -1409,6 +1425,109 @@ a11y)
             case "$l" in ok*) echo "check a11y ok ${l#ok }" >>"$r" ;; *) echo "check a11y FAIL ${l#FAIL }" >>"$r" ;; esac
         done
     fi
+    ;;
+transfers)
+    # The water in a transfer's bead (maintainer, 2026-12-16): a download
+    # fills, an upload starts full and drains while its percentage counts up,
+    # the wave runs the other way, and it draws only while the job runs and
+    # the bead can be seen.
+    "$TT_FAKE" move 20 20 sleep 200
+    here=file:///data/me/Downloads; there=sftp://server/data
+    glass() { call Glasses | cut -d' ' -f2- | tr ';' '\n' | grep "^$1 " | head -1; } # upload|download
+    phase() { glass "$1" | cut -d' ' -f4; }
+    frames() { call Glasses >/dev/null; sleep "$1"; call Glasses | cut -d' ' -f1; } # in that many seconds
+    way() { # name which want: which way the wave goes, by five steps
+        a=$(phase "$2"); w=""; i=0
+        while [ "$i" -lt 5 ]; do sleep 0.1; b=$(phase "$2"); w="$w$(awk "BEGIN { d = $b - $a; print (d > 3 || d < 0 && d > -3) ? \"-\" : d == 0 ? \"0\" : \"+\" }")"; a=$b; i=$((i + 1)); done
+        check "$1" "$3" "$w"
+    }
+    jobs=""
+    job() { app="$1"; shift; "$TT_JOB" "$app" "$@" >>"$h/job.log" 2>&1 & jobpid=$!; jobs="$jobs $jobpid"; }
+    quiet() { # name: no frames in a second, once what was moving has settled
+        sleep 1; check "$1" 0 "$(frames 1)"
+    }
+    clear() { # the jobs end, and Clear all takes their beads
+        kill $jobs 2>/dev/null; wait $jobs 2>/dev/null; jobs=""; sleep 0.3
+        call ToggleRecall >/dev/null; sleep 0.8
+        c=$(call ItemCenter string:recall-clearAll); "$TT_FAKE" move "$(xof "$c")" "$(yof "$c")" sleep 200 click left sleep 2500 move 20 20 sleep 200
+        check "$1-cleared" "" "$(prop State)"
+    }
+
+    job org.kde.dolphin "Copying" 20 60 --from "$there/a" --to "$here" --hold 60000
+    waitmatch Beads "*download:1:0.6*" 40; sleep 1
+    info "download: $(glass download)"
+    case "$(glass download)" in *" plain "*)
+        # Built without Qt Shader Tools: flat and still, at the right level.
+        info "no shader here: only the flat water is checked"
+        checkmatch flat-download "download 0.60 flat * 60%" "$(glass download)"
+        quiet no-frames-without-the-shader
+        job org.kde.ark "Sending" 20 60 --from /data/me/a --to "$there" --hold 60000
+        sleep 3
+        checkmatch flat-upload "upload 0.40 flat * 60%" "$(glass upload)"
+        kill $jobs; echo done >>"$r"; exit 0 ;;
+    esac
+    checkmatch a-download-fills "download 0.60 moving * 60%" "$(glass download)"
+    checkmatch by-the-shader "* shader *" "$(glass download)"
+    way its-wave download "+++++"
+    n=$(frames 2); info "one bead: $n frames in 2 s"
+    check one-slow-clock yes "$([ "$n" -ge 20 ] && [ "$n" -le 66 ] && echo yes || echo "no ($n)")"
+    call Snapshot "string:$h/download.png" >/dev/null
+    # A second one from another app keeps the same clock.
+    job org.kde.ark "Sending" 20 60 --from /data/me/a --to "$there" --hold 60000
+    sleep 3
+    info "upload: $(glass upload)"
+    checkmatch an-upload-drains "upload 0.40 moving * 60%" "$(glass upload)"
+    way the-other-way upload "-----"
+    n=$(frames 2); info "two beads: $n frames in 2 s"
+    check still-one-clock yes "$([ "$n" -ge 20 ] && [ "$n" -le 66 ] && echo yes || echo "no ($n)")"
+    call Snapshot "string:$h/both.png" >/dev/null
+    # Recall shows them too, and only the rows move then.
+    call ToggleRecall >/dev/null; sleep 1.2
+    check in-recall 2 "$(call Glasses | cut -d' ' -f2- | tr ';' '\n' | grep -c moving)"
+    call ToggleRecall >/dev/null; sleep 0.5
+    # Out of sight, they wait: the lock screen, and a full-screen window (The
+    # Timepiece says it is behind one).
+    "$TT_JOB" --lock --hold 4000 >>"$h/job.log" 2>&1 & lock=$!
+    quiet no-frames-while-locked; wait "$lock"
+    n=$(frames 1); check moves-once-unlocked yes "$([ "$n" -ge 10 ] && echo yes || echo "no ($n)")"
+    if [ -n "$TT_TIMEPIECE" ]; then
+        was=$(prop Beads)
+        "$TT_TESTWIN" Cover --fullscreen >"$h/window.log" 2>&1 & win=$!
+        i=0; while [ "$i" -lt 50 ] && [ "$(tprop Presence)" != behind ]; do sleep 0.1; i=$((i + 1)); done
+        check behind-it behind "$(tprop Presence)"
+        quiet no-frames-under-a-full-screen-window
+        check beads-stay-put-behind-it "$was" "$(prop Beads)"
+        kill "$win"; i=0; while [ "$i" -lt 50 ] && [ "$(tprop Presence)" = behind ]; do sleep 0.1; i=$((i + 1)); done; sleep 1
+        n=$(frames 1); check moves-again yes "$([ "$n" -ge 10 ] && echo yes || echo "no ($n)")"
+        check and-after-it "$was" "$(prop Beads)"
+    fi
+    # Animations off: flat and still, and back.
+    printf '[Animation]\nAllEffects=off\n\n[Notifications]\nHideDelay=never\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    quiet no-frames-with-animations-off
+    checkmatch flat-with-animations-off "download 0.60 flat *" "$(glass download)"
+    printf '[Notifications]\nHideDelay=never\n' >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1
+    checkmatch moving-again "download 0.60 moving *" "$(glass download)"
+    clear both
+
+    # Told by KDE Connect's own way of saying it, and paused.
+    job org.kde.kdeconnect.daemon "Sending to a phone" 10 30 pause --file photo.jpg --hold 60000
+    waitmatch Beads "*download:1:0.3*" 40; quiet no-frames-while-paused
+    checkmatch a-paused-upload "upload 0.70 still * 30%" "$(glass upload)"
+    a=$(phase upload); sleep 0.3; check its-wave-waits "$a" "$(phase upload)"
+    clear phone
+    job org.kde.dolphin "Copying" 10 30 pause 40 resume --from "$there/a" --to "$here" --hold 60000
+    waitmatch Beads "*download:1:0.4*" 40; sleep 1
+    checkmatch resumed "download 0.40 moving *" "$(glass download)"
+    clear resumed
+    # Not told: a download. Both ends of the way are flat.
+    job org.kde.dolphin "Something" 0 50 100 --hold 60000
+    waitmatch Beads "*download:1:1*" 40; quiet no-frames-when-full
+    checkmatch untold-is-a-download "download 1.00 flat * 100%" "$(glass download)"
+    clear untold
+    # Ended (the job stopped with an error at 60 percent): still.
+    job org.kde.dolphin "Copying" 20 60 --from /data/me/a --to "$there" --hold 500
+    wait "$jobpid"; quiet no-frames-once-it-ended
+    info "ended: $(glass upload)"
     ;;
 bead)
     # The Timepiece folded to its bead (a maximized window leaves it no

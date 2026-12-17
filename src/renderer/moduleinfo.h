@@ -16,8 +16,11 @@ class ModuleInfo : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString coreVersion READ coreVersion CONSTANT)
+    /// The water's shader was compiled in (Qt Shader Tools at build time).
+    Q_PROPERTY(bool shaders READ shaders CONSTANT)
 
 public:
     using QObject::QObject;
     QString coreVersion() const;
+    bool shaders() const;
 };

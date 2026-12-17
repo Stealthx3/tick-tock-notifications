@@ -10,7 +10,7 @@ add_test(NAME tick-tock-notifications.core.version COMMAND notifications_core_ve
 # Core tests use Qt Test as a harness only; the core itself stays standard C++.
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 include(ECMAddTests)
-foreach(_test lifecycle listgeometry menus appcolor)
+foreach(_test lifecycle listgeometry menus appcolor transfer)
     ecm_add_test(${_test}_test.cpp
         TEST_NAME tick-tock-notifications.core.${_test}
         LINK_LIBRARIES TickTock::NotificationsCore Qt6::Test)
@@ -94,6 +94,14 @@ if(TICKTOCK_BUILD_RENDERER AND _have_engine_qml)
     add_test(NAME tick-tock-notifications.renderer.recallbutton COMMAND notifications_recallbutton_test)
     set_tests_properties(tick-tock-notifications.renderer.recallbutton PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_IMPORT_PATH=${_qml_path}")
+
+    # A transfer's glass where its shader cannot run: flat, still, right.
+    add_executable(notifications_transferglass_test transferglass_test.cpp)
+    set_target_properties(notifications_transferglass_test PROPERTIES AUTOMOC ON)
+    target_link_libraries(notifications_transferglass_test PRIVATE Qt6::Quick Qt6::Test)
+    add_test(NAME tick-tock-notifications.renderer.transferglass COMMAND notifications_transferglass_test)
+    set_tests_properties(tick-tock-notifications.renderer.transferglass PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_IMPORT_PATH=${_qml_path}")
 endif()
 
 find_program(KWIN_WAYLAND_EXECUTABLE kwin_wayland)
@@ -122,7 +130,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     # commit while the lab's headless nested KWin cannot composite.
     set(_cases lifecycle migrate speed screens sound second unheard)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
-        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y bead scales follow followbead recallbuttons)
+        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y bead scales follow followbead recallbuttons transfers)
     else()
         message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall, dnd, overflow, onepie, layout, ontop, collapse, recallzoom and a11y need Qt's private Gui headers here; left out")
     endif()

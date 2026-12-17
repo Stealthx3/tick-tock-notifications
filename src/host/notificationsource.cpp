@@ -4,6 +4,7 @@
 #include "notificationsource.h"
 
 #include <QDateTime>
+#include <QFile>
 #include <QFutureWatcher>
 #include <QLoggingCategory>
 #include <QProcess>
@@ -19,6 +20,7 @@
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/OpenUrlJob>
 #include <KPluginMetaData>
+#include <KProtocolInfo>
 #include <KService>
 
 #include <notificationmanager/job.h>
@@ -27,8 +29,11 @@
 #include <notificationmanager/notifications.h>
 #include <notificationmanager/server.h>
 
+#include <transfer.h>
+
 using namespace Qt::StringLiterals;
 using namespace NotificationManager;
+namespace tn = ticktock::notifications;
 
 Q_LOGGING_CATEGORY(lcSource, "org.ticktock.notifications.source", QtInfoMsg)
 
@@ -382,11 +387,37 @@ uint NotificationSource::jobId(const QModelIndex &idx) const
     return 0;
 }
 
+// Whether the job's files leave this computer (docs/transfers.md). Nothing
+// is said while it cannot be told: the center then keeps what it has.
+std::optional<bool> NotificationSource::jobUploads(const QModelIndex &idx) const
+{
+    const auto *job = idx.data(Notifications::JobDetailsRole).value<NotificationManager::Job *>();
+    if (!job) {
+        return std::nullopt;
+    }
+    const auto place = [this](const QString &url) {
+        const std::string s = url.toStdString();
+        const tn::Place p = tn::placeOf(s, m_mounts);
+        // A scheme neither list has: KIO knows whether it is a network one.
+        return p == tn::Place::Unknown && KProtocolInfo::protocolClass(QString::fromStdString(tn::schemeOf(s))) == u":internet"_s ? tn::Place::Away : p;
+    };
+    // The source is the first of the description's two fields; its label is
+    // translated, so it goes by its position.
+    const QString source = job->descriptionValue1(), second = job->descriptionValue2();
+    const QUrl destination = job->destUrl();
+    tn::Job j;
+    j.app = idx.data(Notifications::DesktopEntryRole).toString().toStdString();
+    j.destination = place(destination.isLocalFile() ? destination.toLocalFile() : destination.toString());
+    j.source = second.isEmpty() ? tn::Place::Unknown : place(source);
+    j.oneField = !source.isEmpty() && second.isEmpty();
+    return tn::isUpload(j);
+}
+
 QVariantMap NotificationSource::jobMap(const QModelIndex &idx) const
 {
     const QString app = idx.data(Notifications::DesktopEntryRole).toString();
     const QString name = idx.data(Notifications::ApplicationNameRole).toString();
-    return {
+    QVariantMap m{
         {u"app"_s, app.isEmpty() ? name : app},
         {u"appName"_s, name.isEmpty() ? app : name},
         {u"appIcon"_s, idx.data(Notifications::ApplicationIconNameRole).toString()},
@@ -394,11 +425,20 @@ QVariantMap NotificationSource::jobMap(const QModelIndex &idx) const
         {u"text"_s, idx.data(Notifications::BodyRole).toString()},
         {u"kind"_s, u"download"_s},
         {u"launchable"_s, jobLaunchable(idx)},
+        {u"paused"_s, idx.data(Notifications::JobStateRole).toInt() == Notifications::JobStateSuspended},
     };
+    if (const auto upload = jobUploads(idx)) {
+        m[u"upload"_s] = *upload;
+    }
+    return m;
 }
 
 void NotificationSource::onJobsInserted(const QModelIndex &, int first, int last)
 {
+    // A job's destination may be on a network mount.
+    if (QFile f(u"/proc/self/mountinfo"_s); f.open(QIODevice::ReadOnly)) {
+        m_mounts = tn::parseMountInfo(f.readAll().toStdString());
+    }
     for (int r = first; r <= last; ++r) {
         const QModelIndex idx = m_jobs->index(r, 0);
         const uint id = kJobIdBase + ++m_jobSerial;

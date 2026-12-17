@@ -29,7 +29,7 @@ const QStringList kRoles{u"key"_s, u"nid"_s, u"id"_s,       u"ids"_s,      u"cou
                          u"time"_s,      u"kind"_s,     u"phase"_s,    u"progress"_s,   u"running"_s,      u"docking"_s,
                          u"cx"_s,        u"cy"_s,        u"expired"_s,  u"actions"_s,    u"hasReply"_s,     u"replyLabel"_s,
                          u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s, u"cut"_s,
-                         u"leaving"_s};
+                         u"leaving"_s,   u"paused"_s,   u"upload"_s};
 
 tn::Kind kindFromString(const QString &s)
 {

@@ -53,7 +53,7 @@ Limits found:
 - **A job with no owner is gone.** A job view closes when the D-Bus connection that asked for it goes away (that is why `gdbus` alone cannot drive a job). Real apps keep their connection open.
 - **Desktop entries are checked.** A `desktop-entry` hint naming a desktop file that is not installed is dropped; the app name is then the only key for the app's bead, color and per-app rules.
 - **Bodies come sanitized**, wrapped as `<?xml version="1.0"?><html>…</html>`. The pill's one line uses `rawBody()` with the markup stripped.
-- **Browser downloads** (Firefox, Chromium) do not report through `JobViewServer`. They send an ordinary notification when the download ends, so they get no glass. Only KIO-style jobs fill the bead.
+- **Browser downloads** (Firefox, Chromium) do not report through `JobViewServer` by themselves. They send an ordinary notification when the download ends, so they get no glass. With Plasma's browser extension they do report a job. Which programs do, and which say an upload from a download: `docs/transfers.md`.
 - **Activation tokens.** `Server::invokeAction` passes on the token it is given. To raise the app's window on Wayland the shell needs a real `xdg_activation_v1` token from its own surface. Done since M4's follow-up: the host asks KWindowSystem (`KWaylandExtras::xdgActivationToken`, from KWindowSystem 6.19; before that, `requestXdgActivationToken` and its signal, matched on the input serial, for Debian 13's 6.13) before every action and Open, and goes without after 300 ms.
 - **Quick replies are the app's actions** (and Reply), not canned texts. No document names canned replies; that reading is open point 2 below.
 
