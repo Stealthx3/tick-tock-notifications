@@ -539,8 +539,11 @@ private Q_SLOTS:
         QTRY_VERIFY(!c.recallSliding());
         QCOMPARE(c.recall()->count(), 5);
 
-        // The scroll, the zoom, The Timepiece, a row that goes and an update
-        // of the newest push nothing.
+        // The scroll, the zoom, The Timepiece and an update of the newest
+        // push nothing. (A row that goes closes its gap: aDismissalClosesTheGap.)
+        c.remove(13);
+        c.remove(9);
+        QTRY_VERIFY(!c.recallSliding());
         const int serial = c.pushSerial();
         const QPointF was = pushed(2);
         c.scrollRecall(1);
@@ -550,8 +553,6 @@ private Q_SLOTS:
         c.setAnchor(u"top"_s, QRectF(500, 0, 280, 44), QRectF(618, 0, 44, 44), QRectF(580, 6, 32, 32));
         c.useFallbackAnchor(1280, 400);
         QCOMPARE(pushed(2), was);
-        c.remove(13);
-        c.remove(9);
         c.update(note(12, u"Newer"_s, u"again"_s));
         QCOMPARE(c.pushSerial(), serial);
         QVERIFY(!c.recallSliding());
@@ -573,9 +574,11 @@ private Q_SLOTS:
         }
     }
 
-    // Dismissed from the open list, a row's gap closes by sliding, as the
-    // list makes room for a newcomer (maintainer, 2026-12-17). On the bottom
-    // edge the older rows are above it and come down one place.
+    // A row that leaves the open list (dismissed, closed by its app,
+    // snoozed) fades out where it was while the others close its gap by
+    // sliding, as the list makes room for a newcomer (maintainer,
+    // 2026-12-17). On the bottom edge the older rows are above it and come
+    // down one place.
     void aDismissalClosesTheGap()
     {
         const auto at = [](NotificationCenter &c, uint id) {
@@ -588,6 +591,15 @@ private Q_SLOTS:
         };
         const auto pushed = [&at](NotificationCenter &c, uint id) {
             return at(c, id).value(u"pushed"_s).toPointF();
+        };
+        const auto gone = [](NotificationCenter &c) {
+            QList<uint> out;
+            for (const QVariantMap &r : c.recall()->rows()) {
+                if (r.value(u"gone"_s).toBool()) {
+                    out << r.value(u"nid"_s).toUInt();
+                }
+            }
+            return out;
         };
         NotificationCenter c;
         c.useFallbackAnchor(1280, 400);
@@ -607,8 +619,11 @@ private Q_SLOTS:
             told = told || (c.recallSliding() && !at(c, 9).isEmpty());
         });
         // The second row goes: the newest stays, the older ones come down,
-        // and the next older one comes in at the far edge.
+        // and the next older one comes in at the far edge. It fades where it
+        // was drawn, taking nothing.
         int serial = c.pushSerial();
+        const qreal nineAt = at(c, 9).value(u"cy"_s).toReal();
+        QVERIFY(!at(c, 9).value(u"gone"_s).toBool());
         c.dismiss(9);
         QCOMPARE(closed.count(), 1);
         QVERIFY(told);
@@ -618,25 +633,41 @@ private Q_SLOTS:
         for (uint id : {8u, 7u, 6u, 5u}) {
             QCOMPARE(pushed(c, id), QPointF(serial + 1, step));
         }
-        QCOMPARE(c.recall()->count(), 5);
+        QCOMPARE(gone(c), QList<uint>{9u});
+        QCOMPARE(at(c, 9).value(u"cy"_s).toReal(), nineAt);
+        QCOMPARE(c.recall()->count(), 6); // five, and the one fading
         QCOMPARE(c.recallBand(), band);
         // Another one quickly: from where they are, one place more.
         c.dismiss(8);
         QCOMPARE(c.pushSerial(), serial + 2);
         QCOMPARE(pushed(c, 7), QPointF(serial + 2, step));
         QCOMPARE(pushed(c, 10), QPointF());
+        QCOMPARE(gone(c), (QList<uint>{9u, 8u}));
         QVERIFY(c.recallSliding());
         QTRY_VERIFY(!c.recallSliding());
+        QCOMPARE(gone(c), QList<uint>());
+        QCOMPARE(c.recall()->count(), 5);
         QCOMPARE(c.recallBand(), band);
 
-        // Its app closing one, a snooze, and no motion: at once, as before.
+        // Its app closing one, and a snooze: the same way.
         serial = c.pushSerial();
         c.remove(7);
+        QCOMPARE(c.pushSerial(), serial + 1);
+        QCOMPARE(pushed(c, 6), QPointF(serial + 1, step));
+        QCOMPARE(gone(c), QList<uint>{7u});
+        QTRY_VERIFY(!c.recallSliding());
         c.snooze(6, u"10min"_s);
+        QCOMPARE(c.pushSerial(), serial + 2);
+        QCOMPARE(pushed(c, 5), QPointF(serial + 2, step));
+        QCOMPARE(gone(c), QList<uint>{6u});
+        QTRY_VERIFY(!c.recallSliding());
+        // No motion: at once, as before, with nothing left to fade.
+        serial = c.pushSerial();
         c.setRecallSlideMs(0);
         c.dismiss(5);
         QCOMPARE(c.pushSerial(), serial);
         QVERIFY(!c.recallSliding());
+        QCOMPARE(gone(c), QList<uint>());
         c.setRecallSlideMs(100);
 
         // Scrolled to the oldest, the oldest goes: the list can't go past its
@@ -685,7 +716,7 @@ private Q_SLOTS:
         QVERIFY(d.recallBand().height() < five.height());
         QVERIFY(d.recallBand().bottom() == five.bottom()); // the near edge stays
 
-        // The last row: nothing is left to move.
+        // The last row: nothing is left to move; it fades.
         NotificationCenter e;
         e.useFallbackAnchor(1280, 400);
         e.setScreenSize({1280, 400});
@@ -695,9 +726,23 @@ private Q_SLOTS:
         e.setRecallOpen(true);
         serial = e.pushSerial();
         e.dismiss(1);
-        QCOMPARE(e.recall()->count(), 0);
         QCOMPARE(e.pushSerial(), serial);
-        QVERIFY(!e.recallSliding());
+        QCOMPARE(gone(e), QList<uint>{1u});
+        QTRY_VERIFY(!e.recallSliding());
+        QCOMPARE(e.recall()->count(), 0);
+
+        // Clear all from D-Bus: every row at once, none fades one at a time.
+        NotificationCenter f;
+        f.useFallbackAnchor(1280, 400);
+        f.setScreenSize({1280, 400});
+        f.advance(0);
+        f.add(note(1, u"One"_s, u"t"_s));
+        f.add(note(2, u"Two"_s, u"t"_s));
+        f.setRecallSlideMs(100);
+        f.setRecallOpen(true);
+        f.clearAll();
+        QCOMPARE(f.recall()->count(), 0);
+        QVERIFY(!f.recallSliding());
     }
 
     // Motion study "A notification changes its text": said for a

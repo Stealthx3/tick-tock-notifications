@@ -506,6 +506,17 @@ public Q_SLOTS:
         QMetaObject::invokeMethod(m_center, "choose", Q_ARG(QString, u"notification.dismiss"_s), Q_ARG(QVariantMap, args));
         return true;
     }
+    /// Tests: as if the notification pie's Snooze were chosen for `id`
+    /// ("10min", "1hour", "tonight", "tomorrow"). Only in a test run.
+    bool SnoozeForTests(uint id, const QString &choice)
+    {
+        if (!m_commitState) {
+            return false;
+        }
+        const QVariantMap args{{u"id"_s, id}, {u"choice"_s, choice}};
+        QMetaObject::invokeMethod(m_center, "choose", Q_ARG(QString, u"notification.snooze"_s), Q_ARG(QVariantMap, args));
+        return true;
+    }
     /// Tests: the center of the first visible item with this objectName
     /// ("x,y" on the screen), or "" when there is none.
     QString ItemCenter(const QString &objectName)

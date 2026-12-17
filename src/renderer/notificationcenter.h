@@ -72,11 +72,12 @@ class NotificationCenter : public QObject
     Q_PROPERTY(KeyedListModel *beads READ beads CONSTANT)
     /// The recall list, newest first: the same rows, one per notification.
     /// `fresh`: it came in while the list was open. `pushed`: a point that
-    /// changes when a newcomer moves the row, or a row dismissed from the open
-    /// list leaves a gap it closes; x a serial number and y how far it moved
-    /// down the screen, in pixels (scrolling, the zoom, The Timepiece and a
-    /// row that goes otherwise, its app closing it or a snooze, never change
-    /// it).
+    /// changes when a newcomer moves the row, or a row that leaves the open
+    /// list (dismissed, closed by its app, snoozed) leaves a gap it closes;
+    /// x a serial number and y how far it moved down the screen, in pixels
+    /// (scrolling, the zoom, The Timepiece and Clear all never change it).
+    /// `gone`: it has left the open list and is drawn where it was while it
+    /// fades, until the slide is over.
     Q_PROPERTY(KeyedListModel *recall READ recall CONSTANT)
     Q_PROPERTY(bool recallOpen READ recallOpen WRITE setRecallOpen NOTIFY changed)
     /// The surface's size. With it, the beads showing are capped at the rows
@@ -108,7 +109,7 @@ class NotificationCenter : public QObject
     /// leave for the recall button.
     Q_PROPERTY(bool clearing READ clearing NOTIFY changed)
     /// How long the open list's rows take to make room for a newcomer, or to
-    /// close a dismissed row's gap (the layer sets it; 0: at once, no
+    /// close a gap and fade the row that left (the layer sets it; 0: at once, no
     /// animation). Meanwhile the rows a newcomer pushes past the far edge stay
     /// in `recall`, with `cut` 1, and a gap's `recallBand` keeps its old reach
     /// too.
@@ -353,7 +354,7 @@ private:
     void findPushed(const std::vector<ticktock::notifications::Id> &list, double step);
     /// What a dismissed row's gap moves, against the list as it was.
     void closeGap(const std::vector<ticktock::notifications::Id> &was, const std::vector<ticktock::notifications::Id> &list, double step, double scrolled,
-                  const QRectF &bandWas);
+                  const QRectF &bandWas, const QList<QVariantMap> &drawnWas);
     void slideDone();
     struct Said {
         QStringList words; ///< title, text and body
@@ -369,9 +370,12 @@ private:
     bool m_pushingNow = false;
     int m_slideMs = 0;
     int m_slideRows = 0; ///< how many rows past the far edge are still drawn
-    /// dismiss(): the id that goes now, while the list is open.
-    uint m_dismissing = 0;
-    /// A dismissed row's gap is closing: the band as it reached since it began.
+    /// clearAll(): every row goes at once, not one at a time.
+    bool m_clearingAll = false;
+    /// Rows that left the open list, drawn where they were while they fade
+    /// (`gone`), until the slide is over.
+    QList<QVariantMap> m_fadingRows;
+    /// A row's gap is closing: the band as it reached since it began.
     bool m_gapSliding = false;
     QRectF m_bandHeld;
     QTimer m_slide;

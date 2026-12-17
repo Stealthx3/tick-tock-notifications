@@ -195,7 +195,7 @@ Item {
         for (const rep of [beadRepeater, recallRepeater]) {
             for (let i = 0; i < rep.count; ++i) {
                 const it = rep.itemAt(i)
-                if (it && it.visible && it.opacity > 0 && !it.docking && it.leaving < 0)
+                if (it && it.visible && it.opacity > 0 && !it.docking && it.leaving < 0 && it.gone !== true)
                     out.push(it.hitRect)
             }
         }

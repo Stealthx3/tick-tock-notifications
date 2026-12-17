@@ -62,6 +62,9 @@ Item {
     /// it by `pushed.y` pixels (NotificationCenter.recall).
     required property var fresh
     required property var pushed
+    /// In recall: it has left the open list (dismissed, closed by its app,
+    /// snoozed) and fades where it is while the others close its gap.
+    required property var gone
     property bool inRecall: false
 
     readonly property var center: host.center
@@ -195,9 +198,14 @@ Item {
     // Docking, the bead fades on reaching the recall button (motion brief:
     // 320 ms shown), after its 320 ms way there.
     property real faded: 0
+    // Left the open list: it fades out as the others slide into its place,
+    // in the same time and curve (maintainer, 2026-12-17). Effects off: gone
+    // at once (the center then keeps no such row).
+    property real goneShown: gone === true ? 0 : 1
+    Behavior on goneShown { enabled: bp.made && bp.center.recallSlideMs > 0; NumberAnimation { duration: bp.center.recallSlideMs; easing.type: Easing.OutCubic } }
     property real dim: cut >= 1 && host.recallLifted ? 0 : cut > 0.001 ? 0.45 : 1
     Behavior on dim { enabled: bp.center.recallSliding; NumberAnimation { duration: bp.center.recallSlideMs } }
-    opacity: entered * (1 - faded) * dim * Math.min(1, 4 * (1 - departed))
+    opacity: entered * (1 - faded) * dim * goneShown * Math.min(1, 4 * (1 - departed))
     SequentialAnimation {
         id: dockFade
         PauseAnimation { duration: 320 * bp.ms }
@@ -289,7 +297,7 @@ Item {
     // Plain text: the body is styled text, and its tags are not read out (NT-17).
     Accessible.description: (body !== undefined && body !== null && body !== "" ? body.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : text) + ". "
         + (kind === "download" && progress >= 0 ? Math.round(progress * 100) + "%" : time)
-    Accessible.ignored: docking
+    Accessible.ignored: docking || gone === true
     Component.onCompleted: {
         enter()
         made = true
@@ -341,7 +349,7 @@ Item {
         y: pill.y
         width: pill.width
         height: pill.height
-        enabled: bp.raised
+        enabled: bp.raised && bp.gone !== true
         hoverEnabled: true
         acceptedButtons: Qt.AllButtons
         // Its pie from anywhere on the expanded pill, not only its first line
@@ -364,7 +372,7 @@ Item {
         y: -bp.thick / 2
         width: pill.width + bp.bead + bp.gap
         height: bp.thick
-        enabled: !bp.docking
+        enabled: !bp.docking && bp.gone !== true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         pressAndHoldInterval: 500 // GUESS: the press-and-hold time
         onClicked: (mouse) => {
