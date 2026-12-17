@@ -31,7 +31,8 @@ const QStringList kRoles{u"key"_s, u"nid"_s, u"id"_s,       u"ids"_s,      u"cou
                          u"time"_s,      u"kind"_s,     u"phase"_s,    u"progress"_s,   u"running"_s,      u"docking"_s,
                          u"cx"_s,        u"cy"_s,        u"expired"_s,  u"actions"_s,    u"hasReply"_s,     u"replyLabel"_s,
                          u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s, u"cut"_s,
-                         u"leaving"_s,   u"paused"_s,   u"upload"_s,   u"fresh"_s,    u"pushed"_s};
+                         u"leaving"_s,   u"paused"_s,   u"upload"_s,   u"fresh"_s,    u"pushed"_s,
+                         u"gone"_s};
 
 tn::Kind kindFromString(const QString &s)
 {
@@ -518,6 +519,7 @@ QVariantMap NotificationCenter::row(uint id, int slot, bool docking, const QPoin
     }
     r[u"cut"_s] = 0.0; // recall sets it for a row at the band's edge
     r[u"leaving"_s] = -1; // clearRecall() sets it
+    r[u"gone"_s] = false; // closeGap() sets it
     for (const QString &role : kRoles) {
         if (!r.contains(role)) {
             r[role] = QVariant();
@@ -592,14 +594,42 @@ void NotificationCenter::findPushed(const std::vector<tn::Id> &list, double step
     }
 }
 
-void NotificationCenter::closeGap(const std::vector<tn::Id> &was, const std::vector<tn::Id> &list, double step, double scrolled, const QRectF &bandWas)
+void NotificationCenter::closeGap(const std::vector<tn::Id> &was, const std::vector<tn::Id> &list, double step, double scrolled, const QRectF &bandWas,
+                                  const QList<QVariantMap> &drawnWas)
 {
-    // Dismissed from the open list (maintainer, 2026-12-17): the rows close
-    // its gap by sliding, as they make room for a newcomer. Only a dismissal:
-    // a row its app closes, or one snoozed, still goes at once.
-    if (m_dismissing == 0 || m_slideMs <= 0 || was.empty() || std::find(was.begin(), was.end(), m_dismissing) == was.end()
-        || std::find(list.begin(), list.end(), m_dismissing) != list.end()) {
+    // A row leaves the open list: dismissed, closed by its app or snoozed
+    // (maintainer, 2026-12-17). It fades out where it was drawn while the
+    // others close its gap by sliding, as they make room for a newcomer.
+    // Clear all has a way of its own.
+    if (m_slideMs <= 0 || m_clearingAll || was.empty()) {
         return;
+    }
+    QSet<uint> now;
+    for (tn::Id id : list) {
+        now.insert(id);
+    }
+    // One that came back while it faded is a row again.
+    m_fadingRows.erase(std::remove_if(m_fadingRows.begin(), m_fadingRows.end(),
+                                      [&](const QVariantMap &r) {
+                                          return now.contains(r.value(u"nid"_s).toUInt());
+                                      }),
+                       m_fadingRows.end());
+    QSet<uint> gone;
+    for (tn::Id id : was) {
+        if (!now.contains(id)) {
+            gone.insert(id);
+        }
+    }
+    if (gone.isEmpty()) {
+        return;
+    }
+    // Only a row in sight has something to fade.
+    for (const QVariantMap &r : drawnWas) {
+        if (gone.contains(r.value(u"nid"_s).toUInt()) && !r.value(u"gone"_s).toBool()) {
+            QVariantMap f = r;
+            f[u"gone"_s] = true;
+            m_fadingRows << f;
+        }
     }
     QHash<uint, int> at;
     for (int i = 0; i < int(was.size()); ++i) {
@@ -622,16 +652,15 @@ void NotificationCenter::closeGap(const std::vector<tn::Id> &was, const std::vec
         m_pushed[list[i]] = QPointF(serial, by);
         moved = true;
     }
-    if (!moved) {
-        return; // the last row, or the only one
+    if (moved) {
+        m_pushSerial = serial;
+        m_pushingNow = true;
     }
-    m_pushSerial = serial;
-    m_pushingNow = true;
     const bool sliding = recallSliding();
     // A band that gets shorter does so when the rows are in: the last one
     // is not cut on its way.
     m_bandHeld = m_gapSliding ? m_bandHeld.united(bandWas) : bandWas;
-    m_gapSliding = true;
+    m_gapSliding = true; // the last row too: it fades
     m_slide.start(m_slideMs + 50); // the last frame may come late
     if (recallSliding() != sliding) {
         Q_EMIT recallSlidingChanged(); // before the rows move
@@ -647,6 +676,7 @@ void NotificationCenter::slideDone()
     m_slideRows = 0;
     m_gapSliding = false;
     m_bandHeld = QRectF();
+    m_fadingRows.clear();
     Q_EMIT recallSlidingChanged();
     rebuild();
 }
@@ -747,6 +777,7 @@ void NotificationCenter::rebuild()
         const auto list = m_life.recallList();
         const std::vector<tn::Id> listWas = m_recallBefore;
         const QRectF bandWas = m_recallBand;
+        const QList<QVariantMap> drawnWas = m_recall.rows();
         findPushed(list, g.step.y);
         const int total = int(list.size());
         const int fit = recallFit();
@@ -762,7 +793,7 @@ void NotificationCenter::rebuild()
         const double lo = std::min(nearY, farY), hi = std::max(nearY, farY);
         const double width = m_screen.isEmpty() ? 1e6 : m_screen.width();
         m_recallBand = QRectF(0, lo, width, hi - lo);
-        closeGap(listWas, list, g.step.y, -sign * (m_recallOffset - offsetWas), bandWas);
+        closeGap(listWas, list, g.step.y, -sign * (m_recallOffset - offsetWas), bandWas, drawnWas);
         if (m_gapSliding) {
             m_recallBand = m_recallBand.united(m_bandHeld);
         }
@@ -790,6 +821,8 @@ void NotificationCenter::rebuild()
             r[u"pushed"_s] = m_pushed.value(list[i]);
             recallRows << r;
         }
+        // Gone from the list: drawn where they were while they fade.
+        recallRows << m_fadingRows;
     }
     m_recall.setRows(recallRows);
     m_pushingNow = false;
@@ -1144,6 +1177,7 @@ void NotificationCenter::setRecallOpen(bool open)
     m_slideRows = 0;
     m_gapSliding = false;
     m_bandHeld = QRectF();
+    m_fadingRows.clear();
     if (sliding) {
         Q_EMIT recallSlidingChanged();
     }
@@ -1283,11 +1317,9 @@ void NotificationCenter::reply(uint id, const QString &text)
 
 void NotificationCenter::dismiss(uint id)
 {
-    m_dismissing = recallOpen() ? id : 0; // its gap closes by sliding (closeGap)
     Q_EMIT closeRequested(id);
     note(u"dismiss:%1"_s.arg(id));
     remove(id);
-    m_dismissing = 0;
 }
 
 void NotificationCenter::snooze(uint id, const QString &choice)
@@ -1333,6 +1365,7 @@ void NotificationCenter::muteApp(uint id)
 
 void NotificationCenter::clearAll()
 {
+    m_clearingAll = true; // not one row at a time (closeGap)
     for (tn::Id id : m_life.recallList()) {
         Q_EMIT closeRequested(id);
         m_life.remove(id);
@@ -1341,6 +1374,7 @@ void NotificationCenter::clearAll()
     m_docking.clear();
     note(u"clear-all"_s);
     rebuild();
+    m_clearingAll = false;
     schedule();
 }
 

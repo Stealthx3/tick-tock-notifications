@@ -877,7 +877,7 @@ recallslide)
     checkmatch pushed-out-in-sight "* many back=no" "$(path "$(of "$edge" 2)")"
     check as-many-rows "$many" "$(placed | wc -w)"
     check at-rest-again "$(placed)" "$(at_rest)"
-    # The scroll, and a row that goes, move at once.
+    # The scroll moves at once.
     call ScrollRecall int32:3 >/dev/null
     check scroll-follows-at-once "$(placed)" "$(at_rest)"
     # A newcomer while the list is scrolled: a row comes in past the near edge.
@@ -891,8 +891,9 @@ recallslide)
     check scroll-back-at-once "$(placed)" "$(at_rest)"
     gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$unseen" >/dev/null
     gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$last" >/dev/null
-    sleep 0.2
-    check a-gap-closes-at-once "$(placed)" "$(at_rest)"
+    # Gaps close by sliding now (e2e case gapslide); at rest afterwards.
+    sleep 3.5
+    check gaps-closed "$(placed)" "$(at_rest)"
     # Replaced in its place: its words fade in, and it stays where it is.
     replace "$new" New "30 of 40" "b"; sample 3 replaced
     info "its text: $(of "$new" 4)"
@@ -921,9 +922,10 @@ recallslide)
         print ($1 < 0.97 && top > 4 && $top > 0.95 && $NF < $top ? "yes" : "no: from " $1 " to " $top " after " top " samples, then " $NF) }')"
     ;;
 gapslide)
-    # Dismissed from the open list, a row's gap closes by sliding, as the
-    # list makes room for a newcomer (maintainer, 2026-12-17), at ten times
-    # the standard: 2.8 s.
+    # A row that leaves the open list (dismissed, closed by its app,
+    # snoozed) fades where it was while the others close its gap by
+    # sliding, as the list makes room for a newcomer (maintainer,
+    # 2026-12-17), at ten times the standard: 2.8 s.
     drawn() { call RowsDrawn; }
     of() { tr ' ' '\n' <"$h/samples" | grep "^$1:" | cut -d: -f"$2" | tr '\n' ' '; }
     sample() { # seconds name
@@ -963,6 +965,10 @@ gapslide)
     check dismissed "dismiss:$gone" "$(prop LastAction)"
     info "the newest: $(of "$first" 2); the third: $(of "$third" 2); the fourth: $(of "$fourth" 2)"
     check the-newest-stays "$y1 $y1 0 back=no" "$(path "$(of "$first" 2)")"
+    # It fades where it was, and is then gone.
+    info "the dismissed one: $(of "$gone" 2); its opacity: $(of "$gone" 3)"
+    check it-stays-in-place "$y2 $y2 0 back=no" "$(path "$(of "$gone" 2)")"
+    checkmatch it-fades-out "* 0.0* many back=no" "$(path "$(of "$gone" 3)")"
     checkmatch the-third-closes-the-gap "* $y2 many back=no" "$(path "$(of "$third" 2)")"
     checkmatch the-fourth-too "* $y3 many back=no" "$(path "$(of "$fourth" 2)")"
     check from-its-place "yes" "$(started "$(of "$third" 2)" "$y3" "$y2")"
@@ -978,6 +984,21 @@ gapslide)
     checkmatch two-places-in-one-go "* $y3 many back=no" "$(path "$(of "$five" 2)")"
     check from-the-fifth "yes" "$(started "$(of "$five" 2)" "$y5" "$y3")"
     check at-rest-again "$(placed)" "$(at_rest)"
+    # Its app closing one, and a snooze: the same way.
+    gapof() { # name id: the row $2 left from the second place
+        info "$1: it $(of "$2" 2), its opacity $(of "$2" 3); the next $(of "$next" 2)"
+        check "$1-stays-in-place" "$y2 $y2 0 back=no" "$(path "$(of "$2" 2)")"
+        checkmatch "$1-fades-out" "* 0.0* many back=no" "$(path "$(of "$2" 3)")"
+        checkmatch "$1-gap-closes" "* $y2 many back=no" "$(path "$(of "$next" 2)")"
+        check "$1-at-rest" "$(placed)" "$(at_rest)"
+    }
+    y2=$(nth 2 2); two=$(nth 2 1); next=$(nth 3 1)
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$two" >/dev/null
+    sample 4 closed; gapof closed "$two"
+    y2=$(nth 2 2); two=$(nth 2 1); next=$(nth 3 1)
+    call SnoozeForTests "uint32:$two" string:10min >/dev/null
+    sample 4 snoozed; gapof snoozed "$two"
+    checkmatch snoozed-waits "*$two:*:snoozed*" "$(prop State)"
     # Scrolled to the oldest, the oldest goes: the list can't go past its
     # end, so the newer ones go one place the other way.
     call ScrollRecall int32:100 >/dev/null; sleep 0.3
@@ -998,7 +1019,9 @@ gapslide)
     last=$(send "Last" "last" "b"); sleep 3.5
     check one-row-left "$last" "$(prop State | cut -d: -f1)"
     check it-is-drawn "$(placed)" "$(at_rest)"
-    call DismissForTests "uint32:$last" >/dev/null; sleep 0.2
+    call DismissForTests "uint32:$last" >/dev/null; sample 4 last
+    info "the last one's opacity: $(of "$last" 3)"
+    checkmatch the-last-fades-out "* 0.0* many back=no" "$(path "$(of "$last" 3)")"
     check none-left "" "$(prop RecallList)"
     check recall-stays-open "boolean true" "$(prop RecallOpen)"
     check nothing-runs-at-the-end "0" "$(frames 1)"
