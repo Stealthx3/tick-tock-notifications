@@ -124,6 +124,10 @@ Item {
         target: RememberedZoom
         function onChanged() { root.readRecallZoom() }
     }
+    // A newcomer in the open list: its rows make room (BeadPill.slideIn).
+    Binding { target: root.center; property: "recallSlideMs"; value: Math.round(280 * root.recallScale) }
+    /// A row of recall is expanded: the list is not cut at its far edge.
+    readonly property bool recallLifted: raisedPills.some(p => p.inRecall)
     // The rows that fit: beads are capped and recall scrolls (2026-12-01).
     Binding { target: root.center; property: "screenSize"; value: Qt.size(root.width, root.height) }
 
@@ -337,7 +341,7 @@ Item {
         // An expanded row is not cut at the band's far edge: it may reach to
         // the screen's. At the near edge every row ends, always: Clear all
         // and Do not disturb are there. Cleared, the rows leave past it.
-        readonly property bool lifted: root.raisedPills.some(p => p.inRecall)
+        readonly property bool lifted: root.recallLifted
         readonly property rect band: root.center.recallBand
         clip: !root.center.clearing
         z: lifted ? 3 : 0
@@ -588,6 +592,19 @@ Item {
             return ""
         return (b.aimed ? "aimed " : "") + (b.pressed ? "pressed " : "") + (b.on ? "on " : "") + (b.dimmed ? "dimmed " : "")
             + (b.activeFocus ? "focused " : "") + b.aim.toFixed(2) + " " + b.press.toFixed(2) + " " + b.turn.toFixed(2)
+    }
+
+    /// Tests: each row as it is drawn now, the open list's or the beads':
+    /// "id:y:opacity:the text's opacity:how full the arc is", y being the bead's center.
+    function rowsDrawn() {
+        const out = []
+        const rep = center.recallOpen ? recallRepeater : beadRepeater
+        for (let i = 0; i < rep.count; ++i) {
+            const it = rep.itemAt(i)
+            if (it)
+                out.push(it.nid + ":" + Math.round(it.mapToItem(root, 0, 0).y) + ":" + it.opacity.toFixed(2) + ":" + it.textShown.toFixed(2) + ":" + it.arcShown.toFixed(3))
+        }
+        return out.join(" ")
     }
 
     /// Tests: each transfer's glass: "upload|download level moving|still|flat

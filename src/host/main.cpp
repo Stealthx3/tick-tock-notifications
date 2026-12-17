@@ -538,6 +538,14 @@ public Q_SLOTS:
         QMetaObject::invokeMethod(m_layer, "glassStates", Q_RETURN_ARG(QVariant, states));
         return u"%1 %2"_s.arg(std::exchange(m_frames, 0)).arg(states.toString()).trimmed();
     }
+    /// Tests: the rows as they are drawn now (NotificationLayer.qml's
+    /// rowsDrawn).
+    QString RowsDrawn()
+    {
+        QVariant rows;
+        QMetaObject::invokeMethod(m_layer, "rowsDrawn", Q_RETURN_ARG(QVariant, rows));
+        return rows.toString();
+    }
     /// Tests: the middle of the open pie's slice with this label, in the
     /// newest level ("x,y" on the screen), or "" when there is none. Where a
     /// slice sits is the pie engine's; a test aims at it by name.

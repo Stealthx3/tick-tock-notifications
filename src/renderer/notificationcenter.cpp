@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 #include <QColor>
 #include <QDateTime>
@@ -29,7 +30,7 @@ const QStringList kRoles{u"key"_s, u"nid"_s, u"id"_s,       u"ids"_s,      u"cou
                          u"time"_s,      u"kind"_s,     u"phase"_s,    u"progress"_s,   u"running"_s,      u"docking"_s,
                          u"cx"_s,        u"cy"_s,        u"expired"_s,  u"actions"_s,    u"hasReply"_s,     u"replyLabel"_s,
                          u"replyPlaceholder"_s, u"replySubmit"_s, u"hasDefault"_s, u"image"_s, u"configurable"_s, u"cut"_s,
-                         u"leaving"_s,   u"paused"_s,   u"upload"_s};
+                         u"leaving"_s,   u"paused"_s,   u"upload"_s,   u"fresh"_s,    u"pushed"_s};
 
 tn::Kind kindFromString(const QString &s)
 {
@@ -65,6 +66,8 @@ NotificationCenter::NotificationCenter(QObject *parent)
     connect(&m_wake, &QTimer::timeout, this, &NotificationCenter::step);
     m_leave.setSingleShot(true);
     connect(&m_leave, &QTimer::timeout, this, &NotificationCenter::leavingDone);
+    m_slide.setSingleShot(true);
+    connect(&m_slide, &QTimer::timeout, this, &NotificationCenter::slideDone);
     m_minute.setInterval(30000);
     connect(&m_minute, &QTimer::timeout, this, [this] {
         rebaseSnoozes();
@@ -522,6 +525,97 @@ QVariantMap NotificationCenter::row(uint id, int slot, bool docking, const QPoin
     return r;
 }
 
+void NotificationCenter::setRecallSlideMs(int ms)
+{
+    ms = std::max(0, ms);
+    if (ms == m_slideMs) {
+        return;
+    }
+    m_slideMs = ms;
+    Q_EMIT recallSlideMsChanged();
+}
+
+void NotificationCenter::findPushed(const std::vector<tn::Id> &list, double step)
+{
+    m_fresh.clear();
+    const std::vector<tn::Id> before = std::exchange(m_recallBefore, list);
+    const bool wasOpen = std::exchange(m_recallWasOpen, true);
+    if (!wasOpen || m_slideMs <= 0 || before == list) {
+        return;
+    }
+    QHash<uint, int> was;
+    for (int i = 0; i < int(before.size()); ++i) {
+        was[before[i]] = i;
+    }
+    // A newcomer takes the newest place: one that was not in the list, or one
+    // its app replaced, which goes from its own place to the newest. Only
+    // what they push slides; the gap of a row that went closes at once.
+    int newcomers = 0;
+    while (newcomers < int(list.size()) && (!was.contains(list[newcomers]) || was.value(list[newcomers]) > newcomers)) {
+        // What follows in both lists in the same order has not come anew.
+        const int old = was.value(list[newcomers], -1);
+        if (old >= 0) {
+            const bool overtook = std::any_of(list.begin() + newcomers + 1, list.end(), [&](tn::Id id) {
+                return was.contains(id) && was.value(id) < old;
+            });
+            if (!overtook) {
+                break;
+            }
+        }
+        ++newcomers;
+    }
+    if (newcomers == 0) {
+        return;
+    }
+    ++m_pushSerial;
+    m_pushingNow = true;
+    int farthest = 0;
+    for (int i = 0; i < int(list.size()); ++i) {
+        if (!was.contains(list[i])) {
+            m_fresh << list[i];
+            continue;
+        }
+        const int rows = i - was.value(list[i]);
+        if (rows != 0 && (i < newcomers || rows > 0)) {
+            m_pushed[list[i]] = QPointF(m_pushSerial, rows * step);
+            farthest = std::max(farthest, rows);
+        }
+    }
+    const bool sliding = recallSliding();
+    m_slideRows += farthest;
+    if (m_slideRows > 0) {
+        m_slide.start(m_slideMs + 50); // the last frame may come late
+    }
+    if (recallSliding() != sliding) {
+        Q_EMIT recallSlidingChanged(); // before the rows move
+    }
+}
+
+void NotificationCenter::slideDone()
+{
+    m_slide.stop();
+    if (m_slideRows == 0) {
+        return;
+    }
+    m_slideRows = 0;
+    Q_EMIT recallSlidingChanged();
+    rebuild();
+}
+
+QHash<QString, NotificationCenter::Said> NotificationCenter::saidBy(uint id) const
+{
+    QHash<QString, Said> out;
+    for (const KeyedListModel *model : {&m_beads, &m_recall}) {
+        for (const QVariantMap &r : model->rows()) {
+            if (r.value(u"ids"_s).toList().contains(id)) {
+                out[r.value(u"key"_s).toString()] = {{r.value(u"title"_s).toString(), r.value(u"text"_s).toString(), r.value(u"body"_s).toString()},
+                                                           m_life.fraction(r.value(u"nid"_s).toUInt(), now())};
+            }
+        }
+    }
+    return out;
+}
+
 void NotificationCenter::rebuild()
 {
     const tn::ListGeometry g = geometry();
@@ -602,6 +696,7 @@ void NotificationCenter::rebuild()
         // One continuous list (maintainer's decision, 2026-12-01): rows move
         // with the offset, and a row at the band's edge is cut off there.
         const auto list = m_life.recallList();
+        findPushed(list, g.step.y);
         const int total = int(list.size());
         const int fit = recallFit();
         const double rowPx = rowStep();
@@ -625,7 +720,9 @@ void NotificationCenter::rebuild()
             if (sign * (y + sign * half - farY) > 0.5) {
                 ++m_recallMore;
             }
-            if (seen <= 0) {
+            // Pushed past the far edge, it is drawn until it has got there.
+            const bool pushedOut = seen <= 0 && sign * (y - farY) > 0 && sign * (y - farY) < half + m_slideRows * rowPx;
+            if (seen <= 0 && !pushedOut) {
                 continue;
             }
             QVariantMap r = row(list[i], i, false, {g.first.x, y});
@@ -633,10 +730,13 @@ void NotificationCenter::rebuild()
             r[u"ids"_s] = QVariantList{list[i]};
             r[u"count"_s] = 1;
             r[u"cut"_s] = std::clamp(1 - seen, 0.0, 1.0);
+            r[u"fresh"_s] = m_fresh.contains(list[i]);
+            r[u"pushed"_s] = m_pushed.value(list[i]);
             recallRows << r;
         }
     }
     m_recall.setRows(recallRows);
+    m_pushingNow = false;
     Q_EMIT changed();
 }
 
@@ -832,6 +932,7 @@ void NotificationCenter::update(const QVariantMap &n)
     // not chime again (NT-05). Out of sight (in recall or snoozed) and back
     // as a pill, it arrives.
     const bool wasShowing = phase(id) == u"showing"_s;
+    const auto said = saidBy(id);
     QVariantMap &data = m_data[id];
     for (auto it = n.cbegin(); it != n.cend(); ++it) {
         data[it.key()] = it.value();
@@ -842,6 +943,14 @@ void NotificationCenter::update(const QVariantMap &n)
     settle();
     if (!wasShowing && phase(id) == u"showing"_s) {
         Q_EMIT arrived(id);
+    }
+    Q_EMIT clockChanged(); // the arc is full from now on, not from the next tick
+    const auto says = saidBy(id);
+    for (auto it = says.cbegin(); it != says.cend(); ++it) {
+        const auto was = said.constFind(it.key());
+        if (was != said.cend() && was->words != it->words) {
+            Q_EMIT rewritten(it.key(), was->arc);
+        }
     }
 }
 
@@ -881,6 +990,7 @@ void NotificationCenter::remove(uint id)
     }
     m_life.remove(id);
     m_data.remove(id);
+    m_pushed.remove(id);
     dropDocking(id);
     rebuild();
     schedule();
@@ -936,6 +1046,15 @@ void NotificationCenter::setRecallOpen(bool open)
     if (open) {
         m_leave.stop();
         m_leaving.clear(); // opened again while the old rows were leaving
+    }
+    // The next list is another one: nothing in it is pushed.
+    m_recallWasOpen = false;
+    m_recallBefore.clear();
+    m_pushed.clear();
+    m_fresh.clear();
+    m_slide.stop();
+    if (std::exchange(m_slideRows, 0) > 0) {
+        Q_EMIT recallSlidingChanged();
     }
     m_recallOffset = 0; // opens on the newest
     applyMetrics(); // recall's zoom applies while it is open only
@@ -1137,6 +1256,7 @@ void NotificationCenter::clearRecall(int atMostMs)
     if (!recallOpen()) {
         return;
     }
+    slideDone(); // no row past the far edge is left to leave
     QList<QVariantMap> rows = atMostMs > 0 ? m_recall.rows() : QList<QVariantMap>();
     for (int i = 0; i < rows.size(); ++i) {
         // The oldest shown goes first and the newest last: the list draws
