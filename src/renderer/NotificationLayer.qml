@@ -88,7 +88,11 @@ Item {
     }
     property real waveTime: 0
     property int waveStep: 33
+    // The countdown rings go by the same clock while it runs: two clocks
+    // would draw the surface for each (50 times a second instead of 30).
+    Binding { target: root.center; property: "steppedOutside"; value: waterClock.running }
     Timer {
+        id: waterClock
         interval: root.waveStep
         repeat: true
         running: root.waving.length > 0 && root.surfaceShown
@@ -99,6 +103,7 @@ Item {
             const now = Date.now()
             root.waveTime += Math.max(0, Math.min(100, now - last))
             last = now
+            root.center.frame()
         }
     }
 

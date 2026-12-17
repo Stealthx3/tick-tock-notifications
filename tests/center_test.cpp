@@ -768,6 +768,39 @@ private Q_SLOTS:
         QVERIFY(!c.ticking());
     }
 
+    // Something else that draws steadily steps the arcs: the center's own
+    // timer rests, a step makes no row again, and a fold comes in time even
+    // if no step does.
+    void arcsSteppedFromOutside()
+    {
+        NotificationCenter c;
+        c.setMotionScale(0);
+        c.setHideDelay(3000); // the shortest
+        c.setSteppedOutside(true);
+        c.add(note(1, u"Chat"_s, u"Ann"_s));
+        QVERIFY(!c.ticking());
+        QSignalSpy clock(&c, &NotificationCenter::clockChanged);
+        QSignalSpy changed(&c, &NotificationCenter::changed);
+        QTest::qWait(20);
+        QCOMPARE(clock.count(), 0);
+        c.frame();
+        QCOMPARE(clock.count(), 1);
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(c.fraction(1, 0) < 1);
+        QTRY_COMPARE_WITH_TIMEOUT(c.phase(1), u"docked"_s, 5000);
+        // Nothing runs down: a step has nothing to draw.
+        clock.clear();
+        c.frame();
+        QCOMPARE(clock.count(), 0);
+        // The water stops: the arcs get their own timer back.
+        c.add(note(2, u"Chat"_s, u"Ben"_s));
+        QVERIFY(!c.ticking());
+        c.setSteppedOutside(false);
+        QVERIFY(c.ticking());
+        QTRY_COMPARE_WITH_TIMEOUT(c.phase(2), u"docked"_s, 5000);
+        QVERIFY(!c.ticking());
+    }
+
     // NT-04: a snooze ends on the wall clock, even when the monotonic clock
     // stood still (a suspend).
     void snoozeFollowsTheWallClock()

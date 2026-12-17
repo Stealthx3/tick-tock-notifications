@@ -117,6 +117,10 @@ class NotificationCenter : public QObject
     Q_PROPERTY(int waitingCount READ waitingCount NOTIFY changed)
     /// Steady milliseconds; ticks while an arc runs, for the arcs to redraw.
     Q_PROPERTY(qint64 clock READ clock NOTIFY clockChanged)
+    /// Something else in the layer draws steadily (the water in a transfer's
+    /// bead) and calls frame() each time: the arcs go by that, not by a timer
+    /// of their own, so the surface is drawn once for both.
+    Q_PROPERTY(bool steppedOutside READ steppedOutside WRITE setSteppedOutside NOTIFY steppedOutsideChanged)
     /// The last thing chosen, for tests: "dismiss:3", "action:3:yes", ...
     Q_PROPERTY(QString lastAction READ lastAction NOTIFY lastActionChanged)
 
@@ -198,6 +202,10 @@ public:
     void setRecallOpen(bool open);
     int waitingCount() const;
     qint64 clock() const;
+    bool steppedOutside() const { return m_steppedOutside; }
+    void setSteppedOutside(bool on);
+    /// One step of the arcs: nothing while none runs down and no bead docks.
+    Q_INVOKABLE void frame();
     QString lastAction() const { return m_lastAction; }
     qreal recallZoom() const { return m_recallZoom; }
     void setRecallZoom(qreal zoom);
@@ -258,7 +266,8 @@ public:
     /// from the first call it moves only here. A wall clock that runs on
     /// while the monotonic one stands still is a suspend.
     Q_INVOKABLE void setWallClock(qint64 msSinceEpoch);
-    /// Tests: the 50 ms redraw timer runs (only while an arc runs down).
+    /// Tests: the 50 ms redraw timer runs (only while an arc runs down and
+    /// nothing outside steps it).
     Q_INVOKABLE bool ticking() const { return m_ticker.isActive(); }
     /// Re-reads the wall clock for every snooze: one whose wall-clock time
     /// came during a suspend wakes now. Run every 30 s, and by tests.
@@ -272,6 +281,7 @@ Q_SIGNALS:
     void anchorChanged();
     void changed();
     void clockChanged();
+    void steppedOutsideChanged();
     void lastActionChanged();
     void recallSlideMsChanged();
     void recallSlidingChanged();
@@ -373,9 +383,11 @@ private:
     QElapsedTimer m_elapsed;
     bool m_manualClock = false;
     Ms m_manual = 0;
-    QTimer m_ticker; // redraws the arcs while one runs
+    QTimer m_ticker; // redraws the arcs while one runs, unless stepped from outside
+    bool m_steppedOutside = false;
+    bool m_drawing = false; // an arc runs down or a bead docks
     QTimer m_minute; // refreshes "now" and the times, re-reads the wall clock
-    QTimer m_wake; // single shot: the next snooze, timeout or fold while no arc runs
+    QTimer m_wake; // single shot: the next snooze, timeout or fold while the ticker rests
     qint64 wallNow() const;
     QHash<uint, qint64> m_snoozeWall; ///< each snooze's end, ms since the epoch
     bool m_manualWall = false;
