@@ -167,10 +167,12 @@ Item {
         // Apps defer to these (the server advertises "sound"; open point 28,
         // decided), except one that asks for no sound at all.
         function onArrived(id) {
-            if (!root.center.silent(id))
-                sounds.play("notificationArrive")
-            // Every arrival is announced, a bead's later ones too (NT-16).
             const n = root.center.notification(id)
+            // An incoming call sounds over a fullscreen app too, where every
+            // other sound stops (rule 1.18; maintainer, 2026-12-17).
+            if (!root.center.silent(id))
+                (n && n.kind === "call" ? callSounds : sounds).play("notificationArrive")
+            // Every arrival is announced, a bead's later ones too (NT-16).
             if (n && n.title !== undefined)
                 root.Accessible.announce((n.appName || n.app) + ": " + n.title, Accessible.Polite)
         }
@@ -178,15 +180,29 @@ Item {
     }
 
     /// The last sound played, or that would have played (tests): "event
-    /// audible|muted|silent".
+    /// audible|muted|silent" ("silent": Do not disturb, or behind a
+    /// fullscreen app; "muted": no audio output here).
     property string lastSound: ""
+    function noteSound(player, event, audible) {
+        lastSound = event + " " + (player.silent ? "silent" : audible ? "audible" : "muted")
+    }
     FeedbackSounds {
         id: sounds
         theme: ActiveTheme.theme
-        // Do not disturb mutes them (rule 1.18). The volume and per-sound
-        // levels are the shared [Sound] settings, which FeedbackSounds reads.
+        // Do not disturb mutes them (rule 1.18), and so does a fullscreen
+        // app (SoundGate). The volume and per-sound levels are the shared
+        // [Sound] settings, which FeedbackSounds reads.
         muted: root.center.doNotDisturb
-        onPlayed: (event, url, volume, audible) => root.lastSound = event + " " + (audible ? "audible" : "muted")
+        onPlayed: (event, url, volume, audible) => root.noteSound(sounds, event, audible)
+    }
+    FeedbackSounds {
+        id: callSounds
+        theme: ActiveTheme.theme
+        muted: root.center.doNotDisturb
+        // overFullscreen is tick-tock-themes' (round 32); older themes have
+        // no such property, and the call is silent there as before.
+        Component.onCompleted: if ("overFullscreen" in callSounds) callSounds.overFullscreen = true
+        onPlayed: (event, url, volume, audible) => root.noteSound(callSounds, event, audible)
     }
 
     /// The rectangles that take the pointer when not `fullInput`.

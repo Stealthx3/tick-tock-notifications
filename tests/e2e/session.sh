@@ -1150,6 +1150,28 @@ sound)
     id=$(send "Loud" "Hello" "a sound")
     waitmatch Beads "*:$id:*" 20
     checkmatch theme-sound-plays "notificationArrive *" "$(prop LastSound)"
+    check not-silent-otherwise yes "$(prop LastSound | grep -qv silent && echo yes || echo "no: $(prop LastSound)")"
+    # Over a fullscreen app (The Timepiece says it is behind one) only an
+    # incoming call sounds (rule 1.18; maintainer, 2026-12-17).
+    if [ -n "$TT_TIMEPIECE" ]; then
+        "$TT_TESTWIN" Cover --fullscreen >"$h/window.log" 2>&1 & win=$!
+        i=0; while [ "$i" -lt 50 ] && [ "$(tprop Presence)" != behind ]; do sleep 0.1; i=$((i + 1)); done
+        check behind-a-full-screen-window behind "$(tprop Presence)"
+        sleep 0.5
+        id=$(send "Chat" "Hello" "over a game")
+        waitmatch Beads "*:$id:*" 20
+        check silent-over-full-screen "notificationArrive silent" "$(prop LastSound)"
+        cid=$(send "Phone" "Incoming call" "Carol" '["accept","Answer","reject","Decline"]' '{"category": <"call.incoming">, "urgency": <byte 2>}' 0)
+        waitmatch Beads "*:$cid:*" 20
+        checkmatch a-call-still-sounds "notificationArrive [am]*" "$(prop LastSound)"
+        kill "$win"; i=0; while [ "$i" -lt 50 ] && [ "$(tprop Presence)" = behind ]; do sleep 0.1; i=$((i + 1)); done
+        sleep 0.3
+        id=$(send "Chat" "Again" "after the game")
+        waitmatch Beads "*:$id:*" 20
+        check sounds-again-after "yes" "$(prop LastSound | grep -qv silent && echo yes || echo "no: $(prop LastSound)")"
+    else
+        info "no Timepiece here: the fullscreen part not run"
+    fi
     ;;
 speed)
     # The shell's animation speed, read from ticktockrc and reread.
