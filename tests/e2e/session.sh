@@ -1617,6 +1617,22 @@ transfers)
     job org.kde.dolphin "Copying" 20 60 --from /data/me/a --to "$there" --hold 500
     wait "$jobpid"; quiet no-frames-once-it-ended
     info "ended: $(glass upload)"
+    clear ended
+    # A countdown ring beside moving water: one clock draws both, so there
+    # are no more frames than for the water alone, and the ring does run down.
+    printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1
+    job org.kde.dolphin "Copying" 20 60 --from "$there/a" --to "$here" --hold 60000
+    waitmatch Beads "*download:1:0.6*" 40; sleep 1
+    arc() { call RowsDrawn | cut -d: -f5 | cut -d' ' -f1; }
+    a=$(arc); n=$(frames 2); b=$(arc); info "ring and water: $n frames in 2 s, the ring from $a to $b"
+    check a-ring-and-water-one-clock yes "$([ "$n" -ge 20 ] && [ "$n" -le 66 ] && echo yes || echo "no ($n)")"
+    check the-ring-runs-down yes "$(awk "BEGIN { print ($b < $a && $b > 0) ? \"yes\" : \"no\" }")"
+    # The job waits, its ring goes on by its own timer.
+    clear ring
+    job org.kde.dolphin "Copying" 20 60 pause --from "$there/a" --to "$here" --hold 60000
+    waitmatch Beads "*download:1:0.6*" 40; sleep 1
+    a=$(arc); n=$(frames 2); b=$(arc); info "ring alone: $n frames in 2 s, from $a to $b"
+    check the-ring-alone yes "$([ "$n" -ge 10 ] && [ "$n" -le 46 ] && awk "BEGIN { exit !($b < $a) }" && echo yes || echo "no ($n, $a, $b)")"
     ;;
 bead)
     # The Timepiece folded to its bead (a maximized window leaves it no

@@ -61,7 +61,7 @@ NotificationCenter::NotificationCenter(QObject *parent)
 {
     m_elapsed.start();
     m_ticker.setInterval(50);
-    connect(&m_ticker, &QTimer::timeout, this, &NotificationCenter::step);
+    connect(&m_ticker, &QTimer::timeout, this, &NotificationCenter::frame);
     m_wake.setSingleShot(true);
     connect(&m_wake, &QTimer::timeout, this, &NotificationCenter::step);
     m_leave.setSingleShot(true);
@@ -745,11 +745,13 @@ void NotificationCenter::schedule()
     if (m_manualClock) {
         return;
     }
-    // Redraw at 20 Hz only while an arc visibly runs down or a bead docks.
+    // Redraw at 20 Hz (or by the steps from outside) only while an arc
+    // visibly runs down or a bead docks.
     // Anything else that is due (a snooze, an app's timeout, a held arc's
     // fold once let go) gets one timer for when it is due: a snooze until
     // tomorrow must not keep the process (and the recall file's save) busy.
-    if (m_life.animating() || !m_docking.isEmpty()) {
+    m_drawing = m_life.animating() || !m_docking.isEmpty();
+    if (m_drawing && !m_steppedOutside) {
         m_wake.stop();
         if (!m_ticker.isActive()) {
             m_ticker.start();
@@ -757,12 +759,41 @@ void NotificationCenter::schedule()
         return;
     }
     m_ticker.stop();
-    if (const auto due = m_life.nextDue(now())) {
+    // Stepped from outside too: those steps may wait for a screen that asks
+    // for no frames, and what is due must not.
+    auto due = m_life.nextDue(now());
+    for (const Docking &d : std::as_const(m_docking)) {
+        due = std::min(due.value_or(d.until), d.until);
+    }
+    if (due) {
         const qint64 in = std::clamp<qint64>(*due - now(), 0, std::numeric_limits<int>::max());
         m_wake.start(int(in));
     } else {
         m_wake.stop();
     }
+}
+
+void NotificationCenter::setSteppedOutside(bool on)
+{
+    if (on == m_steppedOutside) {
+        return;
+    }
+    m_steppedOutside = on;
+    Q_EMIT steppedOutsideChanged();
+    schedule();
+}
+
+void NotificationCenter::frame()
+{
+    if (!m_drawing) {
+        return;
+    }
+    const auto due = m_life.nextDue(now());
+    if (!m_docking.isEmpty() || (due && *due <= now())) {
+        step();
+        return;
+    }
+    Q_EMIT clockChanged(); // only the arcs moved: no row is made again
 }
 
 void NotificationCenter::step()
