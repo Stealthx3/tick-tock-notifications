@@ -72,9 +72,11 @@ class NotificationCenter : public QObject
     Q_PROPERTY(KeyedListModel *beads READ beads CONSTANT)
     /// The recall list, newest first: the same rows, one per notification.
     /// `fresh`: it came in while the list was open. `pushed`: a point that
-    /// changes when a newcomer moves the row, x a serial number and y how far
-    /// it moved down the screen, in pixels (scrolling, the zoom, The Timepiece and a
-    /// row that goes never change it).
+    /// changes when a newcomer moves the row, or a row dismissed from the open
+    /// list leaves a gap it closes; x a serial number and y how far it moved
+    /// down the screen, in pixels (scrolling, the zoom, The Timepiece and a
+    /// row that goes otherwise, its app closing it or a snooze, never change
+    /// it).
     Q_PROPERTY(KeyedListModel *recall READ recall CONSTANT)
     Q_PROPERTY(bool recallOpen READ recallOpen WRITE setRecallOpen NOTIFY changed)
     /// The surface's size. With it, the beads showing are capped at the rows
@@ -105,11 +107,13 @@ class NotificationCenter : public QObject
     /// Clear all was pressed: its rows are gone, and still drawn while they
     /// leave for the recall button.
     Q_PROPERTY(bool clearing READ clearing NOTIFY changed)
-    /// How long the open list's rows take to make room for a newcomer (the
-    /// layer sets it; 0: at once, no animation). Meanwhile the rows it pushes
-    /// past the far edge stay in `recall`, with `cut` 1.
+    /// How long the open list's rows take to make room for a newcomer, or to
+    /// close a dismissed row's gap (the layer sets it; 0: at once, no
+    /// animation). Meanwhile the rows a newcomer pushes past the far edge stay
+    /// in `recall`, with `cut` 1, and a gap's `recallBand` keeps its old reach
+    /// too.
     Q_PROPERTY(int recallSlideMs READ recallSlideMs WRITE setRecallSlideMs NOTIFY recallSlideMsChanged)
-    /// Rows are making room now.
+    /// Rows are making room, or closing a gap, now.
     Q_PROPERTY(bool recallSliding READ recallSliding NOTIFY recallSlidingChanged)
     /// One row's step along the list, in pixels (scrolling by rows).
     Q_PROPERTY(qreal rowStep READ rowStep NOTIFY anchorChanged)
@@ -183,7 +187,7 @@ public:
     bool clearing() const { return !m_leaving.isEmpty(); }
     int recallSlideMs() const { return m_slideMs; }
     void setRecallSlideMs(int ms);
-    bool recallSliding() const { return m_slideRows > 0; }
+    bool recallSliding() const { return m_slideRows > 0 || m_gapSliding; }
     /// The latest `pushed` serial number.
     Q_INVOKABLE int pushSerial() const { return m_pushSerial; }
     /// Rows are being pushed in this very change of `recall`: one made now
@@ -347,6 +351,9 @@ private:
     QTimer m_leave;
     /// What the list's newcomers push, against the list as it was.
     void findPushed(const std::vector<ticktock::notifications::Id> &list, double step);
+    /// What a dismissed row's gap moves, against the list as it was.
+    void closeGap(const std::vector<ticktock::notifications::Id> &was, const std::vector<ticktock::notifications::Id> &list, double step, double scrolled,
+                  const QRectF &bandWas);
     void slideDone();
     struct Said {
         QStringList words; ///< title, text and body
@@ -362,6 +369,11 @@ private:
     bool m_pushingNow = false;
     int m_slideMs = 0;
     int m_slideRows = 0; ///< how many rows past the far edge are still drawn
+    /// dismiss(): the id that goes now, while the list is open.
+    uint m_dismissing = 0;
+    /// A dismissed row's gap is closing: the band as it reached since it began.
+    bool m_gapSliding = false;
+    QRectF m_bandHeld;
     QTimer m_slide;
     qreal maxRecallOffset() const;
     struct Docking {

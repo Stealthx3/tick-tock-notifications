@@ -573,6 +573,133 @@ private Q_SLOTS:
         }
     }
 
+    // Dismissed from the open list, a row's gap closes by sliding, as the
+    // list makes room for a newcomer (maintainer, 2026-12-17). On the bottom
+    // edge the older rows are above it and come down one place.
+    void aDismissalClosesTheGap()
+    {
+        const auto at = [](NotificationCenter &c, uint id) {
+            for (const QVariantMap &r : c.recall()->rows()) {
+                if (r.value(u"nid"_s).toUInt() == id) {
+                    return r;
+                }
+            }
+            return QVariantMap();
+        };
+        const auto pushed = [&at](NotificationCenter &c, uint id) {
+            return at(c, id).value(u"pushed"_s).toPointF();
+        };
+        NotificationCenter c;
+        c.useFallbackAnchor(1280, 400);
+        c.setScreenSize({1280, 400});
+        c.advance(0);
+        for (uint id = 1; id <= 10; ++id) {
+            c.add(note(id, u"App%1"_s.arg(id), u"t"_s));
+        }
+        c.setRecallSlideMs(100);
+        c.setRecallOpen(true);
+        const qreal step = c.rowStep();
+        const QRectF band = c.recallBand();
+        QSignalSpy closed(&c, &NotificationCenter::closeRequested);
+        bool told = false;
+        connect(&c, &NotificationCenter::recallSlidingChanged, this, [&] {
+            // Before the rows move, so their dimming is animated too.
+            told = told || (c.recallSliding() && !at(c, 9).isEmpty());
+        });
+        // The second row goes: the newest stays, the older ones come down,
+        // and the next older one comes in at the far edge.
+        int serial = c.pushSerial();
+        c.dismiss(9);
+        QCOMPARE(closed.count(), 1);
+        QVERIFY(told);
+        QVERIFY(c.recallSliding());
+        QCOMPARE(c.pushSerial(), serial + 1);
+        QCOMPARE(pushed(c, 10), QPointF());
+        for (uint id : {8u, 7u, 6u, 5u}) {
+            QCOMPARE(pushed(c, id), QPointF(serial + 1, step));
+        }
+        QCOMPARE(c.recall()->count(), 5);
+        QCOMPARE(c.recallBand(), band);
+        // Another one quickly: from where they are, one place more.
+        c.dismiss(8);
+        QCOMPARE(c.pushSerial(), serial + 2);
+        QCOMPARE(pushed(c, 7), QPointF(serial + 2, step));
+        QCOMPARE(pushed(c, 10), QPointF());
+        QVERIFY(c.recallSliding());
+        QTRY_VERIFY(!c.recallSliding());
+        QCOMPARE(c.recallBand(), band);
+
+        // Its app closing one, a snooze, and no motion: at once, as before.
+        serial = c.pushSerial();
+        c.remove(7);
+        c.snooze(6, u"10min"_s);
+        c.setRecallSlideMs(0);
+        c.dismiss(5);
+        QCOMPARE(c.pushSerial(), serial);
+        QVERIFY(!c.recallSliding());
+        c.setRecallSlideMs(100);
+
+        // Scrolled to the oldest, the oldest goes: the list can't go past its
+        // end, so the newer rows go up one place, and one comes in at the
+        // near edge.
+        QCOMPARE(c.recall()->get(0).value(u"nid"_s).toUInt(), 10u); // 10, 4, 3, 2, 1
+        for (uint id = 11; id <= 14; ++id) {
+            c.add(note(id, u"App%1"_s.arg(id), u"t"_s));
+        }
+        QTRY_VERIFY(!c.recallSliding());
+        c.scrollRecall(100);
+        const int scrolled = c.recallScroll();
+        QVERIFY(scrolled > 0);
+        QCOMPARE(at(c, 1).value(u"cut"_s).toReal(), 0.0);
+        const qreal newestY = c.recall()->get(0).value(u"cy"_s).toReal();
+        serial = c.pushSerial();
+        c.dismiss(1);
+        QCOMPARE(c.recallScroll(), scrolled - 1);
+        QCOMPARE(c.pushSerial(), serial + 1);
+        for (uint id : {2u, 3u, 4u}) {
+            QCOMPARE(pushed(c, id), QPointF(serial + 1, -step));
+        }
+        QCOMPARE(c.recall()->get(0).value(u"cy"_s).toReal(), newestY);
+        QCOMPARE(pushed(c, c.recall()->get(0).value(u"nid"_s).toUInt()), QPointF(serial + 1, -step));
+        QTRY_VERIFY(!c.recallSliding());
+        c.setRecallOpen(false);
+
+        // The band gets shorter when the rows are in: five rows, the fifth
+        // cut off; one goes and four fit whole.
+        NotificationCenter d;
+        d.useFallbackAnchor(1280, 400);
+        d.setScreenSize({1280, 400});
+        d.advance(0);
+        for (uint id = 1; id <= 5; ++id) {
+            d.add(note(id, u"App%1"_s.arg(id), u"t"_s));
+        }
+        d.setRecallSlideMs(100);
+        d.setRecallOpen(true);
+        const QRectF five = d.recallBand();
+        QVERIFY(at(d, 1).value(u"cut"_s).toReal() > 0.3);
+        d.dismiss(4);
+        QCOMPARE(pushed(d, 1), QPointF(d.pushSerial(), step));
+        QCOMPARE(at(d, 1).value(u"cut"_s).toReal(), 0.0);
+        QCOMPARE(d.recallBand(), five);
+        QTRY_VERIFY(!d.recallSliding());
+        QVERIFY(d.recallBand().height() < five.height());
+        QVERIFY(d.recallBand().bottom() == five.bottom()); // the near edge stays
+
+        // The last row: nothing is left to move.
+        NotificationCenter e;
+        e.useFallbackAnchor(1280, 400);
+        e.setScreenSize({1280, 400});
+        e.advance(0);
+        e.add(note(1, u"Only"_s, u"t"_s));
+        e.setRecallSlideMs(100);
+        e.setRecallOpen(true);
+        serial = e.pushSerial();
+        e.dismiss(1);
+        QCOMPARE(e.recall()->count(), 0);
+        QCOMPARE(e.pushSerial(), serial);
+        QVERIFY(!e.recallSliding());
+    }
+
     // Motion study "A notification changes its text": said for a
     // replacement with other words, not for a job's changing text, the same
     // words again or another notification.

@@ -21,5 +21,5 @@ Approved by the maintainer on 2026-12-16 (motion studies "A notification arrives
 ## Open
 
 - The color of a link in a notification's text is Qt's own dark blue: `bodyLabel` in `BeadPill.qml` sets no `linkColor`. It waits for a color readable on the pill from tick-tock-themes (`ThemePalette.link` is there already).
-- A dismissed row's gap still closes at once: not in the approved study.
+- A dismissed row's gap still closes at once: not in the approved study. Decided 2026-12-17 (it slides): `2026-12-17-gap-slide.md`.
 - The animations thread measures the cost on the Dell.

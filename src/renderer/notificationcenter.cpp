@@ -8,6 +8,7 @@
 #include <QJsonObject>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <utility>
 
@@ -591,13 +592,61 @@ void NotificationCenter::findPushed(const std::vector<tn::Id> &list, double step
     }
 }
 
+void NotificationCenter::closeGap(const std::vector<tn::Id> &was, const std::vector<tn::Id> &list, double step, double scrolled, const QRectF &bandWas)
+{
+    // Dismissed from the open list (maintainer, 2026-12-17): the rows close
+    // its gap by sliding, as they make room for a newcomer. Only a dismissal:
+    // a row its app closes, or one snoozed, still goes at once.
+    if (m_dismissing == 0 || m_slideMs <= 0 || was.empty() || std::find(was.begin(), was.end(), m_dismissing) == was.end()
+        || std::find(list.begin(), list.end(), m_dismissing) != list.end()) {
+        return;
+    }
+    QHash<uint, int> at;
+    for (int i = 0; i < int(was.size()); ++i) {
+        at[was[i]] = i;
+    }
+    // Each row's way, from where it was drawn to its place now. Usually the
+    // older ones move one place toward the recall button; scrolled to the
+    // oldest, the list can't go past its end, so the newer ones move the
+    // other way (`scrolled`).
+    const int serial = m_pushSerial + 1;
+    bool moved = false;
+    for (int i = 0; i < int(list.size()); ++i) {
+        if (!at.contains(list[i])) {
+            continue;
+        }
+        const double by = step * (i - at.value(list[i])) + scrolled;
+        if (std::abs(by) < 0.5) {
+            continue;
+        }
+        m_pushed[list[i]] = QPointF(serial, by);
+        moved = true;
+    }
+    if (!moved) {
+        return; // the last row, or the only one
+    }
+    m_pushSerial = serial;
+    m_pushingNow = true;
+    const bool sliding = recallSliding();
+    // A band that gets shorter does so when the rows are in: the last one
+    // is not cut on its way.
+    m_bandHeld = m_gapSliding ? m_bandHeld.united(bandWas) : bandWas;
+    m_gapSliding = true;
+    m_slide.start(m_slideMs + 50); // the last frame may come late
+    if (recallSliding() != sliding) {
+        Q_EMIT recallSlidingChanged(); // before the rows move
+    }
+}
+
 void NotificationCenter::slideDone()
 {
     m_slide.stop();
-    if (m_slideRows == 0) {
+    if (m_slideRows == 0 && !m_gapSliding) {
         return;
     }
     m_slideRows = 0;
+    m_gapSliding = false;
+    m_bandHeld = QRectF();
     Q_EMIT recallSlidingChanged();
     rebuild();
 }
@@ -696,6 +745,8 @@ void NotificationCenter::rebuild()
         // One continuous list (maintainer's decision, 2026-12-01): rows move
         // with the offset, and a row at the band's edge is cut off there.
         const auto list = m_life.recallList();
+        const std::vector<tn::Id> listWas = m_recallBefore;
+        const QRectF bandWas = m_recallBand;
         findPushed(list, g.step.y);
         const int total = int(list.size());
         const int fit = recallFit();
@@ -703,6 +754,7 @@ void NotificationCenter::rebuild()
         const double sign = g.step.y < 0 ? -1 : 1;
         const double half = std::max(m_metrics.bead, m_metrics.pillThickness) / 2; // the bead is the taller
         const bool more = total > fit;
+        const qreal offsetWas = m_recallOffset;
         m_recallOffset = std::clamp<qreal>(m_recallOffset, 0, maxRecallOffset());
         const int shown = std::max(1, std::min(total, fit));
         const double nearY = rg.nearEdge;
@@ -710,6 +762,10 @@ void NotificationCenter::rebuild()
         const double lo = std::min(nearY, farY), hi = std::max(nearY, farY);
         const double width = m_screen.isEmpty() ? 1e6 : m_screen.width();
         m_recallBand = QRectF(0, lo, width, hi - lo);
+        closeGap(listWas, list, g.step.y, -sign * (m_recallOffset - offsetWas), bandWas);
+        if (m_gapSliding) {
+            m_recallBand = m_recallBand.united(m_bandHeld);
+        }
         m_recallControls = QPointF(rg.controls.x, rg.controls.y);
         m_recallMoreAt = QPointF(g.first.x, farY + sign * (m_metrics.gap + kControlsHeight * m_metrics.scale / 2));
         for (int i = 0; i < total; ++i) {
@@ -1084,7 +1140,11 @@ void NotificationCenter::setRecallOpen(bool open)
     m_pushed.clear();
     m_fresh.clear();
     m_slide.stop();
-    if (std::exchange(m_slideRows, 0) > 0) {
+    const bool sliding = recallSliding();
+    m_slideRows = 0;
+    m_gapSliding = false;
+    m_bandHeld = QRectF();
+    if (sliding) {
         Q_EMIT recallSlidingChanged();
     }
     m_recallOffset = 0; // opens on the newest
@@ -1223,9 +1283,11 @@ void NotificationCenter::reply(uint id, const QString &text)
 
 void NotificationCenter::dismiss(uint id)
 {
+    m_dismissing = recallOpen() ? id : 0; // its gap closes by sliding (closeGap)
     Q_EMIT closeRequested(id);
     note(u"dismiss:%1"_s.arg(id));
     remove(id);
+    m_dismissing = 0;
 }
 
 void NotificationCenter::snooze(uint id, const QString &choice)
