@@ -182,7 +182,9 @@ Item {
     // everything else here and keeps the pointer (maintainer, 2026-12-04).
     readonly property bool raised: expanded || pill.height > thick + 0.5 || pill.width > pillLen + 0.5
     // Leaving, the older rows pass behind the newer ones.
-    z: expanded ? 3 : raised ? 2 : leaving >= 0 ? leaving / 1000 : 1
+    // Fading where it was, below the rows that slide into its place, so they
+    // stay readable on their way.
+    z: gone === true ? 0.5 : expanded ? 3 : raised ? 2 : leaving >= 0 ? leaving / 1000 : 1
     onRaisedChanged: host.setRaised(bp, raised)
     // Recall rows follow the scroll directly.
     // Following The Timepiece's move, in its time and easing.
