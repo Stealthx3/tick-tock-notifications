@@ -293,6 +293,7 @@ What this project adds:
 | `lifecycle` | `notify-send` sends a notification and it arrives as a pill whose bead stands over the recall button. It is still showing at 2 s and docked after 3 s, the hide delay from the settings file (the default is 5 s). `Waiting` goes from 0 to 1, The Timepiece's recall button shows 1, and the surface unmaps. A click on The Timepiece's real recall button opens recall with the notification in it; a second click closes it, and it is still waiting. |
 | `pie` | A right-click on a pill opens the notification pie: Copy, Settings (dimmed), App actions, Open (dimmed), Reply (dimmed), Snooze, Mute app, Dismiss. Its arc waits past the hide delay while the pie is open. Esc closes it. Dismiss closes the notification, and the app gets `NotificationClosed(id, 2)`. |
 | `quickreply` | Hovering holds the arc past the hide delay and expands the pill. A quick reply sends `ActionInvoked(id, "yes")`. An app with inline reply: Reply, typing "ok", then Enter sends `NotificationReplied(id, "ok")`. |
+| `links` | A link in an expanded pill's body is drawn in the theme's link color, at least 4.5:1 against the pill, and underlined (`tests/e2e/linkcheck.py`; 2026-12-16, `docs/status/2026-12-16-link-color.md`). |
 | `kinds` | A call (`call.incoming`) has no countdown, and Answer sends `ActionInvoked(id, "accept")`. Two from one app share a bead with the count 2. A KIO-style job reaches its bead as a download at 60 %. |
 | `history` | Three notifications from two apps: the history pie has one slice per app. |
 

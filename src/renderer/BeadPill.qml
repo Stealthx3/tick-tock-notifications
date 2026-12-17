@@ -567,6 +567,7 @@ Item {
                 }
                 Text {
                     id: bodyLabel
+                    objectName: "body"
                     visible: bp.count <= 1
                     width: parent.width
                     Accessible.ignored: true
@@ -577,6 +578,8 @@ Item {
                     elide: Text.ElideRight
                     font.pixelSize: bp.bodySize
                     color: themePalette.windowText
+                    // Qt's own is #0000ff whatever the palette says: 2.2:1 here.
+                    linkColor: themePalette.link
                 }
             }
             Image {

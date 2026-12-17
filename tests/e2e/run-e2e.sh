@@ -35,6 +35,8 @@
 #               turning over; the rows leaving; an expanded row beside them
 #   bead        The Timepiece folded to its bead (a maximized window): pills
 #               still run down and dock, also after the bead opened
+#   links       a link in an expanded pill's body: readable on the pill
+#               (WCAG 4.5:1) and underlined (tests/e2e/linkcheck.py)
 # Apps are played by notify-send (or gdbus, the same D-Bus call, where
 # libnotify is not installed) and a job client; the state is read from the
 # host's D-Bus object (org.ticktock.Notifications).
