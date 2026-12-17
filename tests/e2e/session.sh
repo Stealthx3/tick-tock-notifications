@@ -1673,6 +1673,27 @@ bead)
         kill "$win"
     fi
     ;;
+links)
+    # A link in a body (the server offers body-hyperlinks): on the dark pill
+    # in the theme's link color, readable at WCAG AA (4.5:1 against the pill)
+    # and told from the plain text by its underline (or 3:1 against it).
+    id=$(send "Mail" "Receipts" 'Your <a href="https://ticktock.invalid/receipt">receipt for order 1024</a> is ready.' "$noactions")
+    waitmatch Beads "*:$id:*" 20
+    pill=$(call ItemCenter string:pill)
+    "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 1500
+    body=$(call ItemRect string:body); info "body at $body"
+    checkmatch body-shown "*,*,*,*" "$body"
+    call Snapshot "string:$h/links.png" >/dev/null
+    if command -v python3 >/dev/null; then
+        seen=$(python3 "$(dirname "$0")/linkcheck.py" "$h/links.png" "$body" 2>>"$h/linkcheck.log"); info "link: $seen"
+        val() { echo "$seen" | tr ' ' '\n' | sed -n "s/^$1=//p"; }
+        checkmatch link-drawn "#*" "$(val link)"
+        check link-readable yes "$(awk -v c="$(val contrast)" 'BEGIN { print (c + 0 >= 4.5) ? "yes" : "no" }')"
+        check link-told-from-text yes "$(awk -v u="$(val underline)" -v t="$(val vstext)" 'BEGIN { print (u + 0 >= 12 || t + 0 >= 3) ? "yes" : "no" }')"
+    else
+        info "no python3: the link's color not checked"
+    fi
+    ;;
 esac
 echo done >>"$r"
 exit 0
