@@ -8,10 +8,10 @@
   "items": [
     { "id": "copy", "label": "Copy", "icon": "tt-copy" },
     { "id": "settings", "label": "Settings", "icon": "tt-settings" },
-    { "id": "actions", "label": "App actions", "icon": "application-menu" },
+    { "id": "actions", "label": "App actions", "icon": "tt-widgetactions" },
     { "id": "open", "label": "Open", "icon": "tt-open" },
     { "id": "reply", "label": "Reply", "icon": "tt-reply" },
-    { "id": "snooze", "label": "Snooze" },
+    { "id": "snooze", "label": "Snooze", "icon": "tt-timer" },
     { "id": "mute", "label": "Mute app", "icon": "tt-mute" },
     { "id": "dismiss", "label": "Dismiss", "icon": "tt-close", "fixed": true }
   ],

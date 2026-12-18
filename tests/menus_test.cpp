@@ -87,12 +87,21 @@ private Q_SLOTS:
         const QJsonObject d = QJsonDocument::fromJson(f.readAll()).object();
         NotificationMenuInput in;
         const QJsonObject menu = QJsonDocument::fromJson(QByteArray::fromStdString(notificationMenu(in))).object().value(QLatin1String("menu")).toObject();
-        QStringList built, offered, layout;
+        QStringList built, offered, layout, builtIcons, offeredIcons;
         for (const QJsonValue &v : menu.value(QLatin1String("items")).toArray()) {
             built << v.toObject().value(QLatin1String("id")).toString();
+            builtIcons << v.toObject().value(QLatin1String("icon")).toString();
         }
         for (const QJsonValue &v : d.value(QLatin1String("items")).toArray()) {
             offered << v.toObject().value(QLatin1String("id")).toString();
+            offeredIcons << v.toObject().value(QLatin1String("icon")).toString();
+        }
+        // Every slice draws the icon set's glyph (artbook edition 5.17, pp. 18
+        // and 19): App actions and Snooze too, the same in the pie and in the
+        // descriptor the editor shows.
+        QCOMPARE(offeredIcons, builtIcons);
+        for (const QString &icon : std::as_const(builtIcons)) {
+            QVERIFY2(icon.startsWith(QLatin1String("tt-")), qPrintable(icon));
         }
         for (const QJsonValue &v : d.value(QLatin1String("layout")).toArray()) {
             layout << v.toString().mid(5);
