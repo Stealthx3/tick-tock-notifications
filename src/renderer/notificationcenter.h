@@ -388,7 +388,8 @@ private:
         Ms until;
     };
     QList<Docking> m_docking;
-    QHash<QString, QString> m_beadKeys; // app -> key of its bead showing now
+    QHash<QString, QString> m_beadKeys; // beadGroup -> key of its bead showing now
+    QString beadGroup(uint id) const;
     int m_keySerial = 0;
     QVariantMap m_appDelays;
     QStringList m_muted;

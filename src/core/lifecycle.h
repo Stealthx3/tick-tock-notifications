@@ -185,7 +185,8 @@ public:
     double fraction(Id id, Ms now) const;
     bool isHeld(Id id) const;
     /// One bead per app among those showing, newest bead first; each bead's
-    /// ids newest first (the first one's pill is the one shown).
+    /// ids newest first (the first one's pill is the one shown). An incoming
+    /// call has a bead of its own.
     std::vector<std::vector<Id>> beads() const;
     /// Docked ones, newest first: the recall button's count (rule 6.3).
     std::vector<Id> waiting() const;

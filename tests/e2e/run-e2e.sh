@@ -38,6 +38,9 @@
 #               turning over; the rows leaving; an expanded row beside them
 #   bead        The Timepiece folded to its bead (a maximized window): pills
 #               still run down and dock, also after the bead opened
+#   kdeconnect  KDE Connect's phone call (its event callReceived) is an
+#               incoming call with its Mute button; its other notifications are
+#               not; over a fullscreen app only a call is seen and heard
 #   links       a link in an expanded pill's body: readable on the pill
 #               (WCAG 4.5:1) and underlined (tests/e2e/linkcheck.py)
 # Apps are played by notify-send (or gdbus, the same D-Bus call, where

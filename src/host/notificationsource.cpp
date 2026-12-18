@@ -62,10 +62,22 @@ QString unwrap(const QString &body)
     return s.trimmed();
 }
 
+// KDE Connect's incoming phone call (kdeconnect-kde, plugins/telephony): a
+// KNotification of its notifyrc ("kdeconnect") event callReceived, sent from
+// kdeconnectd (desktop entry org.kde.kdeconnect.daemon), with no category.
+// Its one action, while the phone rings, mutes the phone's ringtone ("Mute
+// Call"). A missed call is another event (missedCall): a plain notification.
+bool isKdeConnectCall(const Notification &n)
+{
+    return n.eventId() == u"callReceived"_s && (n.notifyRcName() == u"kdeconnect"_s || n.desktopEntry() == u"org.kde.kdeconnect.daemon"_s);
+}
+
 QString kindOf(const Notification &n)
 {
     const QString cat = n.category();
-    if (cat == u"call.incoming"_s || cat == u"x-kde.call.incoming"_s) {
+    // An incoming call, the only kind that breaks through a fullscreen app
+    // (maintainer, 2026-12-17), from any app, KDE Connect's phone calls too.
+    if (cat == u"call.incoming"_s || cat == u"x-kde.call.incoming"_s || isKdeConnectCall(n)) {
         return u"call"_s;
     }
     // PLACEHOLDER (open point): no standard marks a reminder or carries its
@@ -124,8 +136,16 @@ QVariantMap NotificationSource::toMap(const Notification &n) const
     QVariantList actions;
     const QStringList names = n.actionNames();
     const QStringList labels = n.actionLabels();
+    // A call's buttons by what they do (BeadPill.qml): a call.incoming app's
+    // first two are Answer and Decline, in its order; KDE Connect's phone
+    // call offers neither, only muting the phone's ringtone.
+    const bool kdeConnectCall = isKdeConnectCall(n);
     for (int i = 0; i < names.size(); ++i) {
-        actions << QVariantMap{{u"key"_s, names[i]}, {u"label"_s, labels.value(i)}};
+        QVariantMap action{{u"key"_s, names[i]}, {u"label"_s, labels.value(i)}};
+        if (kdeConnectCall && i == 0) {
+            action.insert(u"role"_s, u"mute"_s);
+        }
+        actions << action;
     }
     const QString appName = n.applicationName();
     const QString key = n.desktopEntry().isEmpty() ? appName : n.desktopEntry();

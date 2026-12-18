@@ -112,6 +112,39 @@ private Q_SLOTS:
         QCOMPARE(c.beads()->get(0).value(u"title"_s).toString(), u"Chat · 2 new"_s);
     }
 
+    void aCallHasABeadOfItsOwn()
+    {
+        // KDE Connect brings a phone's calls and its other notifications
+        // under one app: the call keeps its own bead (ring, buttons), before
+        // and after the others, and they keep sharing theirs.
+        NotificationCenter c;
+        c.advance(0);
+        const QString kdc = u"org.kde.kdeconnect.daemon"_s;
+        const QVariantList mute{QVariantMap{{u"key"_s, u"1"_s}, {u"label"_s, u"Mute Call"_s}, {u"role"_s, u"mute"_s}}};
+        c.add(note(1, kdc, u"Chat"_s));
+        c.add(note(2, kdc, u"Phone"_s, {{u"kind"_s, u"call"_s}, {u"persistent"_s, true}, {u"actions"_s, mute}}));
+        c.add(note(3, kdc, u"Chat"_s));
+        QCOMPARE(c.beads()->count(), 2);
+        QVariantMap call, rest;
+        for (int i = 0; i < c.beads()->count(); ++i) {
+            const QVariantMap r = c.beads()->get(i);
+            (r.value(u"kind"_s).toString() == u"call"_s ? call : rest) = r;
+        }
+        QCOMPARE(call.value(u"ids"_s).toList(), QVariantList{2u});
+        QCOMPARE(rest.value(u"kind"_s).toString(), u"plain"_s);
+        QCOMPARE(rest.value(u"count"_s).toInt(), 2);
+        QVERIFY(call.value(u"key"_s) != rest.value(u"key"_s));
+        // Its action keeps what it does, for the pill's button.
+        QCOMPARE(c.quickReplies(2).value(0).toMap().value(u"role"_s).toString(), u"mute"_s);
+        // The others run down and dock; the call stays.
+        c.advance(60 * 1000);
+        QCOMPARE(c.phase(1), u"docked"_s);
+        QCOMPARE(c.phase(3), u"docked"_s);
+        QCOMPARE(c.phase(2), u"showing"_s);
+        QCOMPARE(c.beads()->count(), 1);
+        QCOMPARE(c.beads()->get(0).value(u"kind"_s).toString(), u"call"_s);
+    }
+
     void aGroupIsSummarized()
     {
         NotificationCenter c;

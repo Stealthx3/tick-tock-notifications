@@ -88,6 +88,8 @@ Item {
     readonly property int grow: center.pillGrowth // +1 down, -1 up
     readonly property real ms: inRecall ? host.recallScale : host.notificationScale
     readonly property bool isCall: kind === "call"
+    /// A call's buttons in the pill: the app's first two actions.
+    readonly property int callButtons: isCall ? Math.min(2, quick.filter(q => q.key !== "reply").length) : 0
     readonly property bool hovered: hover.hovered
     readonly property bool replying: host.replyingTo === nid && nid > 0
     readonly property bool expanded: (hovered || replying || host.pieFor === nid) && !docking && !landing && leaving < 0
@@ -186,6 +188,10 @@ Item {
     // stay readable on their way.
     z: gone === true ? 0.5 : expanded ? 3 : raised ? 2 : leaving >= 0 ? leaving / 1000 : 1
     onRaisedChanged: host.setRaised(bp, raised)
+    // An incoming call on screen as a bead and pill: it breaks through a
+    // fullscreen app (maintainer, 2026-12-17; NotificationLayer.qml).
+    readonly property bool ringing: isCall && !inRecall && !docking && !landing && leaving < 0 && gone !== true
+    onRingingChanged: host.setRinging(bp, ringing)
     // Recall rows follow the scroll directly.
     // Following The Timepiece's move, in its time and easing.
     readonly property int moveMs: host.followMs > 0 ? host.followMs : 320 * bp.ms
@@ -303,12 +309,15 @@ Item {
     Component.onCompleted: {
         enter()
         made = true
+        if (ringing)
+            host.setRinging(bp, true)
         host.regionChanged()
         // The arrival is announced by the layer, for every one that arrives
         // (a bead's later ones and replacements too; NT-16).
     }
     Component.onDestruction: {
         host.setRaised(bp, false)
+        host.setRinging(bp, false)
         if (heldId > 0)
             center.hold(heldId, false)
         host.regionChanged()
@@ -444,7 +453,7 @@ Item {
             // The pill as drawn, so nothing sits past its rounded ends while
             // its width animates (NT-09); a call keeps room for its buttons,
             // expanded too (NT-37).
-            width: Math.max(0, pill.width - bp.px(48) - (bp.isCall ? bp.px(110) : 0))
+            width: Math.max(0, pill.width - bp.px(48) - (bp.callButtons > 0 ? bp.px(54 * bp.callButtons + 2) : 0))
             // Everything below (or, growing up, above) the first line.
             readonly property real restHeight: bodyText.height + preview.height + progressText.height
                 + replies.height + replyField.height
@@ -702,12 +711,16 @@ Item {
         }
 
         // A call: Answer and Decline in the pill (rule 6.8). Interpretation:
-        // the app's first two actions, in its order.
+        // the app's first two actions, in its order. An action that says what
+        // it does (`role`, from the host) is drawn as that: KDE Connect's
+        // phone call has only "mute", which mutes the phone's ringtone.
         Repeater {
             model: bp.isCall ? bp.quick.filter(q => q.key !== "reply").slice(0, 2) : []
             delegate: Rectangle {
+                id: callButton
                 required property var modelData
                 required property int index
+                readonly property string role: modelData.role || (index === 0 ? "answer" : "decline")
                 objectName: "call-" + modelData.key
                 antialiasing: true
                 visible: !bp.docking
@@ -717,11 +730,51 @@ Item {
                 // On the first line, wherever the pill grew.
                 y: (bp.grow > 0 ? 0 : pill.height - bp.thick) + (bp.thick - height) / 2
                 width: bp.px(44); height: width; radius: width / 2
-                color: index === 0 ? "#2f7d57" : "#8c2f2f" // PLACEHOLDER: the plate's
+                // PLACEHOLDER: the plate's green and red. Mute has no plate
+                // (nt-variants draws Answer and Decline only): a neutral grey
+                // until tick-tock-themes draws it.
+                color: role === "answer" ? "#2f7d57" : role === "decline" ? "#8c2f2f" : "#5a5f66"
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.label
                 Accessible.onPressAction: bp.center.invoke(bp.nid, modelData.key)
-                Text { Accessible.ignored: true; anchors.centerIn: parent; text: parent.index === 0 ? "\u2713" : "\u2715"; color: "white"; font.pixelSize: bp.px(20) }
+                Text {
+                    Accessible.ignored: true
+                    anchors.centerIn: parent
+                    visible: callButton.role !== "mute"
+                    text: callButton.role === "answer" ? "\u2713" : "\u2715" // check, cross
+                    color: "white"
+                    font.pixelSize: bp.px(20)
+                }
+                // Mute: a white speaker with a cross, drawn (icon themes draw
+                // theirs dark, unreadable on the button). PLACEHOLDER glyph.
+                Shape {
+                    id: muteGlyph
+                    visible: callButton.role === "mute"
+                    anchors.centerIn: parent
+                    width: bp.px(22); height: width
+                    preferredRendererType: Shape.CurveRenderer
+                    readonly property real u: width / 22
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillColor: "white"
+                        startX: 2 * muteGlyph.u; startY: 8 * muteGlyph.u
+                        PathLine { x: 6 * muteGlyph.u; y: 8 * muteGlyph.u }
+                        PathLine { x: 11 * muteGlyph.u; y: 3 * muteGlyph.u }
+                        PathLine { x: 11 * muteGlyph.u; y: 19 * muteGlyph.u }
+                        PathLine { x: 6 * muteGlyph.u; y: 14 * muteGlyph.u }
+                        PathLine { x: 2 * muteGlyph.u; y: 14 * muteGlyph.u }
+                    }
+                    ShapePath {
+                        strokeColor: "white"
+                        strokeWidth: Math.max(1.5, 2 * muteGlyph.u)
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        startX: 14 * muteGlyph.u; startY: 8 * muteGlyph.u
+                        PathLine { x: 20 * muteGlyph.u; y: 14 * muteGlyph.u }
+                        PathMove { x: 20 * muteGlyph.u; y: 8 * muteGlyph.u }
+                        PathLine { x: 14 * muteGlyph.u; y: 14 * muteGlyph.u }
+                    }
+                }
                 MouseArea { anchors.fill: parent; onClicked: bp.center.invoke(bp.nid, parent.modelData.key) }
             }
         }

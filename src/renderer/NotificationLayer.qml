@@ -69,6 +69,20 @@ Item {
         raisedPills = on ? others.concat([item]) : others
         regionChanged()
     }
+    /// Over a fullscreen app only an incoming call breaks through, its sound
+    /// and its bead and pill; everything else stays quiet (maintainer,
+    /// 2026-12-17). The host sets `behindFullscreen` while The Timepiece says
+    /// it is behind a fullscreen window; the other beads are hidden then, and
+    /// while a call rings (`callOverFullscreen`) the host puts the surface on
+    /// the overlay layer, above that window.
+    property bool behindFullscreen: false
+    property var ringing: []
+    function setRinging(item, on) {
+        if (ringing.includes(item) !== on)
+            ringing = on ? ringing.concat([item]) : ringing.filter(p => p !== item)
+    }
+    readonly property bool callOverFullscreen: behindFullscreen && ringing.length > 0
+    onBehindFullscreenChanged: regionChanged()
     /// Where it takes the pointer, and what of it is drawn (tests).
     function expandedRect() { return expandedPill ? expandedPill.hitRect : Qt.rect(0, 0, 0, 0) }
     function expandedShown() { return expandedPill ? expandedPill.shownPillRect() : Qt.rect(0, 0, 0, 0) }
@@ -292,7 +306,8 @@ Item {
         delegate: BeadPill {
             host: root
             // While recall is open the list shows them all (rule 6.6).
-            visible: !root.center.recallOpen || docking
+            // Behind a fullscreen app only a call is seen (callOverFullscreen).
+            visible: (!root.center.recallOpen || docking) && (!root.behindFullscreen || isCall)
         }
     }
 
@@ -616,14 +631,15 @@ Item {
             + (b.activeFocus ? "focused " : "") + b.aim.toFixed(2) + " " + b.press.toFixed(2) + " " + b.turn.toFixed(2)
     }
 
-    /// Tests: each row as it is drawn now, the open list's or the beads':
+    /// Tests: each row as it is drawn now, the open list's or the beads'
+    /// (those hidden, behind a fullscreen app, left out):
     /// "id:y:opacity:the text's opacity:how full the arc is", y being the bead's center.
     function rowsDrawn() {
         const out = []
         const rep = center.recallOpen ? recallRepeater : beadRepeater
         for (let i = 0; i < rep.count; ++i) {
             const it = rep.itemAt(i)
-            if (it)
+            if (it && it.visible)
                 out.push(it.nid + ":" + Math.round(it.mapToItem(root, 0, 0).y) + ":" + it.opacity.toFixed(2) + ":" + it.textShown.toFixed(2) + ":" + it.arcShown.toFixed(3))
         }
         return out.join(" ")

@@ -235,6 +235,7 @@ public:
         connect(m_layer, SIGNAL(wantsKeyboardChanged()), this, SLOT(applyKeyboard()));
         connect(m_center, SIGNAL(changed()), this, SLOT(onChanged()));
         connect(m_layer, SIGNAL(pillExpandedChanged()), this, SLOT(applyLayer()));
+        connect(m_layer, SIGNAL(callOverFullscreenChanged()), this, SLOT(applyLayer()));
         // A pie closing on its own (Esc, or dismissed because another pie
         // opened anywhere in the session: one pie at a time) hides the
         // surface when nothing else is on it.
@@ -749,10 +750,12 @@ private Q_SLOTS:
         commitStateForTests();
     }
     /// While a pill is expanded the surface is on the overlay layer, above
-    /// The Timepiece's and other top-layer surfaces; otherwise on top.
+    /// The Timepiece's and other top-layer surfaces; otherwise on top. An
+    /// incoming call ringing behind a fullscreen app has it there too, above
+    /// that app (maintainer, 2026-12-17: only calls break through).
     void applyLayer()
     {
-        const bool overlay = m_layer->property("pillExpanded").toBool();
+        const bool overlay = m_layer->property("pillExpanded").toBool() || m_layer->property("callOverFullscreen").toBool();
         if (overlay == m_overlay) {
             return;
         }
@@ -825,8 +828,9 @@ private Q_SLOTS:
     /// and so is this surface, unless an expanded pill has it above.
     void applyShown()
     {
-        const bool behind = m_timepiece.value(u"Presence"_s).toString() == u"behind"_s && !m_overlay;
-        m_layer->setProperty("surfaceShown", m_window->isExposed() && !m_locked && !behind);
+        const bool fullscreen = m_timepiece.value(u"Presence"_s).toString() == u"behind"_s;
+        m_layer->setProperty("behindFullscreen", fullscreen);
+        m_layer->setProperty("surfaceShown", m_window->isExposed() && !m_locked && !(fullscreen && !m_overlay));
     }
     /// What it announced, taken as it is: its signals and answers come in
     /// the order it sent them.

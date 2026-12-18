@@ -1173,6 +1173,85 @@ sound)
         info "no Timepiece here: the fullscreen part not run"
     fi
     ;;
+kdeconnect)
+    # KDE Connect's phone calls are incoming calls (maintainer, 2026-12-17).
+    # kdeconnectd sends them as KDE Connect's notifyrc event callReceived
+    # (kdeconnect-kde, plugins/telephony): no call category, never expiring,
+    # one action while it rings, "Mute Call" (key "1"), which mutes the
+    # phone's ringtone. Played here as kdeconnectd sends it.
+    kdc() { # event summary body [actions] [timeout]
+        send "KDE Connect" "$2" "$3" "${4:-$noactions}" \
+            "{'desktop-entry': <'org.kde.kdeconnect.daemon'>, 'x-kde-appname': <'kdeconnect'>, 'x-kde-eventId': <'$1'>}" "${5:--1}"
+    }
+    drawn() { call RowsDrawn | tr ' ' '\n' | cut -d: -f1 | tr '\n' ' ' | sed 's/ $//'; }
+    cid=$(kdc callReceived "Phone" "Incoming call from Carol" '["1","Mute Call"]' 0)
+    waitmatch Beads "*:$cid:*" 20
+    checkmatch kdeconnect-call-is-a-call "*:$cid:*:call:1:*" "$(prop Beads)"
+    sleep 4
+    # Its app is the desktop entry where KDE Connect is installed, else its
+    # name (the server keeps only a desktop entry it knows).
+    checkmatch kdeconnect-call-has-no-countdown "*$cid:*:showing*" "$(prop State)"
+    check no-answer-button "" "$(call ItemCenter string:call-accept)"
+    call Snapshot "string:$h/kdeconnect-call.png" >/dev/null
+    m=$(call ItemCenter string:call-1); info "Mute at $m"
+    check mute-button-shown yes "$([ -n "$m" ] && echo yes || echo no)"
+    pill=$(call ItemCenter string:pill)
+    "$TT_FAKE" move "$(xof "$pill")" "$(yof "$pill")" sleep 300 move "$(xof "$m")" "$(yof "$m")" sleep 150 click left sleep 600
+    check muted "action:$cid:1" "$(prop LastAction)"
+    checkmatch kdeconnect-gets-mute "*ActionInvoked*uint32 $cid*\"1\"*" "$(signals | tr '\n' ' ')"
+    "$TT_FAKE" move 20 20 sleep 200
+    # Its other notifications are not calls: a missed call, a phone app's.
+    mid=$(kdc missedCall "Phone" "Missed call from Carol")
+    waitmatch Beads "*:$mid*" 20
+    checkmatch missed-call-is-plain "*:$mid*:plain:*" "$(prop Beads)"
+    oid=$(kdc notification "Chat" "Hello from the phone")
+    waitmatch Beads "*:$oid*" 20
+    checkmatch kdeconnect-notification-is-plain "*:$oid*:plain:*" "$(prop Beads)"
+    # A native call, for the look beside it (shots).
+    nid=$(send "Phone" "Incoming call" "Carol" '["accept","Answer","reject","Decline"]' '{"category": <"call.incoming">, "urgency": <byte 2>}' 0)
+    waitmatch Beads "*:$nid:*" 20; sleep 1
+    call Snapshot "string:$h/native-call.png" >/dev/null
+    call ClearAll >/dev/null; sleep 1
+    # Over a fullscreen app (The Timepiece says it is behind one) only an
+    # incoming call breaks through, its sound and its bead and pill; an
+    # ordinary KDE Connect notification stays quiet and out of sight.
+    if [ -n "$TT_TIMEPIECE" ]; then
+        "$TT_TESTWIN" Cover --fullscreen >"$h/window.log" 2>&1 & win=$!
+        i=0; while [ "$i" -lt 50 ] && [ "$(tprop Presence)" != behind ]; do sleep 0.1; i=$((i + 1)); done
+        check behind-a-full-screen-window behind "$(tprop Presence)"
+        sleep 0.5
+        oid=$(kdc notification "Chat" "Over a game")
+        waitmatch Beads "*:$oid*" 20; sleep 0.5
+        check notification-silent-over-full-screen "notificationArrive silent" "$(prop LastSound)"
+        check notification-not-drawn-over-it "" "$(drawn)"
+        check surface-stays-below top "$(prop Layer)"
+        cid=$(kdc callReceived "Phone" "Incoming call from Carol" '["1","Mute Call"]' 0)
+        waitmatch Beads "*:$cid:*" 20
+        checkmatch kdeconnect-call-sounds-over-it "notificationArrive [am]*" "$(prop LastSound)"
+        waitmatch Layer overlay 20
+        check kdeconnect-call-above-it overlay "$(prop Layer)"
+        sleep 1
+        check only-the-call-drawn "$cid" "$(drawn)"
+        checkmatch the-call-takes-the-pointer "?*" "$(prop InputRegion)"
+        call Snapshot "string:$h/kdeconnect-call-over-fullscreen.png" >/dev/null
+        # Answered on the phone ("talking"): kdeconnectd closes it.
+        gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \
+            -m org.freedesktop.Notifications.CloseNotification "$cid" >/dev/null
+        waitmatch Layer top 20
+        check below-again-once-it-ends top "$(prop Layer)"
+        check nothing-drawn-again "" "$(drawn)"
+        # A native call breaks through the same way.
+        nid=$(send "Phone" "Incoming call" "Carol" '["accept","Answer","reject","Decline"]' '{"category": <"call.incoming">, "urgency": <byte 2>}' 0)
+        waitmatch Layer overlay 20
+        check native-call-above-it overlay "$(prop Layer)"
+        check only-the-native-call-drawn "$nid" "$(drawn)"
+        kill "$win"; i=0; while [ "$i" -lt 50 ] && [ "$(tprop Presence)" = behind ]; do sleep 0.1; i=$((i + 1)); done
+        sleep 0.5
+        checkmatch the-call-drawn-after "*$nid*" "$(drawn)"
+    else
+        info "no Timepiece here: the fullscreen part not run"
+    fi
+    ;;
 speed)
     # The shell's animation speed, read from ticktockrc and reread.
     check slower-from-settings "double 2" "$(prop MotionScale)"
