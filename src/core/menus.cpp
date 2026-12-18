@@ -161,7 +161,8 @@ std::string notificationMenu(const NotificationMenuInput &in)
     Item actions;
     actions.id = "actions";
     actions.label = "App actions";
-    actions.icon = "application-menu";
+    // The icon set's App actions (artbook edition 5.17, p. 18).
+    actions.icon = "tt-widgetactions";
     if (live && !in.actions.empty()) {
         for (std::size_t i = 0; i < in.actions.size(); ++i) {
             actions.items.push_back(leaf("action-" + std::to_string(i), in.actions[i].label, {}, "notification.action", {{"id", id}, {"key", in.actions[i].key}}));
@@ -179,6 +180,7 @@ std::string notificationMenu(const NotificationMenuInput &in)
     Item snooze;
     snooze.id = "snooze";
     snooze.label = "Snooze";
+    snooze.icon = "tt-timer"; // the icon set's Snooze (artbook edition 5.17, p. 19)
     const char *labels[] = {"10 min", "1 hour", "Tonight", "Tomorrow"};
     for (std::size_t i = 0; i < snoozeChoices().size(); ++i) {
         snooze.items.push_back(leaf(snoozeChoices()[i], labels[i], {}, "notification.snooze", {{"id", id}, {"choice", snoozeChoices()[i]}}));
