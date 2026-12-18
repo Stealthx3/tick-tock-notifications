@@ -942,6 +942,14 @@ gapslide)
     frames() { call Glasses >/dev/null; sleep "$1"; call Glasses | cut -d' ' -f1; }
     # Within this far of the way from a to b at the first sample (0 there).
     started() { echo "$1" | awk -v a="$2" -v b="$3" '{ d = ($1 - a) / (b - a); print (d >= 0 && d < 0.9 ? "yes" : "no: " d) }'; }
+    # Once nothing is drawn for 0.25 s (at most 3 s): what moved has settled.
+    settles() { tries=0; while [ "$tries" -lt 12 ]; do [ "$(frames 0.25)" = 0 ] && echo yes && return; tries=$((tries + 1)); done; echo "no: still drawing 3 s later"; }
+    # The last sample once the slide has settled, so its end is read there
+    # and not at a fixed time: on a busy machine a slide may end late.
+    settled() { # name
+        check "$1-settles" yes "$(settles)"
+        drawn >>"$h/samples"; echo >>"$h/samples"; sed 's/^ *//' "$h/samples" | grep . >"$h/samples-$1"
+    }
     i=0; while [ "$i" -lt 20 ]; do i=$((i + 1)); send "App$i" "n$i" "b" >/dev/null; done
     sleep 1
     call ToggleRecall >/dev/null; sleep 4
@@ -974,6 +982,11 @@ gapslide)
     check from-its-place "yes" "$(started "$(of "$third" 2)" "$y3" "$y2")"
     check one-less "$((many))" "$(placed | wc -w)"
     check at-rest "$(placed)" "$(at_rest)"
+    # The rows are at rest, but the pie's own close (the theme's, also ten
+    # times as long here: about 4 s from the release) may still be drawing
+    # its last frames: it once ran into the second counted below. Once that
+    # is over too, nothing runs.
+    check the-pie-closes-too yes "$(settles)"
     check nothing-runs-after "0" "$(frames 1)"
     # Two more quickly, the second while the first still slides: one row
     # comes down two places, from where it is, and never goes back.
@@ -994,10 +1007,10 @@ gapslide)
     }
     y2=$(nth 2 2); two=$(nth 2 1); next=$(nth 3 1)
     gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.CloseNotification "$two" >/dev/null
-    sample 4 closed; gapof closed "$two"
+    sample 4 closed; settled closed; gapof closed "$two"
     y2=$(nth 2 2); two=$(nth 2 1); next=$(nth 3 1)
     call SnoozeForTests "uint32:$two" string:10min >/dev/null
-    sample 4 snoozed; gapof snoozed "$two"
+    sample 4 snoozed; settled snoozed; gapof snoozed "$two"
     checkmatch snoozed-waits "*$two:*:snoozed*" "$(prop State)"
     # Scrolled to the oldest, the oldest goes: the list can't go past its
     # end, so the newer ones go one place the other way.
