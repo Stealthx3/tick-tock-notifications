@@ -551,6 +551,16 @@ icon)
     id=$(TT_ICON=no-such-icon-anywhere send "Notes" "No icon" "Body" "$noactions")
     waitmatch Beads "*:$id:*" 20
     check letter-without-one "" "$(call ItemCenter string:app-icon)"
+    # A line icon is white on the app's color, as the letter is. call-start is
+    # one of Ember's glyphs, whose file is black.
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \
+        -m org.freedesktop.Notifications.CloseNotification "$id" >/dev/null
+    waitmatch State "" 20
+    id=$(TT_ICON=call-start send "Phone" "A line icon" "Body" "$noactions")
+    waitmatch Beads "*:$id:*" 20
+    sleep 1 # arrived, and drawn
+    call Snapshot "string:$h/line-icon.png" >/dev/null
+    edgecheck line-icon-white "$h/line-icon.png" "$(call ItemRect string:app-icon)" ink 20
     # NT-32: the app's own image (the image-path hint; a snapshot is a PNG
     # to hand) shows as the expanded pill's preview.
     gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \

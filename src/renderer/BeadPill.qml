@@ -841,6 +841,10 @@ Item {
             width: Math.round(beadItem.disc * 0.55)
             height: width
             name: bp.appIcon || ""
+            // A line icon is white on the app's color, as the letter is: Ember's
+            // own otherwise take the window text color, dark in a light scheme,
+            // and any other stays the black of its file (call-start).
+            color: "white"
             visible: valid
         }
         Text {
