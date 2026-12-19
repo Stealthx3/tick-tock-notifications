@@ -730,50 +730,30 @@ Item {
                 // On the first line, wherever the pill grew.
                 y: (bp.grow > 0 ? 0 : pill.height - bp.thick) + (bp.thick - height) / 2
                 width: bp.px(44); height: width; radius: width / 2
-                // PLACEHOLDER: the plate's green and red. Mute has no plate
-                // (nt-variants draws Answer and Decline only): a neutral grey
-                // until tick-tock-themes draws it.
+                // PLACEHOLDER: the plate's green and red; Mute, which has no
+                // plate, is a neutral grey.
                 color: role === "answer" ? "#2f7d57" : role === "decline" ? "#8c2f2f" : "#5a5f66"
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.label
                 Accessible.onPressAction: bp.center.invoke(bp.nid, modelData.key)
-                Text {
+                // A handset to answer, one laid down to decline, a struck
+                // bell to mute (the maintainer, 2026-12-18).
+                ThemeIcon {
+                    id: callGlyph
+                    objectName: "call-glyph-" + callButton.modelData.key
+                    anchors.centerIn: parent
+                    width: bp.px(24); height: width
+                    name: callButton.role === "answer" ? "tt-call" : callButton.role === "decline" ? "tt-decline" : "tt-mutering"
+                    color: "white"
+                    visible: valid
+                }
+                Text { // without the theme's glyphs
                     Accessible.ignored: true
                     anchors.centerIn: parent
-                    visible: callButton.role !== "mute"
+                    visible: !callGlyph.valid && callButton.role !== "mute"
                     text: callButton.role === "answer" ? "\u2713" : "\u2715" // check, cross
                     color: "white"
                     font.pixelSize: bp.px(20)
-                }
-                // Mute: a white speaker with a cross, drawn (icon themes draw
-                // theirs dark, unreadable on the button). PLACEHOLDER glyph.
-                Shape {
-                    id: muteGlyph
-                    visible: callButton.role === "mute"
-                    anchors.centerIn: parent
-                    width: bp.px(22); height: width
-                    preferredRendererType: Shape.CurveRenderer
-                    readonly property real u: width / 22
-                    ShapePath {
-                        strokeColor: "transparent"
-                        fillColor: "white"
-                        startX: 2 * muteGlyph.u; startY: 8 * muteGlyph.u
-                        PathLine { x: 6 * muteGlyph.u; y: 8 * muteGlyph.u }
-                        PathLine { x: 11 * muteGlyph.u; y: 3 * muteGlyph.u }
-                        PathLine { x: 11 * muteGlyph.u; y: 19 * muteGlyph.u }
-                        PathLine { x: 6 * muteGlyph.u; y: 14 * muteGlyph.u }
-                        PathLine { x: 2 * muteGlyph.u; y: 14 * muteGlyph.u }
-                    }
-                    ShapePath {
-                        strokeColor: "white"
-                        strokeWidth: Math.max(1.5, 2 * muteGlyph.u)
-                        fillColor: "transparent"
-                        capStyle: ShapePath.RoundCap
-                        startX: 14 * muteGlyph.u; startY: 8 * muteGlyph.u
-                        PathLine { x: 20 * muteGlyph.u; y: 14 * muteGlyph.u }
-                        PathMove { x: 20 * muteGlyph.u; y: 8 * muteGlyph.u }
-                        PathLine { x: 14 * muteGlyph.u; y: 14 * muteGlyph.u }
-                    }
                 }
                 MouseArea { anchors.fill: parent; onClicked: bp.center.invoke(bp.nid, parent.modelData.key) }
             }
@@ -840,7 +820,9 @@ Item {
             anchors.centerIn: parent
             width: Math.round(beadItem.disc * 0.55)
             height: width
-            name: bp.appIcon || ""
+            // A warning is drawn as a line: the disc takes the icon's color,
+            // and Breeze's orange sign vanished on it.
+            name: /^dialog-warning(-symbolic)?$/.test(bp.appIcon || "") ? "tt-warning" : bp.appIcon || ""
             // A line icon is white on the app's color, as the letter is: Ember's
             // own otherwise take the window text color, dark in a light scheme,
             // and any other stays the black of its file (call-start).
