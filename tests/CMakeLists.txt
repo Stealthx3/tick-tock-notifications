@@ -153,6 +153,15 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     if(TARGET TickTock::PieEngineCore AND TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
         list(APPEND _cases formlayout)
     endif()
+    # Ember's icons, as built beside this project in the whole shell's build;
+    # elsewhere an installed tick-tock-themes has them.
+    set(_data_dirs "$ENV{XDG_DATA_DIRS}")
+    if(NOT _data_dirs)
+        set(_data_dirs "/usr/local/share:/usr/share")
+    endif()
+    if(ticktockthemes_BINARY_DIR)
+        set(_data_dirs "${ticktockthemes_BINARY_DIR}/share:${_data_dirs}")
+    endif()
     foreach(_case ${_cases})
         add_test(NAME tick-tock-notifications.e2e.${_case}
             COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/run-e2e.sh" ${_case}
@@ -160,7 +169,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
                 $<TARGET_FILE:notifications-fake-input> $<TARGET_FILE:notifications-job-client>
                 "${CMAKE_CURRENT_SOURCE_DIR}/e2e" "${_timepiece}" "${_nocore}")
         set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
-            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TT_TESTWIN=$<TARGET_FILE:notifications-test-window>")
+            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TT_TESTWIN=$<TARGET_FILE:notifications-test-window>;XDG_DATA_DIRS=${_data_dirs}")
     endforeach()
 else()
     message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland, the org.ticktock.pieengine, org.ticktock.themes, org.ticktock.input and org.ticktock.controls QML modules and tick-tock-input's matrix; skipped")

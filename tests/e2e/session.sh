@@ -223,6 +223,15 @@ edgecheck() { # name png bead-rect mode min
     info "$1: $n blended pixels"
     check "$1" yes "$([ -n "$n" ] && [ "$n" -ge "$5" ] && echo yes || echo no)"
 }
+# Whether Ember's glyph <name> can be drawn here: the checks of what is drawn
+# need tick-tock-themes' icons (tests/CMakeLists.txt, XDG_DATA_DIRS).
+glyph() {
+    for d in $(echo "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" | tr : ' '); do
+        [ -e "$d/icons/hicolor/scalable/actions/$1.svg" ] && return 0
+    done
+    info "no $1 in any icon theme here: its drawing is not checked"
+    return 1
+}
 waitname() {
     i=0
     while [ "$i" -lt 50 ]; do
@@ -363,6 +372,10 @@ kinds)
     checkmatch call-kind "*:$cid:*:call:1:*" "$(prop Beads)"
     sleep 4
     checkmatch call-has-no-countdown "*$cid:Phone:showing*" "$(prop State)"
+    if glyph tt-decline; then
+        checkmatch answer-is-drawn "*,*" "$(call ItemCenter string:call-glyph-accept)"
+        checkmatch decline-is-drawn "*,*" "$(call ItemCenter string:call-glyph-reject)"
+    fi
     ans=$(call ItemCenter string:call-accept); info "Answer at $ans"
     "$TT_FAKE" move "$(xof "$ans")" "$(yof "$ans")" sleep 150 click left sleep 600
     check answered "action:$cid:accept" "$(prop LastAction)"
@@ -560,7 +573,16 @@ icon)
     waitmatch Beads "*:$id:*" 20
     sleep 1 # arrived, and drawn
     call Snapshot "string:$h/line-icon.png" >/dev/null
-    edgecheck line-icon-white "$h/line-icon.png" "$(call ItemRect string:app-icon)" ink 20
+    glyph tt-call && edgecheck line-icon-white "$h/line-icon.png" "$(call ItemRect string:app-icon)" ink 20
+    # A warning too: Breeze's orange sign vanished on its own orange.
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \
+        -m org.freedesktop.Notifications.CloseNotification "$id" >/dev/null
+    waitmatch State "" 20
+    id=$(TT_ICON=dialog-warning send "System" "Low disk space" "Body" "$noactions")
+    waitmatch Beads "*:$id:*" 20
+    sleep 1
+    call Snapshot "string:$h/warning.png" >/dev/null
+    glyph tt-warning && edgecheck warning-white "$h/warning.png" "$(call ItemRect string:app-icon)" ink 20
     # NT-32: the app's own image (the image-path hint; a snapshot is a PNG
     # to hand) shows as the expanded pill's preview.
     gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \
