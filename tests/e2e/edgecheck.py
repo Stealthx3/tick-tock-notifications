@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Counts anti-aliased edge pixels around a bead in a surface snapshot.
 
-Usage: edgecheck.py <snapshot.png> <x,y,w,h of the bead> <ring|arc|glass>
+Usage: edgecheck.py <snapshot.png> <x,y,w,h of the bead> <ring|arc|glass|ink>
 
 - ring:  pixels on the bead's outer circle with partial alpha (the dark ring's
          edge against the transparent surface).
@@ -11,6 +11,8 @@ Usage: edgecheck.py <snapshot.png> <x,y,w,h of the bead> <ring|arc|glass>
          under it: an anti-aliased curve has many, an aliased one next to none.
 - glass: pixels on the disc's circle, below the centre, that blend the fill
          with the dark ring (the glass fill's curved edge).
+- ink:   white pixels in the rectangle, which is the icon's here: a line icon
+         on the app's color (rule 6.1).
 
 Prints the count. No third-party modules: the PNG is decoded here
 (8-bit RGBA or RGB, not interlaced, as QImage::save writes it).
@@ -123,6 +125,11 @@ def main():
             # The fill: the disc's colour straight below the centre.
             light = px(int(cx), int(cy + disc * 0.7))[:3]
         count = sum(1 for c in pixels if on_segment(c, dark, light))
+    elif mode == "ink":
+        for y in range(int(by), int(by + bh)):
+            for x in range(int(bx), int(bx + bw)):
+                if 0 <= x < w and 0 <= y < h and min(px(x, y)[:3]) >= 235:
+                    count += 1
     print(count)
 
 
