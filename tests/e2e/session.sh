@@ -328,7 +328,8 @@ pie)
     "$TT_FAKE" move $((ax + 118)) $((ay - 23)) sleep 200 click left sleep 600
     check click-does-not-dismiss "boolean true" "$(prop PieOpen)"
     "$TT_FAKE" move $((ax + 118)) $((ay - 23)) sleep 200 down left sleep 150 move $((ax + 170)) $((ay - 33)) sleep 80 \
-        move $((ax + 230)) $((ay - 45)) sleep 80 move $((ax + 290)) $((ay - 56)) sleep 300 up left sleep 600
+        move $((ax + 230)) $((ay - 45)) sleep 80 move $((ax + 290)) $((ay - 56)) sleep 80 \
+        move $((ax + 350)) $((ay - 67)) sleep 300 up left sleep 600
     check dismissed "dismiss:$id" "$(prop LastAction)"
     check gone "" "$(prop State)"
     sleep 0.3
@@ -1000,7 +1001,7 @@ gapslide)
     ax=$(xof "$at"); ay=$(yof "$at"); dx=$((ax - hx)); dy=$((ay - hy))
     "$TT_FAKE" move $((ax + 2)) $((ay + 2)) sleep 100 move "$ax" "$ay" sleep 200 down left sleep 150 \
         move $((hx + dx * 3 / 2)) $((hy + dy * 3 / 2)) sleep 80 move $((hx + dx * 2)) $((hy + dy * 2)) sleep 80 \
-        move $((hx + dx * 5 / 2)) $((hy + dy * 5 / 2)) sleep 300 up left sleep 20
+        move $((hx + dx * 5 / 2)) $((hy + dy * 5 / 2)) sleep 80 move $((hx + dx * 3)) $((hy + dy * 3)) sleep 300 up left sleep 20
     sample 4 pulled
     check dismissed "dismiss:$gone" "$(prop LastAction)"
     info "the newest: $(of "$first" 2); the third: $(of "$third" 2); the fourth: $(of "$fourth" 2)"
