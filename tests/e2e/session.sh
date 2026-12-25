@@ -2007,12 +2007,16 @@ slices)
     waitmatch Beads "*:$id:*" 20
     openpie; pick Settings; check settings "settings:$id" "$(prop LastAction)"; shut
     sleep 1
-    kcm=$(pgrep -af "kcmshell6 kcm_" | head -1); info "settings opened: $kcm"
-    plugins=$(qtpaths6 --plugin-dir 2>/dev/null || qtpaths --plugin-dir 2>/dev/null)
-    if [ -e "$plugins/plasma/kcms/systemsettings/kcm_ticktock_notifications.so" ]; then
-        checkmatch settings-is-tick-tocks "*kcm_ticktock_notifications*" "$kcm"
+    # Plasma's own Notifications page, at the app's rules: the hide delay, Do
+    # not disturb and an app's popups are Plasma's settings (2026-12-25). In
+    # System Settings, or kcmshell6 where System Settings is not installed;
+    # never Tick-Tock Notifications, which links to it.
+    kcm=$(pgrep -af "(systemsettings|kcmshell6) kcm_" | head -1); info "settings opened: $kcm"
+    checkmatch settings-is-plasmas "* kcm_notifications --args --desktop-entry org.ticktock.e2e*" "$kcm"
+    if command -v systemsettings >/dev/null 2>&1; then
+        checkmatch settings-in-system-settings "*systemsettings *" "$kcm"
     fi
-    pkill -f "kcmshell6 kcm_" 2>/dev/null; sleep 0.5
+    pkill -f "(systemsettings|kcmshell6) kcm_" 2>/dev/null; sleep 0.5
     openpie; pick Open; check open "open:$id" "$(prop LastAction)"; shut
     id=$(send Muter M "Mute me" "$noactions" "$nohints" 0)
     waitmatch Beads "*:$id:*" 20

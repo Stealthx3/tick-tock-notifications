@@ -11,6 +11,7 @@
 #include <QLoggingCategory>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QTextDocumentFragment>
 #include <QTimer>
 #include <QWindow>
@@ -21,7 +22,6 @@
 
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/OpenUrlJob>
-#include <KPluginMetaData>
 #include <KProtocolInfo>
 #include <KService>
 
@@ -385,20 +385,22 @@ void NotificationSource::onReply(uint id, const QString &text)
 
 void NotificationSource::onConfigure(uint id)
 {
-    // Tick-Tock's own page (System Settings → Tick-Tock → Notifications,
-    // tick-tock-themes): the hide delay and mute there are what this server
-    // reads. Plasma's page sets things it never reads (NT-33), so it is only
-    // the fallback where Tick-Tock's page is not installed.
-    if (KPluginMetaData::findPluginById(u"plasma/kcms/systemsettings"_s, u"kcm_ticktock_notifications"_s).isValid()) {
-        QProcess::startDetached(u"kcmshell6"_s, {u"kcm_ticktock_notifications"_s});
-        return;
-    }
+    // Plasma's own Notifications page, at this app's rules: the hide delay,
+    // Do not disturb and an app's popups are Plasma's settings, shared with
+    // the plain Plasma session, and this server reads them there (the
+    // maintainer's decision, 2026-12-25). Tick-Tock Notifications (Do not
+    // disturb hours, per-app hide delay; tick-tock-themes) sits beside it in
+    // Apps & Windows and links to it. In System Settings, or on its own
+    // (kcmshell6) where System Settings is not installed.
     const Known k = m_known.value(id);
     QStringList args{u"kcm_notifications"_s};
     if (!k.desktopEntry.isEmpty()) {
         args << u"--args"_s << u"--desktop-entry %1"_s.arg(k.desktopEntry);
     } else if (!k.notifyRc.isEmpty()) {
         args << u"--args"_s << u"--notifyrc %1"_s.arg(k.notifyRc);
+    }
+    if (!QStandardPaths::findExecutable(u"systemsettings"_s).isEmpty() && QProcess::startDetached(u"systemsettings"_s, args)) {
+        return;
     }
     QProcess::startDetached(u"kcmshell6"_s, args);
 }
