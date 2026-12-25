@@ -117,20 +117,31 @@ private Q_SLOTS:
 
     void hideDelayAsPlasmasPopupTimeout()
     {
-        // Seconds as ms; Until dismissed is Plasma's maximum, 2 min.
+        // The copy: seconds as ms; Until dismissed is Plasma's maximum, 2 min.
         QCOMPARE(plasmaPopupTimeout(10000), Ms(10000));
         QCOMPARE(plasmaPopupTimeout(untilDismissed), Ms(120000));
         QCOMPARE(plasmaPopupTimeout(*parseHideDelay("until-dismissed")), Ms(120000));
-        QCOMPARE(plasmaPopupTimeout(1000), Ms(3000)); // clamped as the hide delay is
-        // Read back: Plasma's maximum is Until dismissed, the rest clamped.
-        QCOMPARE(hideDelayFromPlasma(120000), untilDismissed);
+        // Read: the countdown as Plasma stores it, nothing clamped; 120 s is
+        // 120 s, not Until dismissed.
+        QCOMPARE(hideDelayFromPlasma(120000), Ms(120000));
         QCOMPARE(hideDelayFromPlasma(5000), Ms(5000));
-        QCOMPARE(hideDelayFromPlasma(1000), minHideDelay);
-        QCOMPARE(hideDelayFromPlasma(90000), maxHideDelay);
-        // A copied setting round-trips.
-        for (const Ms delay : {Ms(3000), Ms(7000), Ms(60000), untilDismissed}) {
+        QCOMPARE(hideDelayFromPlasma(1000), Ms(1000));
+        QCOMPARE(hideDelayFromPlasma(90000), Ms(90000));
+        QCOMPARE(hideDelayFromPlasma(0), defaultHideDelay);
+        QCOMPARE(hideDelayFromPlasma(-1), defaultHideDelay);
+        // A copied old setting keeps its length (Until dismissed: 2 min).
+        for (const Ms delay : {Ms(3000), Ms(7000), Ms(60000)}) {
             QCOMPARE(hideDelayFromPlasma(plasmaPopupTimeout(delay)), delay);
         }
+        QCOMPARE(hideDelayFromPlasma(plasmaPopupTimeout(untilDismissed)), plasmaMaxPopupTimeout);
+        // Lifecycle takes it as it is, with no countdown cap: a 2 min one
+        // still runs at 1 min.
+        Lifecycle l;
+        l.setHideDelay(hideDelayFromPlasma(120000));
+        l.add(plain(1), 0);
+        QVERIFY(l.tick(60000).empty());
+        QCOMPARE(l.fraction(1, 60000), 0.5);
+        QCOMPARE(l.tick(120000).size(), std::size_t(1));
     }
 
     void aCallSharesNoBead()
@@ -230,14 +241,19 @@ private Q_SLOTS:
 
     void hideDelayRangeAndParsing()
     {
-        // 3 s to 1 min, or Until dismissed (shell settings list; plan 5.7).
+        // For every app: Plasma's popup timeout as it is (its page offers
+        // 1 s to 2 min), nothing clamped.
         Lifecycle l;
         l.setHideDelay(1000);
-        QCOMPARE(l.hideDelay(), minHideDelay);
-        l.setHideDelay(600000);
-        QCOMPARE(l.hideDelay(), maxHideDelay);
+        QCOMPARE(l.hideDelay(), Ms(1000));
+        l.setHideDelay(120000);
+        QCOMPARE(l.hideDelay(), Ms(120000));
+        l.setHideDelay(0);
+        QCOMPARE(l.hideDelay(), defaultHideDelay);
         l.setHideDelay(-5);
         QCOMPARE(l.hideDelay(), untilDismissed);
+        // Per app: 3 s to 1 min, or Until dismissed (shell settings list;
+        // plan 5.7).
         l.setAppHideDelay("a", 0);
         QCOMPARE(l.delayFor("a"), minHideDelay);
         l.setAppHideDelay("a", 120000);

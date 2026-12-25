@@ -58,10 +58,7 @@ Ms clampHideDelay(Ms delay)
 
 Ms hideDelayFromPlasma(Ms popupTimeout)
 {
-    if (popupTimeout >= plasmaMaxPopupTimeout) {
-        return untilDismissed;
-    }
-    return std::clamp(popupTimeout, minHideDelay, maxHideDelay);
+    return popupTimeout > 0 ? popupTimeout : defaultHideDelay;
 }
 
 Ms plasmaPopupTimeout(Ms hideDelay)
@@ -117,7 +114,7 @@ std::optional<Ms> parseHideDelay(std::string_view text)
 
 void Lifecycle::setHideDelay(Ms delay)
 {
-    m_hideDelay = clampHideDelay(delay);
+    m_hideDelay = delay < 0 ? untilDismissed : delay == 0 ? defaultHideDelay : delay;
 }
 
 void Lifecycle::setAppHideDelay(const std::string &app, std::optional<Ms> delay)

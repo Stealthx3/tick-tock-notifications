@@ -79,7 +79,6 @@
 
 #include <KConfigGroup>
 #include <notificationmanager/server.h>
-#include <notificationmanager/settings.h>
 #include <KConfigWatcher>
 #include <KSharedConfig>
 #include <LayerShellQt/Window>
@@ -318,18 +317,22 @@ public:
         // Plasma's notification settings: ticktockrc's old keys copied there
         // once (written with KConfig::Notify, so Plasma and the rest of the
         // shell hear it).
-        m_shared.emplace(m_config, &m_plasma);
+        m_shared.emplace(m_config);
         if (m_shared->copyOnce(QDateTime::currentDateTime())) {
             qCInfo(lcHost) << "settings: the hide delay, Do not disturb and muted apps copied to Plasma's (plasmanotifyrc)";
         }
         // Tests only (TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH): no watch at all,
         // as if every notification of a change were lost (e2e unheard).
         const bool watch = !qEnvironmentVariableIsSet("TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH");
-        m_plasma.setLive(watch);
-        connect(&m_plasma, &NotificationManager::Settings::settingsChanged, this, &NotificationsHost::ReloadSettings);
         if (watch) {
             m_watcher = KConfigWatcher::create(m_config);
             connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &NotificationsHost::ReloadSettings);
+            // Plasma's notification settings, live.
+            m_plasmaWatcher = KConfigWatcher::create(ticktock::notifications::host::PlasmaNotificationSettings::plasmaConfig());
+            connect(m_plasmaWatcher.data(), &KConfigWatcher::configChanged, this, [this] {
+                m_shared->reload();
+                ReloadSettings();
+            });
             // Plasma's animation speed, live.
             m_kdeWatcher = KConfigWatcher::create(m_kdeglobals);
             connect(m_kdeWatcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
@@ -685,14 +688,8 @@ public Q_SLOTS:
         const QFileInfo plasmaFile(plasmaSettingsFile());
         m_plasmaRead = plasmaFile.lastModified();
         m_plasmaReadSize = plasmaFile.size();
-        const QDateTime now = QDateTime::currentDateTime();
-        // Tick-Tock's settings page still writes the old keys: what it
-        // changes there is passed on to Plasma's.
-        if (m_shared->passOnOldEdits(now)) {
-            qCInfo(lcHost) << "settings: a change of ticktockrc's old notification keys passed on to Plasma's";
-        }
-        // Plasma's popup timeout (5 s by default), or before the copy the
-        // old HideDelay where Plasma has none.
+        // Plasma's popup timeout as it is (5 s by default), or before the
+        // copy the old HideDelay where Plasma has none.
         m_center->setProperty("hideDelay", int(m_shared->hideDelay()));
         // Do not disturb is on when its switch is, or within its hours.
         const QByteArray hoursText = m_settings.doNotDisturbHours().toUtf8();
@@ -1112,7 +1109,8 @@ private:
         const QFileInfo plasma(plasmaSettingsFile());
         if (plasma.lastModified() != m_plasmaRead || plasma.size() != m_plasmaReadSize) {
             qCInfo(lcHost) << "settings: plasmanotifyrc changed with no notification heard; reread";
-            m_plasma.load(); // settingsChanged: ReloadSettings
+            m_shared->reload();
+            ReloadSettings();
         }
         const QFileInfo file(settingsFile());
         if (file.lastModified() == m_read && file.size() == m_readSize) {
@@ -1346,10 +1344,10 @@ private:
     NotificationsSettings m_settings;
     KSharedConfig::Ptr m_config;
     KConfigWatcher::Ptr m_watcher;
-    /// Plasma's notification settings (plasmanotifyrc), and what of them
-    /// Tick-Tock shares, with the old keys' copy.
-    NotificationManager::Settings m_plasma;
+    /// What of Plasma's notification settings (plasmanotifyrc) Tick-Tock
+    /// shares, with the old keys' copy.
     std::optional<ticktock::notifications::host::PlasmaNotificationSettings> m_shared;
+    KConfigWatcher::Ptr m_plasmaWatcher;
     /// Plasma's animation speed (the full cascade, as Plasma reads it).
     KSharedConfig::Ptr m_kdeglobals = KSharedConfig::openConfig(u"kdeglobals"_s);
     KConfigWatcher::Ptr m_kdeWatcher;

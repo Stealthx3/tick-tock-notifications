@@ -3,8 +3,8 @@
 
 // The notification settings shared with Plasma (PlasmaNotificationSettings):
 // the read rules, the one-time copy of ticktockrc's old keys and the writes,
-// against real files through KConfig and libnotificationmanager's Settings,
-// in a private XDG_CONFIG_HOME.
+// against real files through KConfig and libnotificationmanager's generated
+// settings classes, in a private XDG_CONFIG_HOME.
 
 #include <QDir>
 #include <QGuiApplication>
@@ -14,7 +14,6 @@
 #include <KConfig>
 #include <KConfigGroup>
 #include <KSharedConfig>
-#include <notificationmanager/settings.h>
 
 #include <lifecycle.h>
 #include <plasmanotificationsettings.h>
@@ -57,7 +56,6 @@ class PlasmaSettingsTest : public QObject
     Q_OBJECT
 
     KSharedConfig::Ptr m_rc;
-    std::unique_ptr<NotificationManager::Settings> m_plasma;
     std::unique_ptr<PlasmaNotificationSettings> m_shared;
     const QDateTime m_now = QDateTime(QDate(2026, 12, 25), QTime(10, 0));
 
@@ -66,22 +64,18 @@ class PlasmaSettingsTest : public QObject
     void start(const QByteArray &ticktockrc, const QByteArray &plasmanotifyrc = {})
     {
         m_shared.reset();
-        m_plasma.reset();
         m_rc.reset();
         writeFile(u"ticktockrc"_s, ticktockrc);
         writeFile(u"plasmanotifyrc"_s, plasmanotifyrc);
         KSharedConfig::openConfig(u"plasmanotifyrc"_s)->reparseConfiguration();
         m_rc = KSharedConfig::openConfig(u"ticktockrc"_s);
         m_rc->reparseConfiguration();
-        m_plasma = std::make_unique<NotificationManager::Settings>();
-        m_plasma->load();
-        m_shared = std::make_unique<PlasmaNotificationSettings>(m_rc, m_plasma.get());
+        m_shared = std::make_unique<PlasmaNotificationSettings>(m_rc);
     }
-    /// Someone else wrote ticktockrc (Tick-Tock's settings page): reread.
-    void rewriteTicktockrc(const QByteArray &text)
+    /// The old keys as they are on disk now.
+    KConfigGroup oldKeys()
     {
-        writeFile(u"ticktockrc"_s, text);
-        m_rc->reparseConfiguration();
+        return onDisk(u"ticktockrc"_s, {u"Notifications"_s});
     }
 
 private Q_SLOTS:
@@ -96,17 +90,22 @@ private Q_SLOTS:
     {
         start("[Notifications]\nHideDelay=10\n", "[Notifications]\nPopupTimeout=7000\n");
         QCOMPARE(m_shared->hideDelay(), qint64(7000));
-        // Plasma's maximum is Until dismissed.
+        // As Plasma stores it, nothing clamped: 120 s is 120 s, 1 s is 1 s.
         start("[Notifications]\nHideDelay=10\n", "[Notifications]\nPopupTimeout=120000\n");
-        QCOMPARE(m_shared->hideDelay(), qint64(untilDismissed));
+        QCOMPARE(m_shared->hideDelay(), qint64(120000));
+        start("", "[Notifications]\nPopupTimeout=1000\n");
+        QCOMPARE(m_shared->hideDelay(), qint64(1000));
+        start("", "[Notifications]\nPopupTimeout=90000\n");
+        QCOMPARE(m_shared->hideDelay(), qint64(90000));
     }
 
     void hideDelayOldKeyWhilePlasmasAbsentAndNotMoved()
     {
         start("[Notifications]\nHideDelay=10\n");
         QCOMPARE(m_shared->hideDelay(), qint64(10000));
+        // An old Until dismissed for every app is Plasma's maximum, as copied.
         start("[Notifications]\nHideDelay=until-dismissed\n");
-        QCOMPARE(m_shared->hideDelay(), qint64(untilDismissed));
+        QCOMPARE(m_shared->hideDelay(), qint64(120000));
         // Unreadable, or none: Plasma's default.
         start("[Notifications]\nHideDelay=soon\n");
         QCOMPARE(m_shared->hideDelay(), qint64(5000));
@@ -155,21 +154,25 @@ private Q_SLOTS:
         start("[Notifications]\nMovedToPlasma=true\n");
         m_shared->setDoNotDisturb(true, m_now);
         QCOMPARE(onDisk(u"plasmanotifyrc"_s, {u"DoNotDisturb"_s}).readEntry("Until", QDateTime()), PlasmaNotificationSettings::untilTurnedOff(m_now));
-        QCOMPARE(m_plasma->notificationsInhibitedUntil(), PlasmaNotificationSettings::untilTurnedOff(m_now));
         QVERIFY(m_shared->doNotDisturb(m_now));
-        // The old key follows, for Tick-Tock's settings page.
-        QCOMPARE(onDisk(u"ticktockrc"_s, {u"Notifications"_s}).readEntry("DoNotDisturb", false), true);
+        // Nothing writes a copy of Plasma's settings to ticktockrc.
+        QVERIFY(!oldKeys().hasKey("DoNotDisturb"));
         // Off: no date, as Plasma's applet turns it off.
         m_shared->setDoNotDisturb(false, m_now);
         QVERIFY(!onDisk(u"plasmanotifyrc"_s, {u"DoNotDisturb"_s}).hasKey("Until"));
-        QVERIFY(!m_plasma->notificationsInhibitedUntil().isValid());
         QVERIFY(!m_shared->doNotDisturb(m_now));
-        QVERIFY(onDisk(u"ticktockrc"_s, {u"Notifications"_s}).hasKey("DoNotDisturb"));
-        QCOMPARE(onDisk(u"ticktockrc"_s, {u"Notifications"_s}).readEntry("DoNotDisturb", true), false);
-        // Before the copy too: the old switch on and Plasma's off read off.
-        start("[Notifications]\nDoNotDisturb=true\n");
+        QVERIFY(!oldKeys().hasKey("DoNotDisturb"));
+        // On disk counts, not what was last heard: Plasma turned it on
+        // behind this object's back, and the switch still turns it off.
+        writeFile(u"plasmanotifyrc"_s, "[DoNotDisturb]\nUntil=2027,1,1,10,0,0\n");
+        m_shared->setDoNotDisturb(false, m_now);
+        QVERIFY(!onDisk(u"plasmanotifyrc"_s, {u"DoNotDisturb"_s}).hasKey("Until"));
+        // After the copy an old switch left on does not count.
+        start("[Notifications]\nDoNotDisturb=true\nMovedToPlasma=true\n");
+        m_shared->setDoNotDisturb(true, m_now);
         m_shared->setDoNotDisturb(false, m_now);
         QVERIFY(!m_shared->doNotDisturb(m_now));
+        QCOMPARE(oldKeys().readEntry("DoNotDisturb", false), true); // never deleted either
     }
 
     // ---- Muted apps --------------------------------------------------------------
@@ -193,11 +196,13 @@ private Q_SLOTS:
         start("[Notifications]\nMovedToPlasma=true\n");
         m_shared->setMuted(u"org.kde.kate"_s, true);
         QCOMPARE(onDisk(u"plasmanotifyrc"_s, {u"Applications"_s, u"org.kde.kate"_s}).readEntry("ShowPopups", true), false);
-        QCOMPARE(onDisk(u"ticktockrc"_s, {u"Notifications"_s, u"Applications"_s, u"org.kde.kate"_s}).readEntry("Mute", false), true);
+        QVERIFY(!onDisk(u"ticktockrc"_s, {u"Notifications"_s, u"Applications"_s, u"org.kde.kate"_s}).hasKey("Mute"));
         QCOMPARE(m_shared->mutedApps(), QStringList{u"org.kde.kate"_s});
+        // Unmuted: Plasma's default again, so no key, as Plasma writes it.
         m_shared->setMuted(u"org.kde.kate"_s, false);
         QCOMPARE(m_shared->mutedApps(), QStringList{});
-        QCOMPARE(onDisk(u"plasmanotifyrc"_s, {u"Applications"_s, u"org.kde.kate"_s}).readEntry("ShowPopups", true), true);
+        QVERIFY(!onDisk(u"plasmanotifyrc"_s, {u"Applications"_s, u"org.kde.kate"_s}).hasKey("ShowPopups"));
+        QVERIFY(!onDisk(u"ticktockrc"_s, {u"Notifications"_s, u"Applications"_s, u"org.kde.kate"_s}).hasKey("Mute"));
     }
 
     // ---- The one-time copy ----------------------------------------------------------
@@ -245,7 +250,7 @@ private Q_SLOTS:
         start("[Notifications]\nHideDelay=until-dismissed\n");
         QVERIFY(m_shared->copyOnce(m_now));
         QCOMPARE(onDisk(u"plasmanotifyrc"_s, {u"Notifications"_s}).readEntry("PopupTimeout", 0), 120000);
-        QCOMPARE(m_shared->hideDelay(), qint64(untilDismissed));
+        QCOMPARE(m_shared->hideDelay(), qint64(120000)); // 2 min, read as Plasma stores it
     }
 
     void copyKeepsWhatPlasmaHas()
@@ -275,39 +280,21 @@ private Q_SLOTS:
         QVERIFY(!m_shared->doNotDisturb(m_now));
     }
 
-    // ---- Tick-Tock's settings page, until it writes Plasma's keys ---------------------
-
-    void oldEditsPassedOnAfterTheCopy()
-    {
-        start("[Notifications]\nHideDelay=10\nMovedToPlasma=true\n", "[Notifications]\nPopupTimeout=10000\n");
-        QVERIFY(!m_shared->passOnOldEdits(m_now)); // notes the old keys as they are
-        QVERIFY(!m_shared->passOnOldEdits(m_now)); // nothing changed
-        rewriteTicktockrc("[Notifications]\nHideDelay=20\nDoNotDisturb=true\nMovedToPlasma=true\n\n[Notifications][Applications][Quiet]\nMute=true\n");
-        QVERIFY(m_shared->passOnOldEdits(m_now));
-        QCOMPARE(m_shared->hideDelay(), qint64(20000));
-        QCOMPARE(onDisk(u"plasmanotifyrc"_s, {u"Notifications"_s}).readEntry("PopupTimeout", 0), 20000);
-        QVERIFY(m_shared->doNotDisturb(m_now));
-        QCOMPARE(m_shared->mutedApps(), QStringList{u"Quiet"_s});
-        // The page's defaults remove its keys: 5 s, off, unmuted.
-        rewriteTicktockrc("[Notifications]\nMovedToPlasma=true\n");
-        QVERIFY(m_shared->passOnOldEdits(m_now));
-        QCOMPARE(m_shared->hideDelay(), qint64(5000));
-        QVERIFY(!m_shared->doNotDisturb(m_now));
-        QCOMPARE(m_shared->mutedApps(), QStringList{});
-        // This component's own writes of the old keys are not passed back.
-        m_shared->setDoNotDisturb(true, m_now);
-        m_rc->reparseConfiguration();
-        QVERIFY(!m_shared->passOnOldEdits(m_now));
-    }
-
-    void oldEditsNotPassedOnBeforeTheCopy()
+    // After the copy only Plasma's keys count: a later change of an old key
+    // (nothing should make one) is not read, and not copied.
+    void oldKeysIgnoredAfterTheCopy()
     {
         start("[Notifications]\nHideDelay=10\n");
-        QVERIFY(!m_shared->passOnOldEdits(m_now));
-        rewriteTicktockrc("[Notifications]\nHideDelay=20\n");
-        QVERIFY(!m_shared->passOnOldEdits(m_now));
-        QVERIFY(!onDisk(u"plasmanotifyrc"_s, {u"Notifications"_s}).hasKey("PopupTimeout"));
-        QCOMPARE(m_shared->hideDelay(), qint64(20000)); // read as it is
+        QVERIFY(m_shared->copyOnce(m_now));
+        m_rc->group(u"Notifications"_s).writeEntry("HideDelay", u"20"_s);
+        m_rc->group(u"Notifications"_s).writeEntry("DoNotDisturb", true);
+        m_rc->group(u"Notifications"_s).group(u"Applications"_s).group(u"Quiet"_s).writeEntry("Mute", true);
+        m_rc->sync();
+        QCOMPARE(m_shared->hideDelay(), qint64(10000));
+        QVERIFY(!m_shared->doNotDisturb(m_now));
+        QCOMPARE(m_shared->mutedApps(), QStringList{});
+        QVERIFY(!m_shared->copyOnce(m_now));
+        QVERIFY(!onDisk(u"plasmanotifyrc"_s, {u"DoNotDisturb"_s}).hasKey("Until"));
     }
 };
 

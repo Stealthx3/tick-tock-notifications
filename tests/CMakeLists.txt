@@ -28,7 +28,7 @@ if(TICKTOCK_BUILD_HOST)
     set_target_properties(notifications_plasmasettings_test PROPERTIES AUTOMOC ON)
     target_include_directories(notifications_plasmasettings_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
     target_link_libraries(notifications_plasmasettings_test PRIVATE
-        TickTock::NotificationsCore PW::LibNotificationManager KF6::ConfigCore Qt6::Gui Qt6::Test)
+        TickTock::NotificationsCore PW::LibNotificationManager KF6::ConfigCore KF6::ConfigGui Qt6::Gui Qt6::Test)
     add_test(NAME tick-tock-notifications.host.plasmasettings COMMAND notifications_plasmasettings_test)
 endif()
 

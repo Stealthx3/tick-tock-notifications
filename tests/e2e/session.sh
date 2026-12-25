@@ -1363,7 +1363,8 @@ migrate)
     checkmatch marked-moved "*MovedToPlasma=true*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
     call SetDoNotDisturb boolean:true >/dev/null; sleep 0.3
     checkmatch dnd-written-to-plasma "*DoNotDisturb*Until=*" "$(tr '\n' ' ' <"$pn")"
-    checkmatch dnd-written-to-ticktockrc "*DoNotDisturb=true*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
+    # Nothing writes a copy of Plasma's settings to ticktockrc.
+    checkmatch dnd-not-written-to-ticktockrc "no" "$(grep -q '^DoNotDisturb=' "$XDG_CONFIG_HOME/ticktockrc" && echo yes || echo no)"
     call SetDoNotDisturb boolean:false >/dev/null; sleep 0.3
     checkmatch dnd-off-in-plasma "no" "$(grep -q '^Until=' "$pn" && echo yes || echo no)"
     # Plasma's own Do not disturb (its applet's, here a timed one) is this one.
