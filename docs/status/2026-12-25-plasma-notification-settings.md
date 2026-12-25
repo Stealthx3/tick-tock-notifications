@@ -41,43 +41,44 @@ The Arch dev image `arch-plasma-triage` (Plasma 6.8.4, KF 6.33, Qt 6.12.1), in p
 
 - **Standalone build** (`cmake -S . -B build-podman -DBUILD_TESTING=ON`, ctest):
   - Before (origin/main 0d5c9a2): 9 of 9 pass.
-  - After: 10 of 10 pass. The new test is `tick-tock-notifications.host.plasmasettings`.
+  - First version of this branch (7596db1): 10 of 10 pass. The new test is `tick-tock-notifications.host.plasmasettings`.
+  - Now, with no bridge, Plasma's range and the generated classes: 10 of 10 pass. The `plasmasettings` test has 15 cases, and its log no longer shows libtaskmanager starting.
   - The e2e cases are not registered in this build, which lacks the pie engine's, themes', input's and controls' QML modules.
 - **New unit tests:**
   - `core.lifecycle`:
     - `allEffectsFollowPlasma`: Plasma's key wins; negative reads 0; `AllEffects` is honoured when Plasma's key is absent and not moved, and ignored after `MovedToPlasma`; a per-effect key still wins.
     - `foldedSettingsReadRules`.
-    - `hideDelayAsPlasmasPopupTimeout`: until-dismissed is 120000, and the value round-trips.
+    - `hideDelayAsPlasmasPopupTimeout`: the copy writes until-dismissed as 120000. Plasma's value is read as stored (120000 stays 120000, 1000 stays 1000). A 2 min countdown is at half at 1 min and folds at 2 min.
+    - `hideDelayRangeAndParsing`: the delay for every app is no longer clamped; the per-app range is unchanged.
   - `host.plasmasettings` (the host's `PlasmaNotificationSettings` against real files, private `XDG_CONFIG_HOME` and `XDG_CONFIG_DIRS`):
     - Plasma's key wins.
     - The old key is read when Plasma's is absent and nothing has moved, and ignored after `MovedToPlasma`. Covered for the hide delay, Do not disturb and muted apps.
     - The copy runs once, never deletes, keeps whatever Plasma already has, and copies until-dismissed as 120000.
-    - Turning Do not disturb on and off writes Plasma's `Until` (a year ahead, then no key).
-    - Mute writes `ShowPopups=false`.
-    - Edits to the old keys are passed on after the copy, not before, and this component's own writes are not passed back.
+    - Plasma's popup timeout is read as stored: 1 s, 90 s and 120 s.
+    - Turning Do not disturb on and off writes Plasma's `Until` (a year ahead, then no key), acts on what is on disk, and writes nothing to `ticktockrc`.
+    - Mute writes `ShowPopups=false`, unmute removes it, and neither writes `Mute`.
+    - After the copy, changes to the old keys are neither read nor copied.
 - **e2e** (`tests/e2e/session.sh`):
   - `speed`: Plasma's factor wins, live through `kwriteconfig6 --notify`, and `AllEffects` is ignored after `MovedToPlasma`.
-  - `migrate`: the copy into `plasmanotifyrc`, the marker, Do not disturb on and off written to Plasma's, and a timed `Until` from Plasma turning it on and its removal turning it off.
+  - `migrate`: the copy into `plasmanotifyrc`, the marker, Do not disturb on and off written to Plasma's and not to `ticktockrc`, and a timed `Until` from Plasma turning it on and its removal turning it off.
 - **e2e runs:** a whole-shell build (tick-tock-shell main, the other components at their pins, this project at origin/main and then at this branch), in podman with nested headless KWin (`kwin_wayland --virtual`):
   - Before, `lifecycle`, `migrate`, `speed`, `unheard`, `privacy` and `dnd` pass, and `recallbuttons` fails one check (`tab-aims-the-next`).
   - After, the same six pass, with the new checks, and `recallbuttons` fails the same check.
   - All 44 cases after: 40 pass. `recallbuttons` fails as above. `follow`, `followbead` and `transfers` fail their frame-timing checks, and they fail the same way at origin/main in this container, so the failures come from the container, not from this change.
+  - Now, with no bridge, Plasma's range and the generated classes: the same six pass, including the new checks, and the run of all 44 cases gives the same result (40 pass; the same four fail the same checks).
 
 ## Next
 
-- tick-tock-themes: the Notifications page reads and writes Plasma's keys (or links to Plasma's page) for the hide delay, Do not disturb and muted apps. Then drop `passOnOldEdits` and the old-key writes here.
-- Phase 4: a small "Tick-Tock notifications" page for `DoNotDisturbHours` and the per-app `HideDelay`.
+- tick-tock-themes#202 (approved) lands with this change: the Tick-Tock Notifications page for `DoNotDisturbHours` and the per-app `HideDelay`, with a link to Plasma's Notifications page.
 - After one release: stop reading the old keys at all.
 
 ## Open points
 
-1. **Hide delays over 1 min.** Plasma's page offers 1 s to 2 min. Tick-Tock's range is still 3 s to 1 min, or Until dismissed. A Plasma value of 61 to 119 s is shortened to 1 min, and 120 s (Plasma's maximum) means Until dismissed, so that a copied Until dismissed keeps working. Values under 3 s become 3 s. Should the range follow Plasma's? That needs a design answer.
-2. **Plasma's fullscreen, mirrored-screen and screen-sharing Do not disturb**: should the bead honour them? Today it does not, and its fullscreen behaviour is its own.
-3. The library's fullscreen and screens trackers now run in this process, unused. If that matters, the generated `DoNotDisturbSettings`, `NotificationSettings` and `BehaviorSettings` (also installed by libnotificationmanager) could be used directly instead of `Settings`.
-4. **Apps with no desktop entry** are keyed by name, as before. Plasma's `[Applications]` group is meant for desktop entries, so muting such an app writes `[Applications][<name>]`. Plasma itself would use `[Services][<notifyrc name>]` for some of them.
-5. **The bridge for the old page** only sees edits made while this server runs. A page edit made while it is stopped is not passed on.
+1. **Plasma's fullscreen, mirrored-screen and screen-sharing Do not disturb**: should the bead honour them? Today it does not, and its fullscreen behaviour is its own.
+2. **Apps with no desktop entry** are keyed by name, as before. Plasma's `[Applications]` group is meant for desktop entries, so muting such an app writes `[Applications][<name>]`. Plasma itself would use `[Services][<notifyrc name>]` for some of them.
+3. A per-app `HideDelay` keeps the old 3 s to 1 min range (or Until dismissed), while the delay for every app now follows Plasma's 1 to 120 s. Whether the per-app range should widen too is for the Tick-Tock Notifications page (tick-tock-themes#202).
 
 ## Interface needs
 
-- tick-tock-themes (settings page): the old notification keys are ignored after `[Notifications] MovedToPlasma`. Until the page moves, its edits are passed on by this component.
+- tick-tock-themes (#202): after `[Notifications] MovedToPlasma`, `ticktockrc`'s `HideDelay`, `DoNotDisturb` and per-app `Mute` are ignored and never written. `DoNotDisturbHours` and the per-app `HideDelay` are read as before.
 - The D-Bus interface (`DoNotDisturb`, `DoNotDisturbChanged`, `SetDoNotDisturb`) is unchanged.
