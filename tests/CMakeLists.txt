@@ -18,6 +18,20 @@ endforeach()
 target_compile_definitions(tick-tock-notifications.core.menus PRIVATE
     PIE_DESCRIPTOR="${PROJECT_SOURCE_DIR}/src/host/pies-notification.json")
 
+# The notification settings shared with Plasma (the host's
+# PlasmaNotificationSettings, compiled into the test): read rules, the
+# one-time copy and the writes, on real files in a private XDG_CONFIG_HOME.
+if(TICKTOCK_BUILD_HOST)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui)
+    add_executable(notifications_plasmasettings_test plasmasettings_test.cpp
+        ${PROJECT_SOURCE_DIR}/src/host/plasmanotificationsettings.cpp)
+    set_target_properties(notifications_plasmasettings_test PROPERTIES AUTOMOC ON)
+    target_include_directories(notifications_plasmasettings_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
+    target_link_libraries(notifications_plasmasettings_test PRIVATE
+        TickTock::NotificationsCore PW::LibNotificationManager KF6::ConfigCore Qt6::Gui Qt6::Test)
+    add_test(NAME tick-tock-notifications.host.plasmasettings COMMAND notifications_plasmasettings_test)
+endif()
+
 # The renderer's NotificationCenter, compiled into the test (no QML engine needed).
 if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Qml Gui)

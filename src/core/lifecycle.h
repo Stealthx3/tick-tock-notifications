@@ -43,6 +43,41 @@ std::optional<Ms> parseHideDelay(std::string_view text);
 /// GUESS 5 s (shell settings list, "Notification hide delay": matching Plasma).
 inline constexpr Ms defaultHideDelay = 5000;
 
+// ---- Settings shared with Plasma (the maintainer's decision, 2026-12-25) ----
+// The hide delay, Do not disturb and muted apps are Plasma's own settings
+// (plasmanotifyrc), shared with the plain Plasma session. Tick-Tock's old
+// keys (ticktockrc [Notifications]) are copied over once; until then they
+// are still read where Plasma has no value of its own.
+
+/// Plasma's longest popup timeout (plasmanotifyrc [Notifications]
+/// PopupTimeout; the most its settings page offers, 2 min). Plasma has no
+/// Until dismissed: the copy of one writes this, and this read back is Until
+/// dismissed, so a copied setting keeps working as it did.
+inline constexpr Ms plasmaMaxPopupTimeout = 120000;
+/// Plasma's PopupTimeout (ms) as a hide delay: its maximum (or more) is Until
+/// dismissed; anything else is clamped into 3 s to 1 min.
+Ms hideDelayFromPlasma(Ms popupTimeout);
+/// A hide delay as Plasma's PopupTimeout: Until dismissed is its maximum.
+Ms plasmaPopupTimeout(Ms hideDelay);
+
+/// Where a setting that moved to Plasma is read from: Plasma's key when it
+/// is set; else Tick-Tock's old key, but only while the copy has not run
+/// (`moved`: ticktockrc [Notifications] MovedToPlasma) and the old key is
+/// set; else Plasma's default. After the copy the old key is ignored: Plasma
+/// removes its key when a setting goes back to its default, so "Plasma's key
+/// unset" alone cannot tell "never copied" from "set back to the default".
+template<typename T>
+T foldedSetting(const std::optional<T> &plasma, bool moved, const std::optional<T> &old, const T &plasmaDefault)
+{
+    if (plasma) {
+        return *plasma;
+    }
+    if (!moved && old) {
+        return *old;
+    }
+    return plasmaDefault;
+}
+
 /// The kinds that share the one shape (rule 6.8). A group is not a kind of
 /// its own: it is several notifications from one app sharing a bead.
 enum class Kind {

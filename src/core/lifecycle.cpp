@@ -56,6 +56,20 @@ Ms clampHideDelay(Ms delay)
     return std::clamp(delay, minHideDelay, maxHideDelay);
 }
 
+Ms hideDelayFromPlasma(Ms popupTimeout)
+{
+    if (popupTimeout >= plasmaMaxPopupTimeout) {
+        return untilDismissed;
+    }
+    return std::clamp(popupTimeout, minHideDelay, maxHideDelay);
+}
+
+Ms plasmaPopupTimeout(Ms hideDelay)
+{
+    const Ms delay = clampHideDelay(hideDelay);
+    return delay == untilDismissed ? plasmaMaxPopupTimeout : delay;
+}
+
 std::optional<Ms> parseHideDelay(std::string_view text)
 {
     std::string s;

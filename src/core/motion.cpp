@@ -40,4 +40,22 @@ std::optional<double> parseAnimationSpeed(std::string_view text)
     return std::nullopt;
 }
 
+double allEffectsFactor(std::optional<double> plasmaFactor, bool moved, std::string_view allEffects)
+{
+    if (plasmaFactor) {
+        return *plasmaFactor < 0 ? 0.0 : *plasmaFactor;
+    }
+    if (!moved) {
+        if (const auto step = parseAnimationSpeed(allEffects)) {
+            return *step;
+        }
+    }
+    return 1.0;
+}
+
+double effectFactor(std::string_view own, double allEffects)
+{
+    return parseAnimationSpeed(own).value_or(allEffects);
+}
+
 } // namespace ticktock::notifications

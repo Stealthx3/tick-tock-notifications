@@ -13,8 +13,12 @@
 //   closes recall). With nothing to show it is unmapped.
 // - Settings come from the shell's one settings file, ticktockrc, group
 //   [Notifications] (KConfigXT, decision 18), and are reread when it changes:
-//   the hide delay (shell settings list), per-app rules, Do not disturb. An
-//   older tick-tock-notificationsrc is copied in once.
+//   the per-app hide delays and the Do not disturb hours. An older
+//   tick-tock-notificationsrc is copied in once. The hide delay for every
+//   app, Do not disturb and muted apps are Plasma's (plasmanotifyrc, through
+//   libnotificationmanager; the maintainer's decision, 2026-12-25), and so
+//   is the animation speed (kdeglobals); ticktockrc's old keys are copied
+//   there once (PlasmaNotificationSettings).
 // - Where The Timepiece is comes from its D-Bus object, org.ticktock.Timepiece.
 // - A D-Bus object, org.ticktock.Notifications at /Notifications, is what The
 //   Timepiece's recall button reads (Waiting, WaitingChanged) and calls
@@ -75,11 +79,13 @@
 
 #include <KConfigGroup>
 #include <notificationmanager/server.h>
+#include <notificationmanager/settings.h>
 #include <KConfigWatcher>
 #include <KSharedConfig>
 #include <LayerShellQt/Window>
 
 #include "notificationssettings.h"
+#include "plasmanotificationsettings.h"
 #include <dndhours.h>
 #include <motion.h>
 
@@ -308,15 +314,30 @@ public:
 
         // Settings, reread when the file changes.
         m_config = m_settings.sharedConfig();
-        // Other parts of the shell hear Do not disturb change (KConfigWatcher).
-        m_settings.doNotDisturbItem()->setWriteFlags(KConfigBase::Notify);
         migrateOldSettings(m_config);
-        // Tests only (TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH): neither watch,
+        // Plasma's notification settings: ticktockrc's old keys copied there
+        // once (written with KConfig::Notify, so Plasma and the rest of the
+        // shell hear it).
+        m_shared.emplace(m_config, &m_plasma);
+        if (m_shared->copyOnce(QDateTime::currentDateTime())) {
+            qCInfo(lcHost) << "settings: the hide delay, Do not disturb and muted apps copied to Plasma's (plasmanotifyrc)";
+        }
+        // Tests only (TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH): no watch at all,
         // as if every notification of a change were lost (e2e unheard).
         const bool watch = !qEnvironmentVariableIsSet("TICKTOCK_NOTIFICATIONS_TEST_NO_WATCH");
+        m_plasma.setLive(watch);
+        connect(&m_plasma, &NotificationManager::Settings::settingsChanged, this, &NotificationsHost::ReloadSettings);
         if (watch) {
             m_watcher = KConfigWatcher::create(m_config);
             connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &NotificationsHost::ReloadSettings);
+            // Plasma's animation speed, live.
+            m_kdeWatcher = KConfigWatcher::create(m_kdeglobals);
+            connect(m_kdeWatcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
+                if (group.name() == u"KDE"_s) {
+                    m_kdeglobals->reparseConfiguration();
+                    ReloadSettings();
+                }
+            });
         }
         const QString file = settingsFile();
         if (watch) {
@@ -661,8 +682,18 @@ public Q_SLOTS:
         m_read = file.lastModified();
         m_readSize = file.size();
         m_settings.load(); // rereads the file
-        // GUESS 5 s by default (shell settings list).
-        m_center->setProperty("hideDelay", int(readDelay(m_settings.hideDelay(), u"[Notifications]"_s).value_or(ticktock::notifications::defaultHideDelay)));
+        const QFileInfo plasmaFile(plasmaSettingsFile());
+        m_plasmaRead = plasmaFile.lastModified();
+        m_plasmaReadSize = plasmaFile.size();
+        const QDateTime now = QDateTime::currentDateTime();
+        // Tick-Tock's settings page still writes the old keys: what it
+        // changes there is passed on to Plasma's.
+        if (m_shared->passOnOldEdits(now)) {
+            qCInfo(lcHost) << "settings: a change of ticktockrc's old notification keys passed on to Plasma's";
+        }
+        // Plasma's popup timeout (5 s by default), or before the copy the
+        // old HideDelay where Plasma has none.
+        m_center->setProperty("hideDelay", int(m_shared->hideDelay()));
         // Do not disturb is on when its switch is, or within its hours.
         const QByteArray hoursText = m_settings.doNotDisturbHours().toUtf8();
         const auto hours = ticktock::notifications::parseDndHours(std::string_view(hoursText.constData(), size_t(hoursText.size())));
@@ -675,7 +706,6 @@ public Q_SLOTS:
         }
         applyDoNotDisturb();
         QVariantMap appDelays;
-        QStringList muted;
         const KConfigGroup apps = m_config->group(u"Notifications"_s).group(u"Applications"_s);
         for (const QString &app : apps.groupList()) {
             const KConfigGroup g = apps.group(app);
@@ -684,31 +714,29 @@ public Q_SLOTS:
             if (const auto ms = readDelay(g.readEntry("HideDelay", QString()), app)) {
                 appDelays[app] = int(*ms);
             }
-            if (g.readEntry("Mute", false)) {
-                muted << app;
-            }
         }
+        // Muted: Plasma shows the app no popups.
+        const QStringList muted = m_shared->mutedApps();
         m_center->setProperty("appHideDelays", appDelays);
         m_center->setProperty("mutedApps", muted);
         // The person's arrangement of the notification pie, written by System
         // Settings (docs/pie-layouts.md): read, never written.
         m_center->setProperty("notificationLayout", m_config->group(u"Layouts"_s).readEntry("notification", QStringList()));
-        // The animation speeds: read, never written. [Animation] AllEffects is
-        // the shell's; [Notifications] NotificationSpeed and RecallSpeed are
-        // this component's own and follow it when absent. Standard is today's
-        // look. --motion wins over all of them.
+        // The animation speeds: read, never written. The all-effects factor
+        // is Plasma's (kdeglobals [KDE] AnimationDurationFactor), or before
+        // tick-tock-themes copied it there ([Animation] MovedToPlasma), the
+        // old [Animation] AllEffects; [Notifications] NotificationSpeed and
+        // RecallSpeed are this component's own and follow it when absent.
+        // Standard is today's look. --motion wins over all of them.
         const auto speed = [](const QString &value, const char *key, double fallback) {
             const QByteArray text = value.toUtf8();
-            if (const auto s = ticktock::notifications::parseAnimationSpeed(std::string_view(text.constData(), size_t(text.size())))) {
-                return *s;
-            }
-            if (!text.trimmed().isEmpty()) {
+            const std::string_view own(text.constData(), size_t(text.size()));
+            if (!text.trimmed().isEmpty() && !ticktock::notifications::parseAnimationSpeed(own)) {
                 qCWarning(lcHost) << "settings: unreadable" << key << text << "; ignored";
             }
-            return fallback;
+            return ticktock::notifications::effectFactor(own, fallback);
         };
-        const double all = m_fixedMotion ? *m_fixedMotion
-                                         : speed(m_config->group(u"Animation"_s).readEntry("AllEffects", QString()), "[Animation] AllEffects", 1);
+        const double all = m_fixedMotion ? *m_fixedMotion : allEffects();
         m_layer->setProperty("motionScale", all);
         m_layer->setProperty("notificationScale", m_fixedMotion ? all : speed(m_settings.notificationSpeed(), "NotificationSpeed", all));
         m_layer->setProperty("recallScale", m_fixedMotion ? all : speed(m_settings.recallSpeed(), "RecallSpeed", all));
@@ -864,8 +892,7 @@ private Q_SLOTS:
     }
     void onMute(const QString &app, bool muted)
     {
-        m_config->group(u"Notifications"_s).group(u"Applications"_s).group(app).writeEntry("Mute", muted, KConfig::Notify);
-        m_config->sync();
+        m_shared->setMuted(app, muted);
     }
     void onDoNotDisturb(bool on)
     {
@@ -877,11 +904,12 @@ private Q_SLOTS:
         // Until the end of this span only, however long the machine sleeps
         // (NT-14).
         m_hoursOffUntil = !on && inHours() ? spanEnd() : QDateTime();
-        if (m_settings.doNotDisturb() == on) {
-            return; // read from the file: nothing to write
+        const QDateTime now = QDateTime::currentDateTime();
+        if (m_shared->doNotDisturb(now) == on) {
+            return; // read from the settings: nothing to write
         }
-        m_settings.setDoNotDisturb(on);
-        m_settings.save();
+        // Plasma's: on until turned off, as its applet's switch.
+        m_shared->setDoNotDisturb(on, now);
     }
     /// The lock screen came or went.
     void onLocked(bool locked)
@@ -1073,16 +1101,42 @@ private:
     {
         return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/ticktockrc"_s;
     }
-    /// Rereads ticktockrc when the file there is not the one last read: a
-    /// change whose notification never came still counts.
+    static QString plasmaSettingsFile()
+    {
+        return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/plasmanotifyrc"_s;
+    }
+    /// Rereads ticktockrc and plasmanotifyrc when the file there is not the
+    /// one last read: a change whose notification never came still counts.
     void freshenSettings()
     {
+        const QFileInfo plasma(plasmaSettingsFile());
+        if (plasma.lastModified() != m_plasmaRead || plasma.size() != m_plasmaReadSize) {
+            qCInfo(lcHost) << "settings: plasmanotifyrc changed with no notification heard; reread";
+            m_plasma.load(); // settingsChanged: ReloadSettings
+        }
         const QFileInfo file(settingsFile());
         if (file.lastModified() == m_read && file.size() == m_readSize) {
             return;
         }
         qCInfo(lcHost) << "settings: ticktockrc changed with no notification heard; reread";
         ReloadSettings();
+    }
+    /// The all-effects factor (allEffectsFactor in motion.h).
+    double allEffects() const
+    {
+        const KConfigGroup kde = m_kdeglobals->group(u"KDE"_s);
+        std::optional<double> plasma;
+        if (kde.hasKey("AnimationDurationFactor")) {
+            plasma = kde.readEntry("AnimationDurationFactor", 1.0);
+        }
+        const KConfigGroup animation = m_config->group(u"Animation"_s);
+        const bool moved = animation.readEntry("MovedToPlasma", false);
+        const QByteArray text = animation.readEntry("AllEffects", QString()).toUtf8();
+        const std::string_view step(text.constData(), size_t(text.size()));
+        if (!plasma && !moved && !text.trimmed().isEmpty() && !ticktock::notifications::parseAnimationSpeed(step)) {
+            qCWarning(lcHost) << "settings: unreadable [Animation] AllEffects" << text << "; ignored";
+        }
+        return ticktock::notifications::allEffectsFactor(plasma, moved, step);
     }
     QRectF m_lastRecall; ///< the Timepiece's last recall button (LW-10)
     std::tuple<QString, QRectF, QRectF, QRectF> m_lastAnchor; ///< the last place given to the center
@@ -1128,7 +1182,7 @@ private:
         const QTime now = QTime::currentTime();
         return m_hours && m_hours->contains(now.hour() * 60 + now.minute());
     }
-    /// The switch (ticktockrc DoNotDisturb) or the hours.
+    /// The switch (Plasma's Do not disturb) or the hours.
     void applyDoNotDisturb()
     {
         const bool within = inHours();
@@ -1140,7 +1194,7 @@ private:
         // call, a presentation) is Do not disturb while it lasts (NT-34).
         const bool inhibited = NotificationManager::Server::self().inhibitedByApplication();
         m_applyingDnd = true;
-        m_center->setProperty("doNotDisturb", m_settings.doNotDisturb() || (within && !offByHand) || inhibited);
+        m_center->setProperty("doNotDisturb", m_shared->doNotDisturb(QDateTime::currentDateTime()) || (within && !offByHand) || inhibited);
         m_applyingDnd = false;
     }
     /// Puts the surface on the output named `name`; the primary screen when
@@ -1292,9 +1346,18 @@ private:
     NotificationsSettings m_settings;
     KSharedConfig::Ptr m_config;
     KConfigWatcher::Ptr m_watcher;
+    /// Plasma's notification settings (plasmanotifyrc), and what of them
+    /// Tick-Tock shares, with the old keys' copy.
+    NotificationManager::Settings m_plasma;
+    std::optional<ticktock::notifications::host::PlasmaNotificationSettings> m_shared;
+    /// Plasma's animation speed (the full cascade, as Plasma reads it).
+    KSharedConfig::Ptr m_kdeglobals = KSharedConfig::openConfig(u"kdeglobals"_s);
+    KConfigWatcher::Ptr m_kdeWatcher;
     QFileSystemWatcher m_files;
     QDateTime m_read; ///< ticktockrc's time when last read
     qint64 m_readSize = -1; ///< and its size
+    QDateTime m_plasmaRead; ///< plasmanotifyrc's time when last read
+    qint64 m_plasmaReadSize = -1; ///< and its size
     QTimer m_timepiecePoll;
     QTimer m_regionTimer;
     QString m_regionText;
@@ -1336,7 +1399,7 @@ int main(int argc, char **argv)
     // without AutoRestart, so the next crash stays down.
     QCommandLineParser parser;
     parser.addHelpOption();
-    QCommandLineOption motion(u"motion"_s, u"Effects speed, over the settings' [Animation] AllEffects: 1 is standard (the half-speed look), 0 no animation."_s, u"scale"_s);
+    QCommandLineOption motion(u"motion"_s, u"Effects speed, over the settings' animation speed: 1 is standard (the half-speed look), 0 no animation."_s, u"scale"_s);
     parser.addOptions({motion});
     parser.process(app);
 

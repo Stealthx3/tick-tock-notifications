@@ -22,6 +22,7 @@ install(FILES ticktock_notifications_host.h DESTINATION "${KDE_INSTALL_INCLUDEDI
 add_executable(tick-tock-notifications
     main.cpp
     notificationsource.cpp notificationsource.h
+    plasmanotificationsettings.cpp plasmanotificationsettings.h
 )
 # Settings: KConfigXT, in the shell's one ticktockrc (decision 18).
 kconfig_add_kcfg_files(tick-tock-notifications notificationssettings.kcfgc)
