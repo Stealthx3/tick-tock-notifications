@@ -62,7 +62,10 @@ The Arch dev image `arch-plasma-triage` (Plasma 6.8.4, KF 6.33, Qt 6.12.1), in p
 - **e2e** (`tests/e2e/session.sh`):
   - `speed`: Plasma's factor wins, live through `kwriteconfig6 --notify`, and `AllEffects` is ignored after `MovedToPlasma`.
   - `migrate`: the copy into `plasmanotifyrc`, the marker, Do not disturb on and off written to Plasma's, and a timed `Until` from Plasma turning it on and its removal turning it off.
-  - The results are in the PR description.
+- **e2e runs:** a whole-shell build (tick-tock-shell main, the other components at their pins, this project at origin/main and then at this branch), in podman with nested headless KWin (`kwin_wayland --virtual`):
+  - Before, `lifecycle`, `migrate`, `speed`, `unheard`, `privacy` and `dnd` pass, and `recallbuttons` fails one check (`tab-aims-the-next`).
+  - After, the same six pass, with the new checks, and `recallbuttons` fails the same check.
+  - All 44 cases after: 40 pass. `recallbuttons` fails as above. `follow`, `followbead` and `transfers` fail their frame-timing checks, and they fail the same way at origin/main in this container, so the failures come from the container, not from this change.
 
 ## Next
 
