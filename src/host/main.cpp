@@ -286,6 +286,9 @@ public:
             qCInfo(lcHost) << "screen: the surface was closed; made again";
             followScreen(m_wantScreen, true);
         });
+        connect(m_window, &QWindow::activeChanged, this, [this] {
+            m_hadKeyboard = m_hadKeyboard || m_window->isActive();
+        });
         connect(m_window, &QWindow::visibleChanged, this, [this](bool visible) {
             if (!visible && wanted()) {
                 m_reshow.start();
@@ -755,6 +758,19 @@ private Q_SLOTS:
     {
         if (!wanted() && m_window->isVisible()) {
             m_window->hide();
+            // A surface that had the keyboard (a pie) is let go of entirely,
+            // and the next show makes a new one. Qt keeps a hidden window as
+            // its focus window, and its Wayland surface too; when KWin's
+            // keyboard leave for the hidden surface came only after the
+            // surface was shown again (a pie opened again right away, on a
+            // busy machine), Qt took the leave against that stale focus and
+            // lost the enter that followed: the new pie was open without the
+            // keyboard, and Esc did nothing (e2e reopen; history on Ubuntu
+            // runners, shell#106, #118, #156). Destroying the window clears
+            // Qt's focus at once, and the late leave goes to the old surface.
+            if (std::exchange(m_hadKeyboard, false) || m_window->isActive()) {
+                m_window->destroy();
+            }
             m_regionText.clear();
         }
     }
@@ -1159,6 +1175,7 @@ private:
             m_window->hide();
         }
         m_window->destroy();
+        m_hadKeyboard = false;
         m_madeOn = want;
         m_window->setScreen(want);
         m_window->setGeometry(want->geometry());
@@ -1267,6 +1284,7 @@ private:
     QTimer m_hoursTimer;
     QString m_wantScreen; ///< what The Timepiece last reported
     QPointer<QScreen> m_madeOn; ///< the screen the current surface was made for
+    bool m_hadKeyboard = false; ///< the surface had the keyboard since it was last shown
     QTimer m_reshow; ///< shows a surface KWin closed again
     int m_reshows = 0; ///< times in a row, without a frame shown between
     static constexpr int kMaxReshows = 3;

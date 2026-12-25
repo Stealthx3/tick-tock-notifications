@@ -165,7 +165,7 @@ start() {
     fi
     # The history case: what the server and KWin tell each other, in case the
     # pie opened again gets no keyboard.
-    [ "$TT_CASE" = history ] && set -- env WAYLAND_DEBUG=client
+    { [ "$TT_CASE" = history ] || [ "$TT_CASE" = reopen ]; } && set -- env WAYLAND_DEBUG=client
     QML_IMPORT_PATH="$TT_QMLPATH" QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="org.ticktock.notifications.*.debug=true" \
         TICKTOCK_NOTIFICATIONS_COMMIT_STATE=1 "$@" "$TT_APP" $motionarg >"$h/app.log" 2>&1 &
     waitname org.ticktock.Notifications
@@ -1529,6 +1529,45 @@ history)
     fi
     check closed-again "boolean false" "$(prop PieOpen)"
     check unmapped-after-the-pie "boolean false" "$(prop Mapped)"
+    ;;
+reopen)
+    # A pie opened again right after one closed, with KWin's keyboard leave
+    # for the closed surface coming only after the new one is shown (as on a
+    # busy runner: history, shell#106, #118, #156). KWin is held (SIGSTOP)
+    # while The Timepiece's fan closes the history pie (one pie at a time)
+    # and the history pie opens again; then KWin goes on. The pie must have
+    # the keyboard, keep it, and close on Esc, every time (eight rounds; with the window
+    # kept across the hide, three runs of five lost the keyboard twice).
+    kw=$(pgrep -x kwin_wayland | head -1)
+    if [ -z "$TT_TIMEPIECE" ] || [ -z "$kw" ] || [ -z "$(tcall OpenFan string:none)" ]; then
+        info "no Timepiece with OpenFan, or no KWin to hold: skipped"
+    else
+        send "Chat" "Ann" "One" >/dev/null; send "Mail" "Invoice" "Two" >/dev/null
+        sleep 0.5
+        n=0
+        while [ "$n" -lt 8 ]; do
+            n=$((n + 1))
+            call OpenHistory >/dev/null
+            focused "open $n"
+            kill -STOP "$kw"
+            timeout 10 dbus-send --session --print-reply --dest=org.ticktock.Timepiece /Timepiece org.ticktock.Timepiece.OpenFan string:home >/dev/null 2>&1 &
+            fan=$!
+            sleep 0.4
+            timeout 10 dbus-send --session --print-reply --dest=org.ticktock.Notifications /Notifications org.ticktock.Notifications.OpenHistory >/dev/null 2>&1 &
+            again=$!
+            sleep 0.4
+            kill -CONT "$kw"
+            wait "$fan" "$again"
+            check "round-$n-open-again" "boolean true" "$(prop PieOpen)"
+            focused "open again $n"
+            sleep 1 # a lost activation shows only after KWin's leave and enter
+            check "round-$n-keeps-the-keyboard" "boolean true" "$(prop HasKeyboard)"
+            "$TT_FAKE" key 1 sleep 400
+            waitmatch PieOpen "boolean false" 20
+            check "round-$n-esc-closes" "boolean false" "$(prop PieOpen)"
+            sleep 0.5
+        done
+    fi
     ;;
 crash)
     # 7.2: SIGSEGV leaves no notification server unless KCrash restarts it.

@@ -52,6 +52,9 @@
 #   handover    another program holds org.freedesktop.Notifications as the
 #               server starts: taken as soon as it is free
 #   privacy     no app name, summary, body or job title reaches the log
+#   reopen      the history pie opened again while KWin is held, so KWin's
+#               keyboard leave for the closed one comes after the new show:
+#               it has the keyboard and closes on Esc, eight times
 # Apps are played by notify-send (or gdbus, the same D-Bus call, where
 # libnotify is not installed) and a job client; the state is read from the
 # host's D-Bus object (org.ticktock.Notifications).
