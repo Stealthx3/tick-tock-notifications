@@ -94,6 +94,17 @@ if(TICKTOCK_BUILD_RENDERER AND _have_engine_qml)
     add_test(NAME tick-tock-notifications.renderer.recallbutton COMMAND notifications_recallbutton_test)
     set_tests_properties(tick-tock-notifications.renderer.recallbutton PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_IMPORT_PATH=${_qml_path}")
+    if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
+        # The same, with the mouse as a real Wayland session gives it: from
+        # the touchpad device Qt's Wayland platform registers.
+        add_executable(notifications_recallbutton_touchpad_test recallbutton_test.cpp)
+        set_target_properties(notifications_recallbutton_touchpad_test PROPERTIES AUTOMOC ON)
+        target_link_libraries(notifications_recallbutton_touchpad_test PRIVATE Qt6::Quick Qt6::Test Qt6::GuiPrivate)
+        target_compile_definitions(notifications_recallbutton_touchpad_test PRIVATE HAVE_GUI_PRIVATE=1 MOUSE_AS_TOUCHPAD=1)
+        add_test(NAME tick-tock-notifications.renderer.recallbutton-touchpad COMMAND notifications_recallbutton_touchpad_test)
+        set_tests_properties(tick-tock-notifications.renderer.recallbutton-touchpad PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_IMPORT_PATH=${_qml_path}")
+    endif()
 
     # A transfer's glass where its shader cannot run: flat, still, right.
     add_executable(notifications_transferglass_test transferglass_test.cpp)

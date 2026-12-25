@@ -4,7 +4,14 @@
 // RecallButton.qml's states by each input: aimed, pressed, let go, slid off,
 // and the turn between off and on (maintainer, 2026-12-16). Offscreen; it
 // needs org.ticktock.themes (QML_IMPORT_PATH).
+//
+// Built twice. With MOUSE_AS_TOUCHPAD the mouse is Qt's Wayland platform's
+// in a real session: that platform registers a touchpad device (pointer type
+// Finger) for a seat with a pointer where the compositor has pointer
+// gestures, as KWin has. When the pointer is there as the app starts, Qt
+// makes no other mouse device, and every mouse event comes with that one.
 
+#include <QGuiApplication>
 #include <QPointingDevice>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -91,6 +98,7 @@ private Q_SLOTS:
         QCOMPARE(activated.count(), 1);
         QVERIFY(!is("pressed"));
         QTRY_COMPARE(at("press"), 0.0);
+        QVERIFY(is("aimed")); // still under the pointer after it is let go
         QTest::mouseMove(&m_view, m_off);
         QTRY_COMPARE(at("aim"), 0.0);
     }
@@ -111,14 +119,18 @@ private Q_SLOTS:
         QVERIFY(is("pressed"));
         QTest::mouseMove(&m_view, m_off);
         QTRY_VERIFY(!is("pressed"));
+        QTRY_VERIFY(!is("aimed")); // nor aimed, though Qt Quick tells no hover meanwhile
         QTest::mouseRelease(&m_view, Qt::LeftButton, {}, m_off);
         QCOMPARE(activated.count(), 0);
+        QTest::qWait(100);
+        QVERIFY(!is("aimed")); // not lit again as it is let go
         // And back on before letting go: pressed again, and it counts.
         QTest::mouseMove(&m_view, m_on);
         QTest::mousePress(&m_view, Qt::LeftButton, {}, m_on);
         QTest::mouseMove(&m_view, m_off);
         QTest::mouseMove(&m_view, m_on);
         QTRY_VERIFY(is("pressed"));
+        QVERIFY(is("aimed"));
         QTest::mouseRelease(&m_view, Qt::LeftButton, {}, m_on);
         QCOMPARE(activated.count(), 1);
     }
@@ -297,5 +309,23 @@ private Q_SLOTS:
     }
 };
 
+#ifdef MOUSE_AS_TOUCHPAD
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    // Before any mouse is made, as the platform does it as it connects.
+    auto *pad = new QPointingDevice(u"touchpad"_s, 0, QInputDevice::DeviceType::TouchPad, QPointingDevice::PointerType::Finger,
+                                    QInputDevice::Capability::Position, 1, 0, QString(), QPointingDeviceUniqueId(), &app);
+    QWindowSystemInterface::registerInputDevice(pad);
+    if (QPointingDevice::primaryPointingDevice() != pad) {
+        qCritical("the touchpad device is not the mouse's here: nothing to test");
+        return 1;
+    }
+    RecallButtonTest test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    return QTest::qExec(&test, argc, argv);
+}
+#else
 QTEST_MAIN(RecallButtonTest)
+#endif
 #include "recallbutton_test.moc"
