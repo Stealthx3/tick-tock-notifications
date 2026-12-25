@@ -22,7 +22,15 @@ install(FILES ticktock_notifications_host.h DESTINATION "${KDE_INSTALL_INCLUDEDI
 add_executable(tick-tock-notifications
     main.cpp
     notificationsource.cpp notificationsource.h
+    screenpower.cpp screenpower.h
 )
+# Each screen's power (KWin's org_kde_kwin_dpms): down while its screen is off.
+enable_language(C) # the protocol's generated code
+find_package(PlasmaWaylandProtocols REQUIRED)
+find_package(WaylandScanner REQUIRED)
+ecm_add_wayland_client_protocol(tick-tock-notifications
+    PROTOCOL ${PLASMA_WAYLAND_PROTOCOLS_DIR}/dpms.xml
+    BASENAME dpms)
 # Settings: KConfigXT, in the shell's one ticktockrc (decision 18).
 kconfig_add_kcfg_files(tick-tock-notifications notificationssettings.kcfgc)
 # The schema too, so the Tick-Tock modules in System Settings read and write

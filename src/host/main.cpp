@@ -80,6 +80,7 @@
 #include <LayerShellQt/Window>
 
 #include "notificationssettings.h"
+#include "screenpower.h"
 #include <dndhours.h>
 #include <motion.h>
 
@@ -202,6 +203,8 @@ class NotificationsHost : public QObject
     Q_PROPERTY(double PieZoom READ pieZoom)
     Q_PROPERTY(QString InputRegion READ inputRegion)
     Q_PROPERTY(bool Mapped READ mapped)
+    /// Each screen's power as KWin said it, "Virtual-0=on Virtual-1=off" (tests).
+    Q_PROPERTY(QString ScreenPower READ screenPower)
     /// The surface's layer-shell layer, "top" or "overlay" (tests).
     Q_PROPERTY(QString Layer READ layerName)
     /// The expanded pill's drawn rectangle, "x,y,w,h", or "" (tests).
@@ -388,6 +391,13 @@ public:
         connect(m_center, SIGNAL(changed()), this, SLOT(placeAfterRecall()));
         QDBusConnection::sessionBus().connect(u"org.freedesktop.ScreenSaver"_s, u"/ScreenSaver"_s, u"org.freedesktop.ScreenSaver"_s, u"ActiveChanged"_s, this,
                                               SLOT(onLocked(bool)));
+        // The screens turned off without the lock screen (power saving with
+        // locking off): down while its screen is off, as under the lock.
+        m_power = new ScreenPower(this);
+        connect(m_power, &ScreenPower::changed, this, [this] {
+            applyShown();
+            onChanged(); // hidden while its screen is off, shown again after
+        });
         // Started (or restarted after a crash) under the lock screen: asked
         // once, without waiting; the signal wins if it comes first.
         {
@@ -437,6 +447,7 @@ public:
     }
     QString inputRegion() const { return m_regionText; }
     bool mapped() const { return m_window->isVisible(); }
+    QString screenPower() const { return m_power->describe(); }
     QString layerName() const { return m_overlay ? u"overlay"_s : u"top"_s; }
     QString expandedPill() const
     {
@@ -899,7 +910,7 @@ private Q_SLOTS:
     {
         const bool fullscreen = m_timepiece.value(u"Presence"_s).toString() == u"behind"_s;
         m_layer->setProperty("behindFullscreen", fullscreen);
-        m_layer->setProperty("surfaceShown", m_window->isExposed() && !m_locked && !(fullscreen && !m_overlay));
+        m_layer->setProperty("surfaceShown", m_window->isExposed() && !outOfSight() && !(fullscreen && !m_overlay));
     }
     /// What it announced, taken as it is: its signals and answers come in
     /// the order it sent them.
@@ -1115,13 +1126,22 @@ private:
     /// gone meanwhile; Qt bound it after the unlock, after KWin had removed
     /// it, and KWin ended the connection (a protocol error; Qt exits 255).
     /// Unmapped, the surface draws nothing; it is shown again on unlocking.
+    /// The same with the screens off and no lock screen (power saving with
+    /// locking turned off; the maintainer, 2026-12-25): KWin keeps the
+    /// outputs then and presents nothing on them, so the surface is down
+    /// while the screen it is on is off, and up again when it comes on.
     bool wanted() const
     {
-        if (m_locked) {
+        if (outOfSight()) {
             return false;
         }
         return m_center->property("beads").value<QObject *>()->property("count").toInt() > 0 || recallOpen() || pieOpen()
             || m_layer->property("pieClosing").toBool() || m_center->property("clearing").toBool();
+    }
+    /// Under the lock screen, or its screen is off.
+    bool outOfSight() const
+    {
+        return m_locked || (m_power && m_power->isDark(m_window->screen()));
     }
     bool inHours() const
     {
@@ -1182,7 +1202,7 @@ private:
 #ifdef TICKTOCK_NOTIFICATIONS_LAYERSHELL_SCREEN
         LayerShellQt::Window::get(m_window)->setScreen(want);
 #endif
-        if (shown) {
+        if (shown && !outOfSight()) {
             show();
         }
         if (m_fallback) {
@@ -1264,6 +1284,7 @@ private:
     QObject *m_pie;
     bool m_pieWasOpen = false;
     bool m_locked = false;
+    ScreenPower *m_power = nullptr; ///< each screen's power (KWin's DPMS state)
     bool m_lockHeard = false; ///< ActiveChanged came: the answer to GetActive is older
     bool m_countsFrames = false; // tests
     int m_frames = 0;
