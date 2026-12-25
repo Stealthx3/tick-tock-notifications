@@ -142,6 +142,15 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     set_target_properties(notifications-fake-input PROPERTIES AUTOMOC OFF LINKER_LANGUAGE C)
     target_link_libraries(notifications-fake-input PRIVATE Wayland::Client m)
 
+    # One output off or on (the screensoff case).
+    set(_dpms_sources e2e/dpms.c)
+    ecm_add_wayland_client_protocol(_dpms_sources
+        PROTOCOL ${PLASMA_WAYLAND_PROTOCOLS_DIR}/dpms.xml
+        BASENAME dpms)
+    add_executable(notifications-dpms ${_dpms_sources})
+    set_target_properties(notifications-dpms PROPERTIES AUTOMOC OFF LINKER_LANGUAGE C)
+    target_link_libraries(notifications-dpms PRIVATE Wayland::Client)
+
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)
     add_executable(notifications-job-client e2e/jobclient.cpp)
     target_link_libraries(notifications-job-client PRIVATE Qt6::DBus)
@@ -155,7 +164,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     # commit while the lab's headless nested KWin cannot composite.
     set(_cases lifecycle migrate speed screens sound second unheard handover privacy)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
-        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y bead scales follow followbead recallbuttons recallslide gapslide transfers links kdeconnect outputs locked reopen)
+        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick a11y bead scales follow followbead recallbuttons recallslide gapslide transfers links kdeconnect outputs locked screensoff reopen)
     else()
         message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall, dnd, overflow, onepie, layout, ontop, collapse, recallzoom and a11y need Qt's private Gui headers here; left out")
     endif()
@@ -194,7 +203,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
                 $<TARGET_FILE:notifications-fake-input> $<TARGET_FILE:notifications-job-client>
                 "${CMAKE_CURRENT_SOURCE_DIR}/e2e" "${_timepiece}" "${_nocore}")
         set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
-            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TT_TESTWIN=$<TARGET_FILE:notifications-test-window>;XDG_DATA_DIRS=${_data_dirs}")
+            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TT_TESTWIN=$<TARGET_FILE:notifications-test-window>;TT_DPMS=$<TARGET_FILE:notifications-dpms>;XDG_DATA_DIRS=${_data_dirs}")
     endforeach()
 else()
     message(STATUS "tick-tock-notifications: the end-to-end tests need the host layer, kwin_wayland, the org.ticktock.pieengine, org.ticktock.themes, org.ticktock.input and org.ticktock.controls QML modules and tick-tock-input's matrix; skipped")
