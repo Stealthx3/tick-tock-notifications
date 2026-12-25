@@ -250,6 +250,16 @@ waitname() {
 
 start
 info "anchor: $(prop Anchor)"
+# One fake input device for the rest of the session, as a computer keeps its
+# mouse: the nested KWin has none of its own, and each $TT_FAKE call adds one
+# and takes it away again, so the seat would gain and lose its pointer with
+# every call (tick-tock-table#141, tick-tock-home-search#130). It comes once
+# the app is up, before any case sends input: with a pointer there before the
+# app starts, the recall list's buttons were never hovered here
+# (docs/status/2026-12-25-hold-pointer.md).
+"$TT_FAKE" sleep 600000 &
+input_holder=$!
+trap 'kill $input_holder 2>/dev/null' EXIT
 case "$TT_CASE" in
 lifecycle)
     command -v notify-send >/dev/null && info "sender: notify-send" || info "sender: gdbus (no notify-send here)"
@@ -387,6 +397,9 @@ kinds)
     "$TT_FAKE" move "$(xof "$ans")" "$(yof "$ans")" sleep 150 click left sleep 600
     check answered "action:$cid:accept" "$(prop LastAction)"
     checkmatch app-gets-answer "*ActionInvoked*uint32 $cid*\"accept\"*" "$(signals | tr '\n' ' ')"
+    # Away from the pills: the session's held pointer would rest where the
+    # next ones come, and a pointer over a pill holds its arc.
+    "$TT_FAKE" move 100 100 sleep 300
     # A group: two from one app share a bead with a count.
     g1=$(send "Mail" "Invoice" "One"); g2=$(send "Mail" "Receipt" "Two")
     waitmatch Beads "*:$g2+$g1:*" 20
