@@ -71,6 +71,79 @@ private Q_SLOTS:
         QVERIFY(!parseAnimationSpeed("ludicrous").has_value());
     }
 
+    // The animation speed is Plasma's (kdeglobals [KDE]
+    // AnimationDurationFactor, the maintainer's decision of 2026-12-25);
+    // ticktockrc [Animation] AllEffects only until tick-tock-themes copied it.
+    void allEffectsFollowPlasma()
+    {
+        // Plasma's key wins when set, whatever AllEffects says.
+        QCOMPARE(allEffectsFactor(0.5, false, "slower"), 0.5);
+        QCOMPARE(allEffectsFactor(2.0, true, "off"), 2.0);
+        QCOMPARE(allEffectsFactor(0.0, false, "standard"), 0.0); // 0 is instant
+        QCOMPARE(allEffectsFactor(-1.0, false, "slower"), 0.0); // negative reads as 0
+        // Absent: AllEffects while not moved, when it is a known step.
+        QCOMPARE(allEffectsFactor(std::nullopt, false, "slower"), 2.0);
+        QCOMPARE(allEffectsFactor(std::nullopt, false, "off"), 0.0);
+        QCOMPARE(allEffectsFactor(std::nullopt, false, "fast"), 2.0 / 3);
+        QCOMPARE(allEffectsFactor(std::nullopt, false, "ludicrous"), 1.0);
+        QCOMPARE(allEffectsFactor(std::nullopt, false, ""), 1.0);
+        // After MovedToPlasma it is ignored: Plasma's absent key is standard.
+        QCOMPARE(allEffectsFactor(std::nullopt, true, "slower"), 1.0);
+        QCOMPARE(allEffectsFactor(std::nullopt, true, "off"), 1.0);
+        // A per-effect key still wins over the all-effects factor.
+        QCOMPARE(effectFactor("fast", allEffectsFactor(0.5, false, "")), 2.0 / 3);
+        QCOMPARE(effectFactor("off", allEffectsFactor(std::nullopt, true, "slower")), 0.0);
+        QCOMPARE(effectFactor("", allEffectsFactor(0.5, false, "slower")), 0.5);
+        QCOMPARE(effectFactor("ludicrous", 2.0), 2.0);
+    }
+
+    // The hide delay, Do not disturb and muted apps are Plasma's: its key
+    // wins; the old one is read only while it is absent and not moved.
+    void foldedSettingsReadRules()
+    {
+        // Plasma's key wins.
+        QCOMPARE(foldedSetting<Ms>(7000, false, 10000, 5000), Ms(7000));
+        QCOMPARE(foldedSetting<Ms>(7000, true, 10000, 5000), Ms(7000));
+        QCOMPARE(foldedSetting<bool>(false, false, true, false), false);
+        // Absent: the old key, while not moved.
+        QCOMPARE(foldedSetting<Ms>(std::nullopt, false, 10000, 5000), Ms(10000));
+        QCOMPARE(foldedSetting<bool>(std::nullopt, false, true, false), true);
+        // Absent and no old key: Plasma's default.
+        QCOMPARE(foldedSetting<Ms>(std::nullopt, false, std::nullopt, 5000), Ms(5000));
+        // After MovedToPlasma the old key is ignored.
+        QCOMPARE(foldedSetting<Ms>(std::nullopt, true, 10000, 5000), Ms(5000));
+        QCOMPARE(foldedSetting<bool>(std::nullopt, true, true, false), false);
+    }
+
+    void hideDelayAsPlasmasPopupTimeout()
+    {
+        // The copy: seconds as ms; Until dismissed is Plasma's maximum, 2 min.
+        QCOMPARE(plasmaPopupTimeout(10000), Ms(10000));
+        QCOMPARE(plasmaPopupTimeout(untilDismissed), Ms(120000));
+        QCOMPARE(plasmaPopupTimeout(*parseHideDelay("until-dismissed")), Ms(120000));
+        // Read: the countdown as Plasma stores it, nothing clamped; 120 s is
+        // 120 s, not Until dismissed.
+        QCOMPARE(hideDelayFromPlasma(120000), Ms(120000));
+        QCOMPARE(hideDelayFromPlasma(5000), Ms(5000));
+        QCOMPARE(hideDelayFromPlasma(1000), Ms(1000));
+        QCOMPARE(hideDelayFromPlasma(90000), Ms(90000));
+        QCOMPARE(hideDelayFromPlasma(0), defaultHideDelay);
+        QCOMPARE(hideDelayFromPlasma(-1), defaultHideDelay);
+        // A copied old setting keeps its length (Until dismissed: 2 min).
+        for (const Ms delay : {Ms(3000), Ms(7000), Ms(60000)}) {
+            QCOMPARE(hideDelayFromPlasma(plasmaPopupTimeout(delay)), delay);
+        }
+        QCOMPARE(hideDelayFromPlasma(plasmaPopupTimeout(untilDismissed)), plasmaMaxPopupTimeout);
+        // Lifecycle takes it as it is, with no countdown cap: a 2 min one
+        // still runs at 1 min.
+        Lifecycle l;
+        l.setHideDelay(hideDelayFromPlasma(120000));
+        l.add(plain(1), 0);
+        QVERIFY(l.tick(60000).empty());
+        QCOMPARE(l.fraction(1, 60000), 0.5);
+        QCOMPARE(l.tick(120000).size(), std::size_t(1));
+    }
+
     void aCallSharesNoBead()
     {
         // One app's call and its other notifications (KDE Connect's phone):
@@ -168,14 +241,19 @@ private Q_SLOTS:
 
     void hideDelayRangeAndParsing()
     {
-        // 3 s to 1 min, or Until dismissed (shell settings list; plan 5.7).
+        // For every app: Plasma's popup timeout as it is (its page offers
+        // 1 s to 2 min), nothing clamped.
         Lifecycle l;
         l.setHideDelay(1000);
-        QCOMPARE(l.hideDelay(), minHideDelay);
-        l.setHideDelay(600000);
-        QCOMPARE(l.hideDelay(), maxHideDelay);
+        QCOMPARE(l.hideDelay(), Ms(1000));
+        l.setHideDelay(120000);
+        QCOMPARE(l.hideDelay(), Ms(120000));
+        l.setHideDelay(0);
+        QCOMPARE(l.hideDelay(), defaultHideDelay);
         l.setHideDelay(-5);
         QCOMPARE(l.hideDelay(), untilDismissed);
+        // Per app: 3 s to 1 min, or Until dismissed (shell settings list;
+        // plan 5.7).
         l.setAppHideDelay("a", 0);
         QCOMPARE(l.delayFor("a"), minHideDelay);
         l.setAppHideDelay("a", 120000);

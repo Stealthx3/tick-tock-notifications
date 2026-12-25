@@ -22,6 +22,7 @@ install(FILES ticktock_notifications_host.h DESTINATION "${KDE_INSTALL_INCLUDEDI
 add_executable(tick-tock-notifications
     main.cpp
     notificationsource.cpp notificationsource.h
+    plasmanotificationsettings.cpp plasmanotificationsettings.h
     screenpower.cpp screenpower.h
 )
 # Each screen's power (KWin's org_kde_kwin_dpms): down while its screen is off.

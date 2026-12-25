@@ -1334,6 +1334,19 @@ speed)
     check off-when-changed "double 0" "$(prop MotionScale)"
     check own-keys-gone-follow-again "double 0" "$(prop NotificationScale)"
     checkmatch never-written "*AllEffects=off*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
+    # Plasma's animation speed (kdeglobals [KDE] AnimationDurationFactor,
+    # shared with the plain Plasma session) wins over AllEffects, live.
+    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0.5 --notify
+    waitmatch MotionScale "double 0.5" 30
+    check plasma-speed-wins "double 0.5" "$(prop MotionScale)"
+    check notifications-follow-plasma "double 0.5" "$(prop NotificationScale)"
+    # Once tick-tock-themes copied it (MovedToPlasma), AllEffects is ignored:
+    # with Plasma's key gone (its slider back at 1x) it is standard.
+    printf '[Animation]\nAllEffects=off\nMovedToPlasma=true\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --delete --notify
+    waitmatch MotionScale "double 1" 30
+    check moved-all-effects-ignored "double 1" "$(prop MotionScale)"
+    checkmatch kdeglobals-never-written "no" "$(grep -q MovedToPlasma "$XDG_CONFIG_HOME/kdeglobals" && echo yes || echo no)"
     ;;
 migrate)
     # Only the old tick-tock-notificationsrc: copied into ticktockrc once.
@@ -1343,8 +1356,24 @@ migrate)
     id=$(send "Quiet" "Hush" "muted")
     sleep 0.5
     check muted-app-straight-to-recall "int32 1" "$(prop Waiting)"
+    # And from there to Plasma's own settings, once, marked; nothing deleted.
+    pn="$XDG_CONFIG_HOME/plasmanotifyrc"
+    checkmatch hide-delay-copied-to-plasma "*PopupTimeout=7000*" "$(tr '\n' ' ' <"$pn")"
+    checkmatch mute-copied-to-plasma "*Applications*Quiet*ShowPopups=false*" "$(tr '\n' ' ' <"$pn")"
+    checkmatch marked-moved "*MovedToPlasma=true*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
     call SetDoNotDisturb boolean:true >/dev/null; sleep 0.3
-    checkmatch dnd-written-to-ticktockrc "*DoNotDisturb=true*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
+    checkmatch dnd-written-to-plasma "*DoNotDisturb*Until=*" "$(tr '\n' ' ' <"$pn")"
+    # Nothing writes a copy of Plasma's settings to ticktockrc.
+    checkmatch dnd-not-written-to-ticktockrc "no" "$(grep -q '^DoNotDisturb=' "$XDG_CONFIG_HOME/ticktockrc" && echo yes || echo no)"
+    call SetDoNotDisturb boolean:false >/dev/null; sleep 0.3
+    checkmatch dnd-off-in-plasma "no" "$(grep -q '^Until=' "$pn" && echo yes || echo no)"
+    # Plasma's own Do not disturb (its applet's, here a timed one) is this one.
+    kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Until "$(date -d '+1 hour' '+%Y,%-m,%-d,%-H,%-M,%-S')" --notify
+    waitmatch DoNotDisturb "boolean true" 30
+    check plasmas-dnd-is-on "boolean true" "$(prop DoNotDisturb)"
+    kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Until --delete --notify
+    waitmatch DoNotDisturb "boolean false" 70
+    check plasmas-dnd-turned-off "boolean false" "$(prop DoNotDisturb)"
     ;;
 overflow)
     # More than fit: the beads are capped (the oldest fold early), recall

@@ -29,11 +29,14 @@ using Id = std::uint32_t;
 
 /// Until dismissed: a hide delay with no countdown.
 inline constexpr Ms untilDismissed = -1;
-/// The hide delay's range: 3 s to 1 min, or Until dismissed (shell settings
-/// list, "Notification hide delay"; plan section 5.7).
+/// A per-app hide delay's range (ticktockrc [Notifications][Applications]
+/// [<app>] HideDelay): 3 s to 1 min, or Until dismissed (shell settings
+/// list; plan section 5.7). The hide delay for every app is Plasma's and
+/// keeps Plasma's own range (setHideDelay).
 inline constexpr Ms minHideDelay = 3000;
 inline constexpr Ms maxHideDelay = 60000;
-/// Into the range: negative is Until dismissed; anything else is clamped.
+/// Into the per-app range: negative is Until dismissed; anything else is
+/// clamped.
 Ms clampHideDelay(Ms delay);
 /// A hide delay as the settings file writes it: seconds ("5", "5s", "2.5"),
 /// or "until-dismissed" ("never" too), any case, clamped. std::nullopt when
@@ -42,6 +45,44 @@ std::optional<Ms> parseHideDelay(std::string_view text);
 
 /// GUESS 5 s (shell settings list, "Notification hide delay": matching Plasma).
 inline constexpr Ms defaultHideDelay = 5000;
+
+// ---- Settings shared with Plasma (the maintainer's decision, 2026-12-25) ----
+// The hide delay, Do not disturb and muted apps are Plasma's own settings
+// (plasmanotifyrc), shared with the plain Plasma session. Tick-Tock's old
+// keys (ticktockrc [Notifications]) are copied over once; until then they
+// are still read where Plasma has no value of its own.
+
+/// Plasma's longest popup timeout (plasmanotifyrc [Notifications]
+/// PopupTimeout; the most its settings page offers, 2 min; it offers 1 s to
+/// 2 min, a range the maintainer accepted on 2026-12-25). Plasma has no Until
+/// dismissed: the copy of an old one for every app writes this. Until
+/// dismissed stays only a per-app value.
+inline constexpr Ms plasmaMaxPopupTimeout = 120000;
+/// Plasma's PopupTimeout (ms) as the hide delay for every app: the countdown
+/// as Plasma stores it, unchanged (120000 is 2 min). Only a value that is no
+/// length at all (0 or less) gives Plasma's default, 5 s.
+Ms hideDelayFromPlasma(Ms popupTimeout);
+/// An old hide delay for every app as Plasma's PopupTimeout: the same
+/// length; Until dismissed is Plasma's maximum.
+Ms plasmaPopupTimeout(Ms hideDelay);
+
+/// Where a setting that moved to Plasma is read from: Plasma's key when it
+/// is set; else Tick-Tock's old key, but only while the copy has not run
+/// (`moved`: ticktockrc [Notifications] MovedToPlasma) and the old key is
+/// set; else Plasma's default. After the copy the old key is ignored: Plasma
+/// removes its key when a setting goes back to its default, so "Plasma's key
+/// unset" alone cannot tell "never copied" from "set back to the default".
+template<typename T>
+T foldedSetting(const std::optional<T> &plasma, bool moved, const std::optional<T> &old, const T &plasmaDefault)
+{
+    if (plasma) {
+        return *plasma;
+    }
+    if (!moved && old) {
+        return *old;
+    }
+    return plasmaDefault;
+}
 
 /// The kinds that share the one shape (rule 6.8). A group is not a kind of
 /// its own: it is several notifications from one app sharing a bead.
@@ -108,8 +149,9 @@ class Lifecycle
 {
 public:
     // ---- Settings (shell settings list, "Notification hide delay") --------
-    /// For every app: 3 to 60 s, or untilDismissed (clamped into that
-    /// range). Applies to new arrivals.
+    /// For every app: Plasma's popup timeout as it is (any length above 0;
+    /// Plasma offers 1 s to 2 min); negative is untilDismissed, 0 the
+    /// default. Applies to new arrivals.
     void setHideDelay(Ms delay);
     Ms hideDelay() const { return m_hideDelay; }
     /// A per-app override, clamped the same way; std::nullopt removes it.
