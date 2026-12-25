@@ -146,7 +146,7 @@ start() {
         # Real motion, and no countdown: frames are the water's only.
         motionarg=""
         printf '[Notifications]\nHideDelay=never\n' >"$XDG_CONFIG_HOME/ticktockrc"
-    elif [ "$TT_CASE" = ontop ] || [ "$TT_CASE" = outputs ]; then
+    elif [ "$TT_CASE" = ontop ] || [ "$TT_CASE" = outputs ] || [ "$TT_CASE" = screensoff ]; then
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     else
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
@@ -1737,6 +1737,106 @@ locked)
     check up-after-the-unlock "boolean true" "$(prop Mapped)"
     waitmatch State "*$id:Tester:showing*" 50
     checkmatch shows-after-the-unlock "*$id:Tester:showing*" "$(prop State)"
+    ;;
+screensoff)
+    # The screens turned off without the lock screen (power saving with
+    # locking off; kscreen-doctor --dpms, KWin's org_kde_kwin_dpms): KWin
+    # keeps the outputs and presents nothing on them. Nothing of the surface
+    # can be seen there, so it is not up, as under the lock screen
+    # (docs/status/2026-12-25-screens-off-unlocked.md); notifications are
+    # still taken at once, run down and wait, and the server keeps reading
+    # its bus and Wayland events. An output going and coming while they are
+    # off (a monitor that sleeps drops off DisplayPort) and a wait after it;
+    # one screen off and the other on; up again once they are on.
+    # TICKTOCK_TEST_SCREENSOFF_WAIT=310 waits past KWin's 300 s for a
+    # removed output (run-e2e.sh gives the session the time).
+    if ! command -v kscreen-doctor >/dev/null 2>&1; then
+        info "no kscreen-doctor here: case not run"
+    else
+        dpms() { timeout 20 kscreen-doctor --dpms "$@" >>"$h/kscreen.log" 2>&1; }
+        out() { timeout 20 kscreen-doctor "output.Virtual-1.$1" >>"$h/kscreen.log" 2>&1; }
+        modes() { timeout 20 kscreen-doctor --dpms show 2>&1 | sed -n 's/^dpms mode for screen \(.*\): \(.*\)$/\1=\2/p' | sort | tr '\n' ' ' | sed 's/ $//'; }
+        # KWin turns them off a moment after kscreen-doctor returns.
+        dpmsto() { # want (a pattern), kscreen-doctor's dpms arguments or "Virtual-1 off"
+            want="$1"; shift
+            case "$1" in Virtual-*) "$TT_DPMS" "$@" >>"$h/kscreen.log" 2>&1 ;; *) dpms "$@" ;; esac
+            k=0; while [ "$k" -lt 50 ]; do case "$(modes)" in $want) break ;; esac; sleep 0.1; k=$((k + 1)); done
+            echo "$(modes)"
+        }
+        # The server's main thread answering: the longest of ten property
+        # reads a tenth of a second apart, in ms.
+        answers() {
+            worst=0; k=0
+            while [ "$k" -lt 10 ]; do
+                a=$(date +%s%N); prop Mapped >/dev/null; b=$(date +%s%N)
+                d=$(( (b - a) / 1000000 )); [ "$d" -gt "$worst" ] && worst=$d
+                sleep 0.1; k=$((k + 1))
+            done
+            echo "$worst"
+        }
+        lively() { # name
+            w=$(answers); info "$1: slowest answer $w ms"
+            check "$1" yes "$([ "$w" -lt 1500 ] && echo yes || echo "no ($w ms)")"
+        }
+        pid=$(owner)
+        call FollowScreen string:Virtual-1 >/dev/null; sleep 0.5
+        check on-the-second Virtual-1 "$(prop Screen)"
+        id=$(send "Tester" "Before" "the screens go off")
+        waitmatch Mapped "boolean true" 30
+        check up-while-a-pill-shows "boolean true" "$(prop Mapped)"
+        # Both off.
+        check both-off "Virtual-0=off Virtual-1=off" "$(dpmsto "Virtual-0=off Virtual-1=off" off)"
+        info "the server heard: $(prop ScreenPower)"
+        waitmatch Mapped "boolean false" 30
+        check down-when-the-screens-go-off "boolean false" "$(prop Mapped)"
+        checkmatch still-showing-then "*$id:Tester:showing*" "$(prop State)"
+        t0=$(date +%s%N); ids=""
+        for n in 1 2 3; do ids="$ids $(send "Chat" "Off $n" "with the screens off")"; done
+        t1=$(date +%s%N)
+        info "three taken in $(( (t1 - t0) / 1000000 )) ms with the screens off"
+        check taken-at-once yes "$([ $(( (t1 - t0) / 1000000 )) -lt 3000 ] && echo yes || echo no)"
+        for b in $ids; do checkmatch "in-the-list-$b" "*$b:Chat:*" "$(prop State)"; done
+        lively answers-while-off
+        check not-up-while-off "boolean false" "$(prop Mapped)"
+        # An output going and coming while they are off, and a wait.
+        out disable
+        id2=$(send "Chat" "Gone" "an output went")
+        waitmatch Screen Virtual-0 30
+        check moves-to-the-remaining Virtual-0 "$(prop Screen)"
+        sleep "${TICKTOCK_TEST_SCREENSOFF_WAIT:-5}"
+        # An output enabled again turns them all on (KWin); off again.
+        out enable; sleep 1
+        check off-again "Virtual-0=off Virtual-1=off" "$(dpmsto "Virtual-0=off Virtual-1=off" off)"
+        call FollowScreen string:Virtual-1 >/dev/null; sleep 0.5
+        lively answers-after-the-output-came
+        checkmatch took-the-one-meanwhile "*$id2:Chat:*" "$(prop State)"
+        check not-up-after-the-output-came "boolean false" "$(prop Mapped)"
+        check same-process-while-off "$pid" "$(owner)"
+        # On again: a new one shows.
+        check both-on "Virtual-0=on Virtual-1=on" "$(dpmsto "Virtual-0=on Virtual-1=on" on)"
+        id=$(send "Tester" "After" "the screens came on")
+        waitmatch Mapped "boolean true" 30
+        check up-when-they-come-on "boolean true" "$(prop Mapped)"
+        waitmatch State "*$id:Tester:showing*" 50
+        checkmatch shows-when-they-come-on "*$id:Tester:showing*" "$(prop State)"
+        # Only the screen the surface is on asked to go off (KWin 6.6 and
+        # 6.7 turn them all off then; the other one staying on would change
+        # nothing): not up; up again when it comes on.
+        m=$(dpmsto "*Virtual-1=off*" Virtual-1 off); info "one asked to go off: $m"
+        checkmatch its-screen-off "*Virtual-1=off*" "$m"
+        info "the server heard: $(prop ScreenPower)"
+        waitmatch Mapped "boolean false" 30
+        check down-when-its-screen-goes-off "boolean false" "$(prop Mapped)"
+        id=$(send "Tester" "One" "its screen is off")
+        sleep 0.5
+        check not-up-while-its-screen-is-off "boolean false" "$(prop Mapped)"
+        lively answers-while-one-is-off
+        check all-on-again "Virtual-0=on Virtual-1=on" "$(dpmsto "Virtual-0=on Virtual-1=on" on)"
+        waitmatch Mapped "boolean true" 30
+        check up-when-its-screen-comes-on "boolean true" "$(prop Mapped)"
+        check same-process-at-the-end "$pid" "$(owner)"
+        check no-protocol-error 0 "$(grep -c 'Protocol error\|invalid global\|Wayland connection' "$h/app.log")"
+    fi
     ;;
 handover)
     # Another program held org.freedesktop.Notifications as the server

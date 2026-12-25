@@ -49,6 +49,11 @@
 #               quick turns; one process all along
 #   locked      under the lock screen the surface is not up (nothing drawn);
 #               notifications are still taken and wait; up again after
+#   screensoff  the screens off without the lock screen (kscreen-doctor
+#               --dpms): the surface is not up while its screen is off, on
+#               both or on one; notifications are still taken and wait, the
+#               server keeps answering; an output going and coming meanwhile;
+#               up again when they come on
 #   handover    another program holds org.freedesktop.Notifications as the
 #               server starts: taken as soon as it is free
 #   privacy     no app name, summary, body or job title reaches the log
@@ -102,11 +107,11 @@ fi
 # The screens case has two outputs (decision 19: notifications follow The
 # Timepiece's screen).
 outputs=""
-case "$CASE" in screens|scales|follow|outputs) outputs="--output-count 2" ;; esac
+case "$CASE" in screens|scales|follow|outputs|screensoff) outputs="--output-count 2" ;; esac
 
 TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_JOB="$JOB" TT_TIMEPIECE="$TIMEPIECE" TT_NOCORE="$NOCORE" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    QT_FORCE_STDERR_LOGGING=1 timeout 150 dbus-run-session -- kwin_wayland $backend $outputs --width "${TICKTOCK_TEST_WIDTH:-1280}" --height "${TICKTOCK_TEST_HEIGHT:-800}" --no-lockscreen \
+    QT_FORCE_STDERR_LOGGING=1 timeout $((150 + ${TICKTOCK_TEST_SCREENSOFF_WAIT:-0})) dbus-run-session -- kwin_wayland $backend $outputs --width "${TICKTOCK_TEST_WIDTH:-1280}" --height "${TICKTOCK_TEST_HEIGHT:-800}" --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
 # Teardown: whatever still runs in this case's session (a Timepiece, the app,
