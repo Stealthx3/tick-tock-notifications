@@ -82,8 +82,18 @@ int main(int argc, char **argv)
         }
         return 0;
     }
+    // --own NAME: another program holding a bus name (another notification
+    // server, say) for the --hold time, then letting it go.
+    if (args.value(0) == u"--own"_s && args.size() > 1) {
+        if (!QDBusConnection::sessionBus().registerService(args[1])) {
+            qCritical("%s is taken", qPrintable(args[1]));
+            return 1;
+        }
+        QThread::msleep(hold);
+        return 0;
+    }
     if (args.size() < 3) {
-        qCritical("usage: notifications-job-client <desktop entry> <title> <percent>... [--hold MS] | --inhibit [--hold MS]");
+        qCritical("usage: notifications-job-client <desktop entry> <title> <percent>... [--hold MS] | --inhibit [--hold MS] | --lock [--hold MS] | --own NAME [--hold MS]");
         return 2;
     }
     QDBusInterface server(u"org.kde.JobViewServer"_s, u"/JobViewServer"_s, u"org.kde.JobViewServerV2"_s);

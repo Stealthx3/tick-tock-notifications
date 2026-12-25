@@ -48,6 +48,7 @@
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QLoggingCategory>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -252,9 +253,43 @@ public:
         // The scale the surface draws at, logged as it changes (a whole
         // buffer scale on a fractional output draws blurred or jagged text).
         m_window->installEventFilter(this);
-        connect(qApp, &QGuiApplication::screenAdded, this, [this] { followScreen(m_wantScreen); });
-        connect(qApp, &QGuiApplication::screenRemoved, this, [this] {
-            QTimer::singleShot(0, this, [this] { followScreen(m_wantScreen); });
+        m_madeOn = m_window->screen();
+        connect(qApp, &QGuiApplication::screenAdded, this, [this] {
+            m_reshows = 0;
+            followScreen(m_wantScreen);
+        });
+        // The output the surface was made for going away (a monitor that
+        // sleeps or wakes, a resume: DP outputs can vanish and come back in a
+        // second): Qt moves the window to another screen, but its layer
+        // surface stays made for the old output, and KWin closes it. It is
+        // made again on a screen that is still here, on the next turn, when
+        // Qt has let go of the removed one.
+        connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *gone) {
+            m_reshows = 0;
+            const bool ours = gone == m_madeOn || !m_madeOn;
+            QTimer::singleShot(0, this, [this, ours] { followScreen(m_wantScreen, ours); });
+        });
+        // A surface closed by KWin (its output gone, or the compositor's own
+        // reasons): shown again while something is on it. Never at once and
+        // never without end: a session with no output at all would close
+        // it again each time.
+        m_reshow.setSingleShot(true);
+        m_reshow.setInterval(250);
+        connect(&m_reshow, &QTimer::timeout, this, [this] {
+            if (m_window->isVisible() || !wanted()) {
+                return;
+            }
+            if (++m_reshows > kMaxReshows) {
+                qCWarning(lcHost) << "screen: the surface keeps being closed; shown again with the next change of screens";
+                return;
+            }
+            qCInfo(lcHost) << "screen: the surface was closed; made again";
+            followScreen(m_wantScreen, true);
+        });
+        connect(m_window, &QWindow::visibleChanged, this, [this](bool visible) {
+            if (!visible && wanted()) {
+                m_reshow.start();
+            }
         });
         // The hours begin and end on their own; polled, so a changed clock or
         // a resume from sleep is caught too.
@@ -350,6 +385,19 @@ public:
         connect(m_center, SIGNAL(changed()), this, SLOT(placeAfterRecall()));
         QDBusConnection::sessionBus().connect(u"org.freedesktop.ScreenSaver"_s, u"/ScreenSaver"_s, u"org.freedesktop.ScreenSaver"_s, u"ActiveChanged"_s, this,
                                               SLOT(onLocked(bool)));
+        // Started (or restarted after a crash) under the lock screen: asked
+        // once, without waiting; the signal wins if it comes first.
+        {
+            auto ask = QDBusMessage::createMethodCall(u"org.freedesktop.ScreenSaver"_s, u"/ScreenSaver"_s, u"org.freedesktop.ScreenSaver"_s, u"GetActive"_s);
+            auto *answer = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(ask), this);
+            connect(answer, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+                QDBusPendingReply<bool> reply = *w;
+                if (!m_lockHeard && reply.isValid() && reply.value()) {
+                    onLocked(true);
+                }
+                w->deleteLater();
+            });
+        }
         m_timepiecePoll.setInterval(500);
         connect(&m_timepiecePoll, &QTimer::timeout, this, &NotificationsHost::readTimepiece);
         m_timepiecePoll.start();
@@ -413,6 +461,9 @@ public:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
         if (watched == m_window && (event->type() == QEvent::DevicePixelRatioChange || event->type() == QEvent::Expose)) {
+            if (m_window->isExposed()) {
+                m_reshows = 0;
+            }
             const QString now = scaleText();
             if (now != m_scaleLine && m_window->isExposed()) {
                 m_scaleLine = now;
@@ -819,8 +870,10 @@ private Q_SLOTS:
     /// The lock screen came or went.
     void onLocked(bool locked)
     {
+        m_lockHeard = true;
         m_locked = locked;
         applyShown();
+        onChanged(); // hidden while locked, shown again after
     }
     /// Whether anything of the surface can be seen; the water in a
     /// transfer's bead waits while not. KWin goes on asking for frames under
@@ -1034,10 +1087,23 @@ private:
         QMetaObject::invokeMethod(m_layer, function, Q_RETURN_ARG(QVariant, r));
         return r.toRectF();
     }
-    /// Whether anything is on screen: a bead, the recall list, a pie, or a
-    /// pie still closing.
+    /// Whether the surface should be up: a bead, the recall list, a pie, or a
+    /// pie still closing is on it. Never under the lock screen, where nothing
+    /// of it can be seen: a surface that is up gets drawn on, and with the
+    /// screens off KWin presents nothing. Seen twice on an NVIDIA desktop
+    /// (up to 2026-12-23 and 12-24): the server took nothing from a while into a
+    /// locked session until the unlock, and then the whole backlog at once,
+    /// the likeliest cause being a frame that waited for the screens and held
+    /// the main thread with it (Qt Quick's main thread waits for its render
+    /// thread at the next frame). The second time, an output had come and
+    /// gone meanwhile; Qt bound it after the unlock, after KWin had removed
+    /// it, and KWin ended the connection (a protocol error; Qt exits 255).
+    /// Unmapped, the surface draws nothing; it is shown again on unlocking.
     bool wanted() const
     {
+        if (m_locked) {
+            return false;
+        }
         return m_center->property("beads").value<QObject *>()->property("count").toInt() > 0 || recallOpen() || pieOpen()
             || m_layer->property("pieClosing").toBool() || m_center->property("clearing").toBool();
     }
@@ -1071,7 +1137,11 @@ private:
     /// output from the window's geometry, so that moves too; LayerShellQt 6.6
     /// and later are told the output directly. The layer-shell settings stay
     /// on the QWindow.
-    bool followScreen(const QString &name)
+    ///
+    /// `remake` makes the surface again even when Qt already has the window on
+    /// that screen: Qt moves a window off a removed screen by itself, but the
+    /// layer surface stays made for the removed output.
+    bool followScreen(const QString &name, bool remake = false)
     {
         m_wantScreen = name;
         QScreen *want = QGuiApplication::primaryScreen();
@@ -1080,14 +1150,16 @@ private:
                 want = s;
             }
         }
-        if (!want || want == m_window->screen()) {
+        if (!want || (want == m_window->screen() && want == m_madeOn && !remake)) {
             return false;
         }
-        const bool shown = m_window->isVisible();
-        if (shown) {
+        // Shown again if it was, or if KWin closed it while something is on it.
+        const bool shown = m_window->isVisible() || wanted();
+        if (m_window->isVisible()) {
             m_window->hide();
         }
         m_window->destroy();
+        m_madeOn = want;
         m_window->setScreen(want);
         m_window->setGeometry(want->geometry());
 #ifdef TICKTOCK_NOTIFICATIONS_LAYERSHELL_SCREEN
@@ -1175,6 +1247,7 @@ private:
     QObject *m_pie;
     bool m_pieWasOpen = false;
     bool m_locked = false;
+    bool m_lockHeard = false; ///< ActiveChanged came: the answer to GetActive is older
     bool m_countsFrames = false; // tests
     int m_frames = 0;
     bool m_overlay = false;
@@ -1193,6 +1266,10 @@ private:
     bool m_applyingDnd = false;
     QTimer m_hoursTimer;
     QString m_wantScreen; ///< what The Timepiece last reported
+    QPointer<QScreen> m_madeOn; ///< the screen the current surface was made for
+    QTimer m_reshow; ///< shows a surface KWin closed again
+    int m_reshows = 0; ///< times in a row, without a frame shown between
+    static constexpr int kMaxReshows = 3;
     std::optional<double> m_fixedMotion;
     NotificationsSettings m_settings;
     KSharedConfig::Ptr m_config;

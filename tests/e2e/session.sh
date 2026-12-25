@@ -146,7 +146,7 @@ start() {
         # Real motion, and no countdown: frames are the water's only.
         motionarg=""
         printf '[Notifications]\nHideDelay=never\n' >"$XDG_CONFIG_HOME/ticktockrc"
-    elif [ "$TT_CASE" = ontop ]; then
+    elif [ "$TT_CASE" = ontop ] || [ "$TT_CASE" = outputs ]; then
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     else
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
@@ -156,6 +156,12 @@ start() {
     # The screens case moves the surface itself: no Timepiece to move it back.
     if [ -n "$TT_TIMEPIECE" ] && [ "$TT_CASE" != screens ] && [ "$TT_CASE" != scales ]; then
         start_timepiece
+    fi
+    # The handover case: another program holds the notification server's name
+    # as the server starts (one taken while it was down after a crash).
+    if [ "$TT_CASE" = handover ]; then
+        "$TT_JOB" --own org.freedesktop.Notifications --hold 4000 >>"$h/job.log" 2>&1 & holder=$!
+        waitname org.freedesktop.Notifications
     fi
     # The history case: what the server and KWin tell each other, in case the
     # pie opened again gets no keyboard.
@@ -1578,6 +1584,138 @@ crashloop)
     check stays-down "none" "${back:-none}"
     checkmatch guard-logged "*not restarting*" "$(cat "$h/app.log")"
     nocore_after
+    ;;
+outputs)
+    # An output going while a burst arrives (a resume on two monitors: a DP
+    # output vanished and came back within a second, and a burst of queued
+    # notifications followed). Qt moves the window to the remaining screen
+    # by itself, but the layer surface stays made for the gone output and
+    # KWin closes it: it is made again there at once, with nothing new
+    # arriving; it takes the burst while an output goes; and it lives
+    # through outputs going and coming in quick turns.
+    if ! command -v kscreen-doctor >/dev/null 2>&1; then
+        info "no kscreen-doctor here: case not run"
+    else
+        out() { kscreen-doctor "output.Virtual-1.$1" >>"$h/kscreen.log" 2>&1; }
+        inlist() { prop State | tr '|' '\n' | grep -c "^$1:"; }
+        pid=$(owner)
+        call FollowScreen string:Virtual-1 >/dev/null; sleep 0.5
+        check on-the-second Virtual-1 "$(prop Screen)"
+        # A pill shows (the hide delay is 60 s here), so the surface is up.
+        id=$(send "Tester" "First" "before the output goes")
+        waitmatch Mapped "boolean true" 30
+        check up-for-the-first "boolean true" "$(prop Mapped)"
+        out disable
+        waitmatch Screen Virtual-0 30
+        check moves-to-the-remaining Virtual-0 "$(prop Screen)"
+        waitmatch Mapped "boolean true" 30
+        check up-again-by-itself "boolean true" "$(prop Mapped)"
+        checkmatch still-showing "*$id:Tester:showing*" "$(prop State)"
+        out enable; sleep 1
+        call FollowScreen string:Virtual-1 >/dev/null; sleep 0.5 # as The Timepiece back there would
+        check back-on-the-second Virtual-1 "$(prop Screen)"
+        # Twenty at once, sent as the output goes.
+        : >"$h/burst.ids"; senders=""
+        out disable & senders="$!"
+        n=0
+        while [ "$n" -lt 20 ]; do
+            n=$((n + 1)); send "Burst$((n % 4))" "Burst $n" "one of twenty" >>"$h/burst.ids" & senders="$senders $!"
+        done
+        wait $senders
+        check twenty-answered 20 "$(grep -c '^[0-9][0-9]*$' "$h/burst.ids")"
+        missing=0
+        for b in $(cat "$h/burst.ids"); do
+            i=0; while [ "$i" -lt 50 ] && [ "$(inlist "$b")" != 1 ]; do sleep 0.1; i=$((i + 1)); done
+            [ "$(inlist "$b")" = 1 ] || missing=$((missing + 1))
+        done
+        check all-twenty-taken 0 "$missing"
+        check same-process-after-the-burst "$pid" "$(owner)"
+        waitmatch Screen Virtual-0 30
+        check on-the-remaining-after-the-burst Virtual-0 "$(prop Screen)"
+        check shown-after-the-burst "boolean true" "$(prop Mapped)"
+        # Going and coming in quick turns, a notification between.
+        senders=""
+        for k in 1 2 3; do
+            out enable; call FollowScreen string:Virtual-1 >/dev/null
+            send "Flap" "Turn $k" "while outputs change" >/dev/null & senders="$senders $!"
+            out disable
+        done
+        wait $senders
+        out enable; sleep 1
+        call FollowScreen string:Virtual-1 >/dev/null; sleep 0.5
+        id=$(send "Tester" "Last" "after the turns")
+        waitmatch State "*$id:Tester:*" 50
+        checkmatch takes-one-after-the-turns "*$id:Tester:*" "$(prop State)"
+        check same-process-at-the-end "$pid" "$(owner)"
+        check on-the-second-at-the-end Virtual-1 "$(prop Screen)"
+        check shown-at-the-end "boolean true" "$(prop Mapped)"
+        check no-protocol-error 0 "$(grep -c 'Protocol error\|invalid global\|Wayland connection' "$h/app.log")"
+    fi
+    ;;
+locked)
+    # Under the lock screen nothing of the surface can be seen, so it is not
+    # up at all: a surface that is up is drawn on, and with the screens off
+    # a frame can hold the render thread, and the main thread with it, until
+    # the unlock (seen on an NVIDIA desktop, 2026-12-24). Notifications
+    # are still taken at once, run down and wait in recall; after the unlock
+    # the surface comes up again for what shows. (With everything docked it
+    # is not up anyway.)
+    id=$(send "Tester" "Before" "the lock")
+    waitmatch Mapped "boolean true" 30
+    check up-while-a-pill-shows "boolean true" "$(prop Mapped)"
+    "$TT_JOB" --lock --hold 9000 >>"$h/job.log" 2>&1 & lock=$!
+    waitmatch Mapped "boolean false" 20
+    check down-when-the-lock-comes "boolean false" "$(prop Mapped)"
+    checkmatch still-showing-then "*$id:Tester:showing*" "$(prop State)"
+    t0=$(date +%s%N); ids=""
+    for n in 1 2 3; do ids="$ids $(send "Chat" "Locked $n" "under the lock")"; done
+    t1=$(date +%s%N)
+    info "three taken in $(( (t1 - t0) / 1000000 )) ms under the lock"
+    check taken-at-once yes "$([ $(( (t1 - t0) / 1000000 )) -lt 3000 ] && echo yes || echo no)"
+    for b in $ids; do checkmatch "in-the-list-$b" "*$b:Chat:*" "$(prop State)"; done
+    sleep 0.5
+    check not-up-while-locked "boolean false" "$(prop Mapped)"
+    waitmatch Waiting "int32 4" 80
+    check run-down-while-locked "int32 4" "$(prop Waiting)"
+    wait "$lock"
+    id=$(send "Tester" "After" "the unlock")
+    waitmatch Mapped "boolean true" 30
+    check up-after-the-unlock "boolean true" "$(prop Mapped)"
+    waitmatch State "*$id:Tester:showing*" 50
+    checkmatch shows-after-the-unlock "*$id:Tester:showing*" "$(prop State)"
+    ;;
+handover)
+    # Another program held org.freedesktop.Notifications as the server
+    # started (one that took it while the server was down after a crash):
+    # the server takes the name as soon as it is free, and works.
+    me=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.Notifications 2>/dev/null | awk '{ print $NF }')
+    checkmatch started-without-it "*taken when it goes*" "$(cat "$h/app.log")"
+    check held-by-the-other "$holder" "$(owner)"
+    wait "$holder"
+    i=0; while [ "$i" -lt 50 ] && [ "$(owner)" != "$me" ]; do sleep 0.1; i=$((i + 1)); done
+    check taken-when-free "$me" "$(owner)"
+    id=$(send "Tester" "Hello" "after the handover")
+    waitmatch State "*$id:Tester:showing*" 50
+    checkmatch works-after-the-handover "*$id:Tester:showing*" "$(prop State)"
+    ;;
+privacy)
+    # Nothing a notification says reaches the log, with the server's own
+    # categories at debug level (start): not its app's name, summary or
+    # body, nor a replacement's, nor a job's title or file names. The id is
+    # logged, so the check is not empty. Made-up words only.
+    mark=ttprivatemark
+    id=$(send "Appname$mark" "Summary$mark" "Body$mark with <b>markup</b>")
+    waitmatch Beads "*:$id:*" 20
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.Notify \
+        "Appname$mark" "$id" "" "Replaced$mark" "Body2$mark" "$noactions" "$nohints" "int32 -1" >/dev/null
+    rid=$(send "Appname$mark" "Second$mark" "Body3$mark" "$noactions" "@a{sv} {'desktop-entry': <'org.ticktock.e2e.nothere'>}")
+    "$TT_JOB" org.kde.dolphin "Title$mark" 10 40 --from "/tmp/From$mark" --to "/tmp/To$mark" --hold 1500 >>"$h/job.log" 2>&1
+    sleep 1
+    check arrival-logged 1 "$(grep -c "arrived $id\( \|\$\)" "$h/app.log")"
+    check second-logged 1 "$(grep -c "arrived $rid\( \|\$\)" "$h/app.log")"
+    check job-logged yes "$(grep -q ' job [0-9][0-9]*' "$h/app.log" && echo yes || echo no)"
+    check nothing-said-in-the-log 0 "$(grep -c "$mark" "$h/app.log")"
     ;;
 fold)
     # NT-06: the pill is seen folding into its bead (rule 6.3), at ten times

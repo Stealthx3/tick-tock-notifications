@@ -3,6 +3,8 @@
 
 #include "notificationsource.h"
 
+#include <QDBusConnection>
+#include <QDBusServiceWatcher>
 #include <QDateTime>
 #include <QFile>
 #include <QFutureWatcher>
@@ -35,6 +37,9 @@ using namespace Qt::StringLiterals;
 using namespace NotificationManager;
 namespace tn = ticktock::notifications;
 
+// What reaches the log about a notification or a job: its id and, at debug
+// level, the app's desktop id. Never its app name, summary, body, a job's
+// title or file names: they are people's messages (e2e privacy).
 Q_LOGGING_CATEGORY(lcSource, "org.ticktock.notifications.source", QtInfoMsg)
 
 namespace
@@ -118,8 +123,17 @@ bool NotificationSource::start()
 {
     const bool ok = Server::self().init();
     if (!ok) {
-        qCWarning(lcSource) << "cannot own org.freedesktop.Notifications: another notification server runs (Plasma's popups?)";
+        qCWarning(lcSource) << "cannot own org.freedesktop.Notifications: another notification server runs (Plasma's popups?); taken when it goes";
     }
+    // Whoever held the name going away (another server that took it while
+    // this one was down, say, after a crash): taken then. Only one may run in
+    // a Tick-Tock session; Plasma's popups do not run there at all.
+    auto *owner = new QDBusServiceWatcher(u"org.freedesktop.Notifications"_s, QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForUnregistration, this);
+    connect(owner, &QDBusServiceWatcher::serviceUnregistered, this, [] {
+        if (!Server::self().isValid() && Server::self().init()) {
+            qCInfo(lcSource) << "owns org.freedesktop.Notifications now";
+        }
+    });
     m_jobs = JobsModel::createJobsModel();
     if (m_jobs->init()) {
         connect(m_jobs.get(), &QAbstractItemModel::rowsInserted, this, &NotificationSource::onJobsInserted);
@@ -212,7 +226,7 @@ bool NotificationSource::launchable(const QString &desktopEntry, const QList<QUr
 void NotificationSource::onAdded(const Notification &n)
 {
     m_known[n.id()] = {n.dBusService(), n.desktopEntry(), n.notifyRcName(), n.resident(), n.urls()};
-    qCInfo(lcSource) << "arrived" << n.id() << n.applicationName() << n.summary();
+    qCDebug(lcSource).noquote() << "arrived" << n.id() << n.desktopEntry();
     QMetaObject::invokeMethod(m_center, "add", Q_ARG(QVariantMap, toMap(n)));
 }
 
@@ -352,7 +366,7 @@ void NotificationSource::onLaunch(uint id)
         }
         const KService::Ptr service = KService::serviceByDesktopName(entry);
         if (!service) {
-            qCInfo(lcSource) << "open: no app to start for" << entry;
+            qCDebug(lcSource).noquote() << "open: no app to start for" << entry;
             return;
         }
         auto *job = new KIO::ApplicationLauncherJob(service);
@@ -465,7 +479,7 @@ void NotificationSource::onJobsInserted(const QModelIndex &, int first, int last
         m_jobRows[id] = QPersistentModelIndex(idx);
         QVariantMap m = jobMap(idx);
         m[u"id"_s] = id;
-        qCInfo(lcSource) << "job" << id << m.value(u"appName"_s) << m.value(u"title"_s);
+        qCDebug(lcSource).noquote() << "job" << id << idx.data(Notifications::DesktopEntryRole).toString();
         QMetaObject::invokeMethod(m_center, "add", Q_ARG(QVariantMap, m));
         const int pct = idx.data(Notifications::PercentageRole).toInt();
         const bool running = idx.data(Notifications::JobStateRole).toInt() != Notifications::JobStateStopped;
