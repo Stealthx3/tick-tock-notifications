@@ -248,18 +248,19 @@ waitname() {
     info "no owner for $1"
 }
 
-start
-info "anchor: $(prop Anchor)"
-# One fake input device for the rest of the session, as a computer keeps its
-# mouse: the nested KWin has none of its own, and each $TT_FAKE call adds one
-# and takes it away again, so the seat would gain and lose its pointer with
-# every call (tick-tock-table#141, tick-tock-home-search#130). It comes once
-# the app is up, before any case sends input: with a pointer there before the
-# app starts, the recall list's buttons were never hovered here
-# (docs/status/2026-12-25-hold-pointer.md).
+# One fake input device for the whole session, there before the app starts,
+# as a computer has its mouse: the nested KWin has none of its own, and each
+# $TT_FAKE call adds one and takes it away again, so the seat would gain and
+# lose its pointer with every call (tick-tock-table#141,
+# tick-tock-home-search#130). Started after the app, it hid that the recall
+# list's buttons took no hover from a pointer that was there first
+# (docs/status/2026-12-25-hover-preexisting-pointer.md).
 "$TT_FAKE" sleep 600000 &
 input_holder=$!
 trap 'kill $input_holder 2>/dev/null' EXIT
+sleep 0.3
+start
+info "anchor: $(prop Anchor)"
 case "$TT_CASE" in
 lifecycle)
     command -v notify-send >/dev/null && info "sender: notify-send" || info "sender: gdbus (no notify-send here)"
@@ -832,7 +833,8 @@ recallbuttons)
     checkmatch and-clears-nothing "int32 20" "$(prop Waiting)"
     check at-the-same-place "$still" "$(rect $CLEAR)"
     # A finger: pressed at once, and nothing stays lit after it.
-    # (The app hears of the touch screen only as the fake device appears.)
+    # (The pause: with no held device the app heard of the touch screen only as
+    # the fake device appeared.)
     "$TT_FAKE" sleep 300 touch "$(xof "$d")" "$(yof "$d")" sleep 800 lift sleep 100 &
     sleep 0.8; pressed=$(state $DND); wait $!; sleep 0.2
     checkmatch pressed-by-a-finger "*pressed *" "$pressed"

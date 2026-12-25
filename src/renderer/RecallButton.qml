@@ -40,7 +40,11 @@ Item {
 
     signal activated()
 
-    readonly property bool hovered: hover.hovered
+    readonly property bool hovered: hover.hovered && !slidOff
+    /// Held and slid off it. Qt Quick tells no hover while an item holds the
+    /// pointer, so the hover handler still says hovered; it would say so
+    /// after the press too, until the pointer moves again.
+    property bool slidOff: false
     readonly property bool aimed: !dimmed && enabled && (hovered || (activeFocus && !elsewhere))
     /// Held down on it, by a pointer or a key.
     readonly property bool pressed: !dimmed && enabled && (area.containsPress || keyHeld)
@@ -69,13 +73,20 @@ Item {
     // press near its edge does not slip off as the drawing dips.
     HoverHandler {
         id: hover
-        // A finger does not hover: it presses.
-        acceptedPointerTypes: PointerDevice.AllPointerTypes & ~PointerDevice.Finger
+        // A finger on a touch screen does not hover: it presses. Told by the
+        // device, not by the pointer type: Qt's Wayland platform gives a
+        // seat's mouse events with its touchpad device (pointer type Finger)
+        // when the seat had a pointer as the app started, as every real
+        // session has, and the mouse would never aim the button.
+        acceptedDevices: PointerDevice.AllDevices & ~PointerDevice.TouchScreen
+        onHoveredChanged: if (!hovered) button.slidOff = false
+        onPointChanged: if (!area.pressed) button.slidOff = false // moved again
     }
     MouseArea {
         id: area
         anchors.fill: parent
         onClicked: button.act()
+        onContainsPressChanged: button.slidOff = pressed && !containsPress
     }
     // Enter and Space act as they are let go, as Enter on a pie.
     property bool keyHeld: false
