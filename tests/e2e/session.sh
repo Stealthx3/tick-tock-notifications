@@ -54,8 +54,13 @@ tcall() { # method [args...] on The Timepiece
 # [Animation] AllEffects: in the whole shell tick-tock-themes copies a present
 # AllEffects into this key once and marks it moved (tick-tock-themes#200), and
 # every later AllEffects change is then ignored.
+# Announced with gdbus, not `kwriteconfig6 --notify`: kwriteconfig6 can exit
+# before its ConfigChanged reaches the bus, and the host, which follows
+# kdeglobals only by that signal, then never hears of the change (shell CI,
+# round 46). gdbus returns once the signal is sent.
 plasma_speed() { # factor|--delete
-    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor "$@" --notify
+    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor "$@"
+    gdbus emit --session --object-path /kdeglobals --signal org.kde.kconfig.notify.ConfigChanged "{'KDE': [b'AnimationDurationFactor']}" >/dev/null
 }
 xof() { echo "$1" | cut -d, -f1; }
 yof() { echo "$1" | cut -d, -f2; }
@@ -2195,11 +2200,15 @@ transfers)
         check and-after-it "$was" "$(prop Beads)"
     fi
     # Animations off: flat and still, and back. Plasma's key (plasma_speed),
-    # as the Animations page sets it.
+    # as the Animations page sets it; the frames are counted once the host
+    # has it.
     plasma_speed 0
+    waitmatch MotionScale "double 0" 30
+    check off-heard "double 0" "$(prop MotionScale)"
     quiet no-frames-with-animations-off
     checkmatch flat-with-animations-off "download 0.60 flat *" "$(glass download)"
-    plasma_speed --delete; sleep 1
+    plasma_speed --delete
+    waitmatch MotionScale "double 1" 30; sleep 1
     checkmatch moving-again "download 0.60 moving *" "$(glass download)"
     clear both
 
