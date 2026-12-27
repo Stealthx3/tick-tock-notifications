@@ -1816,11 +1816,25 @@ screensoff)
         dpms() { timeout 20 kscreen-doctor --dpms "$@" >>"$h/kscreen.log" 2>&1; }
         out() { timeout 20 kscreen-doctor "output.Virtual-1.$1" >>"$h/kscreen.log" 2>&1; }
         modes() { timeout 20 kscreen-doctor --dpms show 2>&1 | sed -n 's/^dpms mode for screen \(.*\): \(.*\)$/\1=\2/p' | sort | tr '\n' ' ' | sed 's/ $//'; }
-        # KWin turns them off a moment after kscreen-doctor returns.
+        # KWin turns them off a moment after kscreen-doctor returns: it fades
+        # them for its kscreen effect's 250 ms first, and input in that time
+        # keeps them on. Once, in the shell's CI (round 46, Ubuntu 26.10), the
+        # first "off" never took: KWin still said on, and the server had heard
+        # no change at all (docs/status/2026-12-27-e2e-screensoff-ask-again.md).
+        # KWin turns them off, not this component, and the case checks how the
+        # server behaves once KWin says they are off; so a request that did not
+        # take is asked again, at most twice, said in an info line with what
+        # the server heard by then.
         dpmsto() { # want (a pattern), kscreen-doctor's dpms arguments or "Virtual-1 off"
             want="$1"; shift
-            case "$1" in Virtual-*) "$TT_DPMS" "$@" >>"$h/kscreen.log" 2>&1 ;; *) dpms "$@" ;; esac
-            k=0; while [ "$k" -lt 50 ]; do case "$(modes)" in $want) break ;; esac; sleep 0.1; k=$((k + 1)); done
+            ask=0
+            while :; do
+                case "$1" in Virtual-*) "$TT_DPMS" "$@" >>"$h/kscreen.log" 2>&1 ;; *) dpms "$@" ;; esac
+                k=0; while [ "$k" -lt 50 ]; do case "$(modes)" in $want) echo "$(modes)"; return ;; esac; sleep 0.1; k=$((k + 1)); done
+                ask=$((ask + 1))
+                [ "$ask" -lt 3 ] || break
+                info "dpms $*: KWin still says $(modes) after 5 s (the server heard: $(prop ScreenPower)); asked again"
+            done
             echo "$(modes)"
         }
         # The server's main thread answering: the longest of ten property
