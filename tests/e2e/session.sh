@@ -48,6 +48,15 @@ tcall() { # method [args...] on The Timepiece
     m="$1"; shift
     dbus-send --session --print-reply=literal --dest=org.ticktock.Timepiece /Timepiece "org.ticktock.Timepiece.$m" "$@" 2>/dev/null | sed 's/^ *//; s/ *$//'
 }
+# Plasma's global animation speed (kdeglobals [KDE] AnimationDurationFactor),
+# written and announced as Plasma's Animations page does; --delete is 1x, as
+# Plasma stores it. Changes of the speed go here, not to ticktockrc
+# [Animation] AllEffects: in the whole shell tick-tock-themes copies a present
+# AllEffects into this key once and marks it moved (tick-tock-themes#200), and
+# every later AllEffects change is then ignored.
+plasma_speed() { # factor|--delete
+    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor "$@" --notify
+}
 xof() { echo "$1" | cut -d, -f1; }
 yof() { echo "$1" | cut -d, -f2; }
 signals() { cat "$h/signals.log" 2>/dev/null; }
@@ -143,9 +152,15 @@ start() {
         motionarg=""
         printf '[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
     elif [ "$TT_CASE" = transfers ]; then
-        # Real motion, and no countdown: frames are the water's only.
+        # Real motion, and no countdown: frames are the water's only. Until
+        # dismissed is a per-app hide delay only, for each app the case plays:
+        # the general one is Plasma's PopupTimeout now, and an old
+        # HideDelay=never is copied there as its longest, 2 min (#98).
         motionarg=""
-        printf '[Notifications]\nHideDelay=never\n' >"$XDG_CONFIG_HOME/ticktockrc"
+        printf '[Notifications]\n' >"$XDG_CONFIG_HOME/ticktockrc"
+        for app in org.kde.dolphin org.kde.ark org.kde.kdeconnect.daemon; do
+            printf '\n[Notifications][Applications][%s]\nHideDelay=never\n' "$app" >>"$XDG_CONFIG_HOME/ticktockrc"
+        done
     elif [ "$TT_CASE" = ontop ] || [ "$TT_CASE" = outputs ] || [ "$TT_CASE" = screensoff ]; then
         printf '[Notifications]\nHideDelay=60\n' >"$XDG_CONFIG_HOME/ticktockrc"
     else
@@ -1320,32 +1335,43 @@ kdeconnect)
     fi
     ;;
 speed)
-    # The shell's animation speed, read from ticktockrc and reread.
+    # The shell's animation speed. It starts as AllEffects=slower in
+    # ticktockrc: read as it is, or, in the whole shell, as tick-tock-themes
+    # copied it into Plasma's key at its start (2 either way).
     check slower-from-settings "double 2" "$(prop MotionScale)"
     check notifications-follow-all "double 2" "$(prop NotificationScale)"
-    # Their own keys win over AllEffects.
+    # Their own keys win over the global speed.
     printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\nNotificationSpeed=fast\nRecallSpeed=off\n' >"$XDG_CONFIG_HOME/ticktockrc"
     sleep 1
     checkmatch own-notification-speed "double 0.666*" "$(prop NotificationScale)"
     check own-recall-speed "double 0" "$(prop RecallScale)"
     check pies-keep-all-effects "double 2" "$(prop MotionScale)"
-    printf '[Animation]\nAllEffects=off\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
-    sleep 1
+    # Changed to off, live: in Plasma's key (plasma_speed), which wins over
+    # the AllEffects still in the file.
+    printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    plasma_speed 0
+    waitmatch MotionScale "double 0" 30
     check off-when-changed "double 0" "$(prop MotionScale)"
     check own-keys-gone-follow-again "double 0" "$(prop NotificationScale)"
-    checkmatch never-written "*AllEffects=off*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
+    checkmatch never-written "*AllEffects=slower*" "$(tr '\n' ' ' <"$XDG_CONFIG_HOME/ticktockrc")"
     # Plasma's animation speed (kdeglobals [KDE] AnimationDurationFactor,
     # shared with the plain Plasma session) wins over AllEffects, live.
-    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0.5 --notify
+    plasma_speed 0.5
     waitmatch MotionScale "double 0.5" 30
     check plasma-speed-wins "double 0.5" "$(prop MotionScale)"
     check notifications-follow-plasma "double 0.5" "$(prop NotificationScale)"
     # Once tick-tock-themes copied it (MovedToPlasma), AllEffects is ignored:
     # with Plasma's key gone (its slider back at 1x) it is standard.
     printf '[Animation]\nAllEffects=off\nMovedToPlasma=true\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
-    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --delete --notify
+    plasma_speed --delete
     waitmatch MotionScale "double 1" 30
     check moved-all-effects-ignored "double 1" "$(prop MotionScale)"
+    # Before the move (no marker, no Plasma key) a changed AllEffects is read
+    # live. In the whole shell tick-tock-themes may copy it into Plasma's key
+    # meanwhile, which gives the same 2.
+    printf '[Animation]\nAllEffects=slower\n\n[Notifications]\nHideDelay=3\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    waitmatch MotionScale "double 2" 30
+    check all-effects-before-the-move "double 2" "$(prop MotionScale)"
     checkmatch kdeglobals-never-written "no" "$(grep -q MovedToPlasma "$XDG_CONFIG_HOME/kdeglobals" && echo yes || echo no)"
     ;;
 migrate)
@@ -2168,11 +2194,12 @@ transfers)
         n=$(frames 1); check moves-again yes "$([ "$n" -ge 10 ] && echo yes || echo "no ($n)")"
         check and-after-it "$was" "$(prop Beads)"
     fi
-    # Animations off: flat and still, and back.
-    printf '[Animation]\nAllEffects=off\n\n[Notifications]\nHideDelay=never\n' >"$XDG_CONFIG_HOME/ticktockrc"
+    # Animations off: flat and still, and back. Plasma's key (plasma_speed),
+    # as the Animations page sets it.
+    plasma_speed 0
     quiet no-frames-with-animations-off
     checkmatch flat-with-animations-off "download 0.60 flat *" "$(glass download)"
-    printf '[Notifications]\nHideDelay=never\n' >"$XDG_CONFIG_HOME/ticktockrc"; sleep 1
+    plasma_speed --delete; sleep 1
     checkmatch moving-again "download 0.60 moving *" "$(glass download)"
     clear both
 
