@@ -164,7 +164,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
     # commit while the lab's headless nested KWin cannot composite.
     set(_cases lifecycle migrate speed screens sound second unheard handover privacy)
     if(TICKTOCK_NOTIFICATIONS_CAN_COMMIT_STATE)
-        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick touchhold a11y bead scales follow followbead recallbuttons recallslide gapslide transfers links kdeconnect outputs locked screensoff reopen)
+        list(APPEND _cases pie quickreply kinds history edges icon stall dnd overflow onepie layout ontop collapse fold replykeys slices recallzoom holdpick touchhold touchrings a11y bead scales follow followbead recallbuttons recallslide gapslide transfers links kdeconnect outputs locked screensoff reopen)
     else()
         message(STATUS "tick-tock-notifications: e2e cases pie, quickreply, kinds, history, edges, icon, stall, dnd, overflow, onepie, layout, ontop, collapse, recallzoom and a11y need Qt's private Gui headers here; left out")
     endif()
@@ -202,7 +202,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND _have_engine_qml)
                 $<TARGET_FILE:tick-tock-notifications> "${_qml_path}"
                 $<TARGET_FILE:notifications-fake-input> $<TARGET_FILE:notifications-job-client>
                 "${CMAKE_CURRENT_SOURCE_DIR}/e2e" "${_timepiece}" "${_nocore}")
-        set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
+        set_tests_properties(tick-tock-notifications.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180 SKIP_RETURN_CODE 77
             ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TT_TESTWIN=$<TARGET_FILE:notifications-test-window>;TT_DPMS=$<TARGET_FILE:notifications-dpms>;XDG_DATA_DIRS=${_data_dirs}")
     endforeach()
 else()

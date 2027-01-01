@@ -21,6 +21,9 @@
 #               its own timeout expires: the app hears "expired", it stays in recall
 #   touchhold   a finger held on a pill: hold, slide, lift chooses; a tap
 #               opens; moved, or with a second finger, nothing
+#   touchrings  with a PC handheld's rows of the input matrix a finger's
+#               submenu is a child ring; skips (exit 77) with an input module
+#               without those rows
 #   history     the history pie: one slice per app
 #   scales      two outputs at scale 1 and 1.25: the surface follows to each on
 #               a new surface, at that output's scale (1, 1.25, 1, 1.25)
@@ -73,6 +76,14 @@
 # TICKTOCK_TEST_FACE=<face> gives The Timepiece that clock face.
 set -u
 CASE="$1"; APP="$2"; QMLPATH="$3"; FAKE="$4"; JOB="$5"; E2E="$6"; TIMEPIECE="${7:-}"; NOCORE="${8:-}"
+
+if [ "$CASE" = touchrings ]; then
+    if ! grep -q '"pc-handheld"' "$TICKTOCK_INPUT_MATRIX"; then
+        echo "skip: this tick-tock-input has no rows for a handheld"
+        exit 77
+    fi
+    export TICKTOCK_HANDHELD=1 TICKTOCK_INPUT_DEVICE=auto
+fi
 
 if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
     home="$TICKTOCK_TEST_KEEP/$CASE"; rm -rf "$home"; mkdir -p "$home"

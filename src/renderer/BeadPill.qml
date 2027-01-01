@@ -363,12 +363,14 @@ Item {
         holdMs: host.pressHoldMs
         holdDistance: host.pressHoldDistance
         severalFingers: host.severalFingers
+        property bool byFinger: false
+        onPressed: byFinger = host.fingerDown
         onTapped: (mouse) => {
             if (mouse.button === Qt.RightButton)
                 host.openNotificationPie(entry.nid, entry, false)
         }
         onHeld: (x, y, button) => {
-            if (button === Qt.LeftButton && host.openNotificationPie(entry.nid, entry, true))
+            if (button === Qt.LeftButton && host.openNotificationPie(entry.nid, entry, true, byFinger))
                 host.stroke = pieHold
         }
         onPositionChanged: (mouse) => {
