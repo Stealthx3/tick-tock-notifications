@@ -49,6 +49,22 @@ Item {
     property string openPie: ""
     /// The notification whose pie is open (its arc waits, rule 6.2).
     property int pieFor: 0
+    /// The shared press and hold (the gesture vocabulary), for the pills. An
+    /// input module from before matrix format 16 has no GestureValues.
+    readonly property int pressHoldMs: typeof GestureValues === "undefined" ? 500 : GestureValues.pressHoldMs
+    readonly property real pressHoldDistance: typeof GestureValues === "undefined" ? 12 : GestureValues.pressHoldDistance
+    readonly property bool severalFingers: fingers.several
+    /// The pill area whose held press opened the pie and goes on as its stroke.
+    property Item stroke: null
+    /// That press is over with nothing chosen. A second finger is kept off the
+    /// pie (strokeGuard) until one of the two is up.
+    function strokeLost(area) {
+        if (stroke !== area)
+            return
+        controls.pointerCancelled()
+        if (!fingers.several)
+            stroke = null
+    }
     /// The notification whose reply field is open.
     property int replyingTo: 0
     // Recall takes the keyboard on demand too: Esc closes it, and the arrow,
@@ -280,6 +296,7 @@ Item {
     function closePieState() {
         if (pieFor > 0)
             center.hold(pieFor, false)
+        stroke = null
         pieFor = 0
         openPie = ""
     }
@@ -691,6 +708,19 @@ Item {
         enabled: pie.open
         visible: pie.open
         controller: controls
+    }
+    // During such a stroke another finger must not choose from the pie.
+    MultiPointTouchArea {
+        id: strokeGuard
+        anchors.fill: parent
+        z: 7
+        mouseEnabled: false
+        enabled: visible
+        visible: pie.open && root.stroke !== null
+    }
+    Fingers {
+        id: fingers
+        onSeveralChanged: if (!several && root.stroke && !root.stroke.holding) root.stroke = null
     }
     // The keys follow what is open: the pie, else an open reply field keeps
     // its own, else recall's list, else the layer.

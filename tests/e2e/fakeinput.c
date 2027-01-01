@@ -16,6 +16,7 @@
 //   keydown K | keyup K   hold and let go (29 = left Ctrl)
 //   scroll V        the vertical wheel by V (15 is one notch down; -15 up)
 //   touch X Y | touchmove X Y | lift   one finger
+//   touch2 X Y | lift2   a second one
 //   sleep MS
 
 #include "wayland-fake-input-client-protocol.h"
@@ -126,8 +127,12 @@ int main(int argc, char **argv)
             }
             org_kde_kwin_fake_input_touch_frame(fake);
             i += 2;
-        } else if (strcmp(cmd, "lift") == 0) {
-            org_kde_kwin_fake_input_touch_up(fake, 1);
+        } else if (strcmp(cmd, "touch2") == 0 && i + 2 < argc) {
+            org_kde_kwin_fake_input_touch_down(fake, 2, wl_fixed_from_double(atof(argv[i + 1])), wl_fixed_from_double(atof(argv[i + 2])));
+            org_kde_kwin_fake_input_touch_frame(fake);
+            i += 2;
+        } else if (strcmp(cmd, "lift") == 0 || strcmp(cmd, "lift2") == 0) {
+            org_kde_kwin_fake_input_touch_up(fake, strcmp(cmd, "lift") == 0 ? 1 : 2);
             org_kde_kwin_fake_input_touch_frame(fake);
         } else if (strcmp(cmd, "sleep") == 0 && i + 1 < argc) {
             wl_display_roundtrip(display);

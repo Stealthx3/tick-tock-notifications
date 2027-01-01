@@ -14,6 +14,7 @@ target_sources(TickTockNotificationsQml PRIVATE
 # renderer) at run time for the notification and history pies, and
 # org.ticktock.themes for the active theme's look and palette.
 ecm_target_qml_sources(TickTockNotificationsQml SOURCES NotificationLayer.qml BeadPill.qml RecallButton.qml TransferGlass.qml)
+ecm_target_qml_sources(TickTockNotificationsQml PRIVATE SOURCES HoldArea.qml Fingers.qml)
 target_link_libraries(TickTockNotificationsQml PRIVATE Qt6::Qml Qt6::Quick TickTock::NotificationsCore)
 if(TARGET TickTock::PieEngineCore)
     target_link_libraries(TickTockNotificationsQml PRIVATE TickTock::PieEngineCore)

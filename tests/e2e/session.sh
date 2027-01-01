@@ -2059,6 +2059,50 @@ holdpick)
     check held-release-chooses "copy:$id" "$(prop LastAction)"
     check pie-closed-after-release "boolean false" "$(prop PieOpen)"
     ;;
+touchhold)
+    # The shared press and hold (500 ms within 12 px) on a pill, by a finger:
+    # a stroke as `holdpick`; a tap opens the notification; neither when it
+    # moves, or with a second finger. Each stroke is one fake-input run.
+    slice() { pr=$(call ItemRect string:pill); ax=$(echo "$pr" | awk -F, '{ printf "%d", $1 + $3 / 2 }'); ay=$(yof "$pr")
+        echo "$1" | awk -v ax="$ax" -v ay="$ay" '{ t=(180-($1+0.5)*22.5)*3.14159265/180; printf "%d %d", ax+120*cos(t), ay-120*sin(t) }'; }
+    id=$(send Chat Ann "Hold me" '["default","Open"]' "$nohints" 0)
+    waitmatch Beads "*:$id:*" 20
+    sleep 1
+    p=$(call ItemCenter string:pill); px=$(xof "$p"); py=$(yof "$p")
+    set -- $(slice 0); sx=$1; sy=$2; info "pill at $p, Copy at $sx,$sy"
+    none=$(prop LastAction)
+    # Moved 14 px: no pie; lifted off the pill, no tap either.
+    "$TT_FAKE" sleep 300 touch "$px" "$py" sleep 100 touchmove $((px + 14)) "$py" sleep 1400 touchmove "$sx" "$sy" sleep 100 lift sleep 100 &
+    stroke=$!
+    sleep 1.5; check no-pie-after-moving "boolean false" "$(prop PieOpen)"
+    wait "$stroke"; sleep 0.5
+    check and-no-tap "$none" "$(prop LastAction)"
+    # A second finger before the hold: neither pie nor tap.
+    "$TT_FAKE" sleep 300 touch "$px" "$py" sleep 100 touch2 $((px + 20)) "$py" sleep 1400 lift2 sleep 50 lift sleep 100 &
+    stroke=$!
+    sleep 1.5; check no-pie-with-two-fingers "boolean false" "$(prop PieOpen)"
+    wait "$stroke"; sleep 0.5
+    check two-fingers-tap-nothing "$none $id" "$(prop LastAction) $(prop Beads | grep -o ":$id:" | tr -d : | head -1)"
+    # One after it, on Copy: the pie stays, and neither finger chooses.
+    "$TT_FAKE" sleep 300 touch "$px" "$py" sleep 1500 touch2 "$sx" "$sy" sleep 100 lift2 sleep 100 touchmove "$sx" "$sy" sleep 100 lift sleep 100
+    sleep 0.5
+    check second-finger-chooses-nothing "$none boolean true" "$(prop LastAction) $(prop PieOpen)"
+    "$TT_FAKE" key 1 sleep 600
+    check pie-closed "boolean false" "$(prop PieOpen)"
+    # Hold (not quite still, as no finger is), slide, lift.
+    "$TT_FAKE" sleep 300 touch "$px" "$py" sleep 100 touchmove $((px + 5)) "$py" sleep 1400 \
+        touchmove $(((px + sx) / 2)) $(((py + sy) / 2)) sleep 100 touchmove "$sx" "$sy" sleep 300 lift sleep 100 &
+    stroke=$!
+    sleep 1.5; check pie-open-while-held "boolean true" "$(prop PieOpen)"
+    wait "$stroke"; sleep 0.7
+    check held-release-chooses "copy:$id" "$(prop LastAction)"
+    check pie-closed-after-release "boolean false" "$(prop PieOpen)"
+    # A tap: opened, no pie.
+    "$TT_FAKE" sleep 300 touch "$px" "$py" sleep 80 lift sleep 100
+    sleep 0.7
+    check tap-opens "boolean false" "$(prop PieOpen)"
+    checkmatch tap-told-the-app "*ActionInvoked*uint32 $id*\"default\"*" "$(signals | tr '\n' ' ')"
+    ;;
 slices)
     # Every slice of the notification pie does what it says (audit walk
     # rows N04-N15). Each slice is aimed at by its label, wherever the pie
