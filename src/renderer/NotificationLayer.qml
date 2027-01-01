@@ -251,25 +251,42 @@ Item {
     // ---- The pies ---------------------------------------------------------------
     // zoomKey: the pie's remembered zoom, an accessibility setting kept per
     // pie (tick-tock-pie-engine docs/zoom.md). Empty: the menu root's id.
-    function summonFan(json, x, y, spanStart, held, zoomKey) {
+    // By a finger (`touch`) it opens in the touch screen's mode in the input
+    // matrix: child rings on a PC handheld, a node chain elsewhere and with an
+    // input module that does not say. The input layer changes it when another
+    // input goes on with the pie.
+    function summonFan(json, x, y, spanStart, held, zoomKey, touch) {
+        let mode = touch === true && typeof pieInput.modeFor === "function" ? pieInput.modeFor("touch-screen") : -1
+        if (mode === PieController.ChildRing) {
+            // The press stays with the pill, so the input layer does not see
+            // the finger: the pie is told here. And a mouse left alone under
+            // it says nothing until it moves.
+            pie.input = "touch"
+            if (typeof pieInput.openedByKey === "function")
+                pieInput.openedByKey()
+        } else {
+            mode = PieController.NodeChain
+        }
         if (typeof pie.summonFanJson === "function")
             return pie.summonFanJson(json, x, y, PieController.EdgeFan, spanStart, false, -1,
-                                     PieController.NodeChain, false, held, zoomKey || "")
+                                     mode, false, held, zoomKey || "")
         // FALLBACK for an engine without the anchored fan: a pie at the point.
-        return pie.summonJson(json, x, y, PieController.NodeChain, false, held, zoomKey || "")
+        return pie.summonJson(json, x, y, mode, false, held, zoomKey || "")
     }
+    /// A finger is on the surface, for a press that is being handled.
+    readonly property bool fingerDown: touching.active
 
     /// Rule 6.5: a fan on the top edge of the notification's pill, its hub
     /// naming the sender; the arc waits while it is open. Where pills grow
-    /// down (the top edge), on the bottom edge, facing down.
-    function openNotificationPie(id, item, held) {
+    /// down (the top edge), on the bottom edge, facing down. `touch`: by a finger.
+    function openNotificationPie(id, item, held, touch) {
         if (pie.open)
             pie.dismiss()
         const at = item.pieAnchor()
         pieFor = id
         openPie = "notification"
         center.hold(id, true)
-        if (!summonFan(center.notificationMenu(id), at.x, at.y, center.pillGrowth > 0 ? 90 : 270, held, "notification")) {
+        if (!summonFan(center.notificationMenu(id), at.x, at.y, center.pillGrowth > 0 ? 90 : 270, held, "notification", touch)) {
             console.warn("notifications: the notification pie was refused:", pie.lastError)
             closePieState()
             return false
@@ -721,6 +738,16 @@ Item {
     Fingers {
         id: fingers
         onSeveralChanged: if (!several && root.stroke && !root.stroke.holding) root.stroke = null
+    }
+    // Over everything and before it, as Fingers, and takes nothing. An item of
+    // its own: a third handler on that one would follow a third finger.
+    Item {
+        anchors.fill: parent
+        z: 10001
+        PointHandler {
+            id: touching
+            acceptedDevices: PointerDevice.TouchScreen
+        }
     }
     // The keys follow what is open: the pie, else an open reply field keeps
     // its own, else recall's list, else the layer.

@@ -2059,6 +2059,39 @@ holdpick)
     check held-release-chooses "copy:$id" "$(prop LastAction)"
     check pie-closed-after-release "boolean false" "$(prop PieOpen)"
     ;;
+touchrings)
+    # The notification pie with a PC handheld's rows of the input matrix
+    # (run-e2e.sh sets them): a finger's submenu is a child ring. (KWin's fake
+    # pointer reaches Qt as a touchpad, which has rings there too: the mouse's
+    # node chain is tick-tock-input's and the other surfaces' tests'.)
+    id=$(send Chat Ann "Rings" '["default","Open","yes","Yes","no","No"]' '{"desktop-entry": <"org.kde.dolphin">}' 0)
+    waitmatch Beads "*:$id:*" 20
+    sleep 1
+    p=$(call ItemCenter string:pill); px=$(xof "$p"); py=$(yof "$p")
+    # In a ring Yes and No are beside each other, 24 degrees apart (about 90
+    # px); in a pie of two and its way back they are across it (about 190).
+    shape() {
+        echo "$(call SliceCenter string:Yes) $(call SliceCenter string:No)" | tr ',' ' ' | awk '{
+            d = sqrt(($1 - $3) ^ 2 + ($2 - $4) ^ 2); printf "%s (%d)", d < 130 ? "ring" : "chain", d }'
+    }
+    waitslices() { i=0; while [ "$i" -lt 30 ] && [ "$(prop Slices)" != "$1" ]; do sleep 0.1; i=$((i + 1)); done; sleep 0.3; }
+    shut() { i=0; while [ "$i" -lt 5 ] && [ "$(prop PieOpen)" = "boolean true" ]; do "$TT_FAKE" key 1 sleep 300; i=$((i + 1)); done; }
+    for n in 1 2; do # in one stroke: the pie's own input layer never sees it
+        "$TT_FAKE" sleep 300 touch "$px" "$py" sleep 1200 lift sleep 300 # where the slice is
+        at=$(call SliceCenter "string:App actions")
+        shut
+        "$TT_FAKE" sleep 300 touch "$px" "$py" sleep 1200 touchmove $(((px + $(xof "$at")) / 2)) $(((py + $(yof "$at")) / 2)) sleep 100 \
+            touchmove "$(xof "$at")" "$(yof "$at")" sleep 300 lift sleep 100
+        waitslices "Yes|No"
+        check "the-strokes-slices-$n" "Yes|No" "$(prop Slices)"
+        checkmatch "the-strokes-submenu-is-a-ring-$n" "ring*" "$(shape)"
+        [ "$n" = 1 ] && shut
+    done
+    at=$(call SliceCenter string:Yes)
+    "$TT_FAKE" sleep 100 touch "$(xof "$at")" "$(yof "$at")" sleep 80 lift sleep 500
+    check a-tap-in-the-ring-chooses "action:$id:yes" "$(prop LastAction)"
+    shut
+    ;;
 touchhold)
     # The shared press and hold (500 ms within 12 px) on a pill, by a finger:
     # a stroke as `holdpick`; a tap opens the notification; neither when it
