@@ -353,9 +353,44 @@ Item {
         height: Math.max(pill.y + pill.height, beadItem.y + beadItem.height) - y
         HoverHandler { id: hover; enabled: !bp.docking && bp.leaving < 0 }
     }
+    // Its pie from anywhere on the pill (rule 6.5, LW-18): a right click, or a
+    // press held. A held press is one stroke: it opens the pie, aims as it
+    // moves and chooses as it is let go.
+    component PieHold: HoldArea {
+        id: pieHold
+        required property Item entry
+        readonly property Item host: entry.host
+        holdMs: host.pressHoldMs
+        holdDistance: host.pressHoldDistance
+        severalFingers: host.severalFingers
+        onTapped: (mouse) => {
+            if (mouse.button === Qt.RightButton)
+                host.openNotificationPie(entry.nid, entry, false)
+        }
+        onHeld: (x, y, button) => {
+            if (button === Qt.LeftButton && host.openNotificationPie(entry.nid, entry, true))
+                host.stroke = pieHold
+        }
+        onPositionChanged: (mouse) => {
+            if (host.stroke === pieHold) {
+                const p = mapToItem(host, mouse.x, mouse.y)
+                host.controls.pointerMoved(p.x, p.y)
+            }
+        }
+        onReleased: (mouse) => {
+            if (host.stroke === pieHold && stage === HoldArea.Held) {
+                const p = mapToItem(host, mouse.x, mouse.y)
+                host.stroke = null
+                host.controls.pointerReleased(p.x, p.y)
+            }
+        }
+        // A second finger or a lost touch: the pie stays, nothing is chosen.
+        onLost: host.strokeLost(pieHold)
+    }
     // Expanded, the pill takes the pointer over its whole area: nothing
     // under it is clicked or hovered. Below the pill's own areas.
-    MouseArea {
+    PieHold {
+        entry: bp
         x: pill.x
         y: pill.y
         width: pill.width
@@ -363,19 +398,9 @@ Item {
         enabled: bp.raised && bp.gone !== true
         hoverEnabled: true
         acceptedButtons: Qt.AllButtons
-        // Its pie from anywhere on the expanded pill, not only its first line
-        // (LW-18): a right click, or a press held.
-        pressAndHoldInterval: 500
-        onClicked: (mouse) => {
-            if (mouse.button === Qt.RightButton)
-                bp.host.openNotificationPie(bp.nid, bp, false)
-        }
-        onPressAndHold: (mouse) => {
-            if (mouse.button === Qt.LeftButton)
-                bp.host.openNotificationPie(bp.nid, bp, true)
-        }
     }
-    MouseArea {
+    PieHold {
+        entry: bp
         // Covers the bead and the pill's first line (the quick replies and
         // the reply field take their own clicks). The first line stays on the
         // bead's row whichever way the pill grows.
@@ -385,28 +410,9 @@ Item {
         height: bp.thick
         enabled: !bp.docking && bp.gone !== true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        pressAndHoldInterval: 500 // GUESS: the press-and-hold time
-        onClicked: (mouse) => {
-            if (mouse.button === Qt.RightButton)
-                bp.host.openNotificationPie(bp.nid, bp, false) // rule 6.5
-            else if (!bp.host.pie.open)
+        onTapped: (mouse) => {
+            if (mouse.button === Qt.LeftButton && !bp.host.pie.open)
                 bp.center.open(bp.nid) // a click opens it (interpretation)
-        }
-        onPressAndHold: (mouse) => {
-            if (mouse.button === Qt.LeftButton)
-                bp.host.openNotificationPie(bp.nid, bp, true) // press and hold (rule 6.5)
-        }
-        onPositionChanged: (mouse) => {
-            if (bp.host.pie.open) {
-                const p = mapToItem(bp.host, mouse.x, mouse.y)
-                bp.host.controls.pointerMoved(p.x, p.y)
-            }
-        }
-        onReleased: (mouse) => {
-            if (bp.host.pie.open && mouse.button === Qt.LeftButton) {
-                const p = mapToItem(bp.host, mouse.x, mouse.y)
-                bp.host.controls.pointerReleased(p.x, p.y)
-            }
         }
     }
 

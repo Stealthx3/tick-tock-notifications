@@ -19,6 +19,8 @@
 #               from one app share a bead with a count; a download's progress
 #               reaches its bead (org.kde.JobViewServer); a notification with
 #               its own timeout expires: the app hears "expired", it stays in recall
+#   touchhold   a finger held on a pill: hold, slide, lift chooses; a tap
+#               opens; moved, or with a second finger, nothing
 #   history     the history pie: one slice per app
 #   scales      two outputs at scale 1 and 1.25: the surface follows to each on
 #               a new surface, at that output's scale (1, 1.25, 1, 1.25)
